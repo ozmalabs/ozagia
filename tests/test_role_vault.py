@@ -7,13 +7,20 @@ pytestmark = pytest.mark.skipif(os.name != "posix", reason="private local direct
 
 
 def setup_vault(tmp_path):
+    from ozagia.integrations.ozma.vault_witness import Witness
+
     pytest.importorskip("cryptography", minversion="43")
     tmp_path.chmod(0o700)
+    store = tmp_path / "store"
+    store.mkdir(mode=0o700)
+    audit = tmp_path / "audit"
+    audit.mkdir(mode=0o700)
     state = dict(actor="operator", stop=False)
 
     def open_vault(create=False):
         return v.Vault(
-            tmp_path,
+            store,
+            witness=Witness(audit, "lab", create=create),
             scope="lab",
             principal=lambda: state["actor"],
             stopped=lambda: state["stop"],
@@ -86,6 +93,98 @@ def test_vault_access(tmp_path, fault):
     for secret in passwords.values():
         assert secret not in vault.path.read_bytes()
     assert "PRIVATE KEY" not in json.dumps([doc, rows])
+
+
+@pytest.mark.parametrize(
+    "fault", ["missing", "changed", "truncated", "lost_request", "lost_result", "busy"]
+)
+def test_audit_fence(tmp_path, fault):
+    import fcntl
+
+    reopen, state, passwords = setup_vault(tmp_path)
+    vault = reopen()
+    pin = a.digest(vault.public_graph())
+    state["actor"] = "operator"
+    ledger = a.Ledger(tmp_path / "test.sqlite")
+    ledger.append("lab", a.DELEGATION, dict(enrollment=pin))
+    record = ledger.feed()[0]
+    calls = []
+
+    def unlock():
+        calls.append(1)
+        assert vault.witness.check("lab", vault.audit())
+        return passwords["operator"]
+
+    if fault == "missing":
+        vault.witness.path.unlink()
+    if fault in ("changed", "truncated"):
+        with vault._db() as db:
+            db.execute(
+                "UPDATE audit SET actor='other' WHERE seq<=2"
+                if fault == "changed"
+                else "DELETE FROM audit WHERE seq>6"
+            )
+    if fault.startswith("lost"):
+        original = vault.witness.check
+
+        def lose(scope, rows, *, append=False):
+            result = original(scope, rows, append=append)
+            if append and rows[-1]["phase"] == (
+                "requested" if fault == "lost_request" else "completed"
+            ):
+                raise InterruptedError
+            return result
+
+        vault.witness.check = lose
+    lock = os.open(vault.path.parent, os.O_RDONLY)
+    try:
+        if fault == "busy":
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(OSError):
+            vault.sign(
+                "operator",
+                record,
+                reviewed_digest=a.digest(record),
+                graph_pin=lambda: pin,
+                unlock=unlock,
+            )
+    finally:
+        os.close(lock)
+    assert len(calls) == int(fault == "lost_result")
+    if fault == "lost_result":
+        assert reopen().reconcile()
+        assert len(reopen().audit()) == 10
+    if fault == "lost_request":
+        with pytest.raises(PermissionError):
+            reopen().reconcile()
+
+
+def test_pause_during_acknowledgment_withholds_signature(tmp_path):
+    reopen, state, passwords = setup_vault(tmp_path)
+    vault = reopen()
+    state["actor"] = "operator"
+    pin = a.digest(vault.public_graph())
+    ledger = a.Ledger(tmp_path / "proposal.sqlite")
+    ledger.append("lab", a.DELEGATION, dict(enrollment=pin))
+    record = ledger.feed()[0]
+    check = vault.witness.check
+
+    def pause(scope, rows, *, append):
+        checksum = check(scope, rows, append=append)
+        if append and rows[-1]["phase"] == "completed":
+            state["stop"] = True
+        return checksum
+
+    vault.witness.check = pause
+    with pytest.raises(PermissionError):
+        vault.sign(
+            "operator",
+            record,
+            reviewed_digest=a.digest(record),
+            graph_pin=lambda: pin,
+            unlock=lambda: passwords["operator"],
+        )
+    assert reopen().reconcile() and reopen().audit()[-1]["phase"] == "completed"
 
 
 def test_graph_delegation(tmp_path, monkeypatch):

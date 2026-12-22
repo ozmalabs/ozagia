@@ -76,7 +76,7 @@ def resolve(document, scope):
 class Vault:
     """Host owns the callbacks, independently pinned graph, audit storage and unlock UI."""
 
-    def __init__(self, directory, *, scope, principal, stopped, create=False):
+    def __init__(self, directory, *, scope, principal, stopped, witness=None, create=False):
         directory = Path(directory)
         require(
             directory.resolve(strict=True) == directory
@@ -86,6 +86,12 @@ class Vault:
             and label(scope)
         )
         self.path = directory / "roles.sqlite"
+        self.witness = witness
+        if witness is not None and hasattr(witness, "path"):
+            require(
+                not witness.path.is_relative_to(directory)
+                and not directory.is_relative_to(witness.path.parent)
+            )
         self.scope, self.principal, self.stopped = scope, principal, stopped
         if create:
             os.close(os.open(self.path, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600))
@@ -110,7 +116,27 @@ class Vault:
         db.execute("PRAGMA synchronous=FULL")
         return closing(db)
 
-    def _access(self, role, action, target, work):
+    def reconcile(self, *, append=False):
+        from .vault_witness import validate
+
+        require(self.witness is not None)
+        rows = self.audit()
+        checksum = validate(self.scope, rows, pending=append)
+        require(self.witness.check(self.scope, deepcopy(rows), append=append) == checksum)
+        return checksum
+
+    def _access(self, role, action, target, work, release_check=None):
+        import fcntl
+
+        fd = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.reconcile()
+            return self._locked_access(role, action, target, work, release_check)
+        finally:
+            os.close(fd)
+
+    def _locked_access(self, role, action, target, work, release_check):
         actor = self.principal()
         require(label(actor) and role in KINDS and re.fullmatch("[a-f0-9]{64}", target))
         request = uuid.uuid4().hex
@@ -123,18 +149,24 @@ class Vault:
                 )
 
             log("requested")
+            self.reconcile(append=True)
             try:
-                require(self.stopped() is False)
+                require(self.principal() == actor and self.stopped() is False)
                 db.execute("BEGIN IMMEDIATE")
                 result = work(db, actor)
                 require(self.principal() == actor and self.stopped() is False)
                 log("completed")
                 db.commit()
-                return result
             except BaseException:
                 db.rollback()
                 log("denied")
+                self.reconcile(append=True)
                 raise
+            self.reconcile(append=True)
+            if release_check is not None:
+                require(release_check())
+            require(self.principal() == actor and self.stopped() is False)
+            return result
 
     def enroll(self, role, unlock):
         from cryptography.hazmat.primitives import serialization as s
@@ -197,7 +229,9 @@ class Vault:
             require(digest(verify(event, **who)) == target and digest(document) == graph_pin())
             return event
 
-        return self._access(role, "sign", target, sign)
+        return self._access(
+            role, "sign", target, sign, lambda: digest(self.public_graph()) == graph_pin()
+        )
 
     def audit(self):
         with self._db() as db:
@@ -219,8 +253,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("scope")
+    parser.add_argument("--witness", type=Path)
     sub = parser.add_subparsers(dest="action", required=True)
-    for action in ("initialize", "graph", "audit"):
+    for action in ("initialize", "graph", "audit", "verify-audit"):
         sub.add_parser(action)
     create = sub.add_parser("enroll")
     create.add_argument("role", choices=KINDS)
@@ -230,15 +265,34 @@ def main():
     def stopped():
         return any(os.path.lexists(args.directory / name) for name in ("STOP", "PAUSE"))
 
-    require(not stopped() or args.action in ("audit", "graph"))
+    require(not stopped() or args.action in ("audit", "graph", "verify-audit"))
+    from .vault_witness import Witness
+
+    if args.action in ("initialize", "enroll", "verify-audit") and args.witness is None:
+        parser.error("a separate --witness directory is required")
+    if args.action == "initialize":
+        require(
+            not os.path.lexists(args.directory / "roles.sqlite")
+            and not args.witness.is_relative_to(args.directory)
+            and not args.directory.is_relative_to(args.witness)
+        )
+    witness = (
+        Witness(args.witness, args.scope, create=args.action == "initialize")
+        if args.witness
+        else None
+    )
     vault = Vault(
         args.directory,
         scope=args.scope,
         principal=lambda: args.principal,
         stopped=stopped,
+        witness=witness,
         create=args.action == "initialize",
     )
     if args.action == "initialize":
+        return
+    if args.action == "verify-audit":
+        print(json.dumps(dict(scope=args.scope, checksum=vault.reconcile())))
         return
     if args.action == "enroll":
 

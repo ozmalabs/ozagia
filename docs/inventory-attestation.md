@@ -100,10 +100,11 @@ the signing extra. No separate Unix accounts are required. In a trusted
 installation, use a new private directory outside the checkout, mode 0700:
 
 ```
-python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE initialize
-python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE enroll ROLE PRINCIPAL
+python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE --witness AUDIT_DIRECTORY initialize
+python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE --witness AUDIT_DIRECTORY enroll ROLE PRINCIPAL
 python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE graph
 python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE audit
+python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE --witness AUDIT_DIRECTORY verify-audit
 ```
 
 Each custodian enrolls its own `operator`, `designation`, `review` or `writer`
@@ -126,6 +127,22 @@ Private keys are stored as password-encrypted PKCS8. Each enrollment or signing
 attempt commits a request before asking for a secret, then records completion
 or denial with actor, role, target digest, time and request ID. Investigate
 unpaired requests before retry. Public graph and audit reads need no unlock.
+Use a second private directory outside the vault for the audit witness.
+The host must supply `witness` for every private operation. Before unlock the
+vault checks both histories and requires a durable acknowledgment of the new
+request. Before returning a result, it requires acknowledgment of the terminal
+entry. A missing witness, divergent history or unresolved request holds later
+access. `completed` records a successful local key operation; delivery can
+still be withheld if the host pauses or changes identity during acknowledgment.
+The audit alone cannot prove a caller received or used a signature. Subsequent
+`reconcile()` verifies matching complete histories without signing.
+After independent investigation, `reconcile(append=True)` can copy one missing
+trailing row, never reconstruct a decision or resolve an interrupted request.
+If the witness already recorded the result but the caller lost the response,
+inspect the audit and downstream journal before taking any new action.
+Separate directories detect unilateral drift; a shared administrator can
+change both copies. Provide an independently operated witness for stronger
+retention. Never initialize a replacement witness over an existing vault.
 This local log covers API operations. Someone with filesystem access can copy
 ciphertext or alter a local log. Retain independent audit copies and protect
 the unlock path; this backend cannot guarantee logging of direct file access.
