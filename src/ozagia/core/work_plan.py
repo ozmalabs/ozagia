@@ -86,9 +86,11 @@ def regression(text, proposal):
                any(ast.unparse(b)=='unittest.TestCase' for b in n.bases)]
     if len(classes)!=1 or any(not proposal[k].isidentifier() for k in ('alias','function')):
         raise ValueError('ambiguous test target')
+    # CPython 3.14 can decode 25,000 levels with the default Linux stack.
+    # Keep the probe bounded and require the mutant to demonstrate the error.
     method = ast.parse('''def test_excessive_json_depth_is_a_validation_error(self):
     with self.assertRaises(ValueError):
-        module.parser('[' * 25000 + ']' * 25000)
+        module.parser('[' * 100000 + ']' * 100000)
 ''').body[0]
     call = method.body[0].body[0].value.func
     call.value.id, call.attr = proposal['alias'], proposal['function']
