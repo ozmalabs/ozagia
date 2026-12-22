@@ -93,6 +93,9 @@ def test_cli_preview(case, monkeypatch, capsys):
     assert path.read_text() == bad
     with pytest.raises(ValueError, match='changed event'):
         events.handle(root, 'ozma-sdk', event, repair=True)
+    path.write_text('later work')
+    with pytest.raises(ValueError, match='changed preview'):
+        events.handle(root, 'ozma-sdk', event)
 
 
 def test_concurrent_and_restart(case):
@@ -102,6 +105,10 @@ def test_concurrent_and_restart(case):
     final = events.handle(root, 'ozma-sdk', event, repair=True)
     assert final in results and final['status'] == 'restored_pending_tests'
     assert path.read_text() == good and (root / '.ozagia' / final['backup']).read_text() == bad
+    path.write_text('later work')
+    with pytest.raises(ValueError, match='changed restoration'):
+        events.handle(root, 'ozma-sdk', event, repair=True)
+    assert path.read_text() == 'later work'
     assert len(list((root / '.ozagia/edits/backups').iterdir())) == 1
 
 
@@ -155,6 +162,8 @@ def test_verified_restore(case, monkeypatch, fault):
         assert len(calls) == (2 if fault == 'retry' else 1)
         assert path.read_text() == good and (root / '.ozagia' / result['backup']).read_text() == bad
         path.write_text('later work')
+        with pytest.raises(ValueError, match='changed restoration'):
+            events.handle(root, 'ozma-sdk', event, repair=True, verify=False)
         with pytest.raises(ValueError):
             run()
     assert len(list((root / '.ozagia/edits/backups').iterdir())) == 1
