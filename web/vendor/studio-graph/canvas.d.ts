@@ -13,6 +13,7 @@ export type Paint = {
     highlight?: Set<string>;
     changed?: Set<string>;
     pulse?: number;
+    newLinks?: Set<string>;
 };
 /** Paint a single frame. The host owns time, input handling and the data source. */
 export declare function paint(canvas: HTMLCanvasElement, scene: Scene, options: Paint): Mark[];

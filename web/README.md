@@ -80,6 +80,30 @@ to inspect one to four hops in both directions, up to 250 nodes. Worker and
 running-attempt totals describe the project scope; node and link counts reflect
 the displayed neighborhood. **Clear focus** restores the wider network.
 
+### Fleet overview and offline replay
+
+Use **Group records** to collapse the current view by project, project and
+type, or project and state. Select a group to see the state breakdown, internal
+link count and directed connection counts. Choose a member to inspect its
+individual connections. While viewing individual records, a moving point on a
+link marks the first observation of that relationship between two samples.
+This does not measure network traffic. Reduced motion suppresses animation.
+
+To save a recording, collect at least two complete samples, select a single
+project and choose **Save project recording**. Confirm only if you may retain
+the data. The JSON contains the selected project's full sampled graph across
+the retained window, including identifiers and labels. Search, grouping and
+focus do not restrict the export. Owner detail fields are omitted. Access
+changes cannot retract a downloaded file.
+
+Render a saved observation in a built Studio checkout (`graph/` directory):
+
+```sh
+node replay.mjs /path/to/recording.json examples/orbit.json 0 > first.svg
+```
+
+The frame index starts at zero. Replay reads local data without calling Ozagia.
+
 **System → Code relationships** offers the same layouts on indexed code.
 See [graph programs](src/lib/graph-programs/README.md) for standalone builds,
 data contracts and other rendering targets.

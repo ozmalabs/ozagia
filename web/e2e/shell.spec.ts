@@ -1,10 +1,40 @@
 import AxeBuilder from '@axe-core/playwright';
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const TOKEN = 'e2e-fixture-token';
 const THEMES = ['dark', 'light'] as const;
 const LINKED = 'Show the release status on the new site';
 const STANDALONE = 'Draft a standalone idea';
+test('group workers, drill down and export one project recording', async ({page}) => {
+  await page.goto('/projects/activity');
+  const deck = page.getByRole('region',{name:'Project operations monitor'});
+  await expect(deck.locator('canvas')).toBeVisible();
+  await deck.getByRole('button',{name:'Workers',exact:true}).click();
+  await deck.getByLabel('Group records').selectOption('group-state');
+  await deck.getByRole('button',{name:/fixture \/ running/}).click();
+  await expect(deck.getByText('Inspect a member')).toBeVisible();
+  await deck.getByRole('button',{name:/fixture-worker/}).click();
+  await expect(deck.getByRole('heading',{name:'fixture-worker'})).toBeVisible();
+  await deck.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(deck.getByRole('slider')).toBeVisible();
+  await expect(deck.getByText('Save project recording')).toHaveCount(0);
+  await deck.getByLabel('Project scope').selectOption('fixture');
+  page.once('dialog',dialog=>dialog.accept());
+  const download = page.waitForEvent('download');
+  await deck.getByRole('button',{name:'Save project recording'}).click();
+  const recording = JSON.parse(await readFile(await (await download).path(),'utf8'));
+  expect(recording.schema).toBe('ozma.graph-recording/v1');
+  expect(recording.frames).toHaveLength(2);
+  for(const {snapshot} of recording.frames) {
+    expect(snapshot.aperture.scope).toBe('project:fixture');
+    expect(snapshot.graph.nodes.length).toBeGreaterThan(0);
+    for(const node of snapshot.graph.nodes) {
+      expect(node.group).toBe('fixture');
+      expect(node).not.toHaveProperty('detail');
+    }
+  }
+});
 test('graph playback compares observations without reissuing a request', async ({page}) => {
   let reads = 0;
   await page.route('**/api/projects', async route => {

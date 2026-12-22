@@ -130,6 +130,8 @@ Run `python3 scripts/studio_graphs.py --check` to check the offline consumer. Ru
 
 Studio G7–G9 add bounded history, observed transition classification and local focus. The [worker monitor](../../web/README.md#worker-activity-and-reusable-graph-programs) consumes these programs using read-only local samples. Historical playback is independent of execution and never replays an owner operation. The sample index is not a journal cursor. A deterministic host test covers sampling, replay, focusing and lost access.
 
+Studio G10–G12 provide graph aggregation with membership and link counts, observed-link animation and single-scope recording export and playback. The console restricts exports to one selected project after explicit confirmation. Files retain identifiers and labels and cannot be revoked. The data source remains sampled; a new relationship does not establish that a transfer occurred.
+
 These changes leave U4 blocked. Keep live routing and new browser writes disabled pending owner integration and qualification.
 
 ## Integrated migration order

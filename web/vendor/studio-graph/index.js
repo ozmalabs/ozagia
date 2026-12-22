@@ -8,3 +8,6 @@ export * from './svg.js';
 export * from './history.js';
 export * from './transitions.js';
 export * from './focus.js';
+export * from './aggregate.js';
+export * from './motion.js';
+export * from './recording.js';

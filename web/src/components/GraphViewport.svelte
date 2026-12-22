@@ -1,6 +1,8 @@
 <script lang="ts">
   import { paint, type Mark, type Paint, type Scene } from '../lib/graph-programs';
-  let { scene, style, color, linkColor, selected, highlight, changed, onselect }: {
+  let { scene, style, color, linkColor, selected, highlight, changed, links, observation, onselect }: {
+    observation?: number;
+    links?: Set<string>;
     linkColor?: Paint['linkColor'];
     scene: Scene; style: Paint['style']; color: Paint['color']; selected: string;
     highlight?: Set<string>; changed: Set<string>; onselect: (id: string) => void;
@@ -12,8 +14,11 @@
   let hover = $state('');
   let pulse = $state(0);
   let width = $state(0), height = $state(0);
+  let lastObservation: number | undefined;
   $effect(() => {
-    if (!changed.size || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { pulse = 0; return; }
+    const previous = lastObservation;
+    lastObservation = observation;
+    if (previous===undefined || observation===undefined || observation<=previous || !changed.size || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { pulse = 0; return; }
     const start = performance.now();
     let frame: number;
     function step(now:number) {
@@ -24,7 +29,7 @@
     return () => cancelAnimationFrame(frame);
   });
   $effect(() => {
-    if (width && height) positions = paint(canvas, scene, {camera,style,color,linkColor,selected,highlight,changed,pulse});
+    if (width && height) positions = paint(canvas, scene, {camera,style,color,linkColor,selected,highlight,changed,pulse,newLinks:links});
   });
   function hit(e: PointerEvent) {
     const box = canvas.getBoundingClientRect();
@@ -59,9 +64,59 @@
 </div>
 
 <style>
-  .surface{position:relative;height:100%;min-height:22rem;overflow:hidden;background:radial-gradient(ellipse at center,#14334766,transparent 72%),radial-gradient(#24506980 1px,transparent 1px) 0 0/24px 24px,#040d16}
-  canvas{display:block;height:100%;width:100%;touch-action:none;cursor:crosshair}
-  .tools,span{position:absolute;bottom:.8rem;display:flex;background:#081a29ea;border:1px solid #284354;border-radius:5px}
-  .tools{right:.8rem}span{left:.8rem;max-width:55%;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:.45rem;pointer-events:none}
-  button{background:none;border:none;color:#dcf9ff;font:inherit;min-width:2.2rem;padding:.5rem;cursor:pointer}button:hover{background:#183b4e}
+  .surface {
+    position: relative;
+    height: 100%;
+    min-height: 22rem;
+    overflow: hidden;
+    background:
+      radial-gradient(circle, #7bbddd26 .8px, transparent 1px) center / 22px 22px,
+      radial-gradient(ellipse at 50% 44%, #102a3a 0%, #091926 48%, #040c14 95%);
+    color: #e5f6ff;
+    font: 500 .8125rem/1.4 var(--font-mono, monospace);
+  }
+  canvas {
+    display: block;
+    height: 100%;
+    width: 100%;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  canvas:active { cursor: grabbing; }
+  .tools, span {
+    position: absolute;
+    bottom: .75rem;
+    background: #0d1f2ff5;
+    border: 1px solid #436074;
+    border-radius: .4rem;
+    box-shadow: 0 4px 14px #0006;
+  }
+  .tools { right: .75rem; display: flex; }
+  span {
+    left: .75rem;
+    max-width: calc(100% - 10rem);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding: .5rem .65rem;
+    pointer-events: none;
+  }
+  button {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    min-width: 2.375rem;
+    min-height: 2.375rem;
+    padding: 0 .6rem;
+    cursor: pointer;
+  }
+  button + button { border-left: 1px solid #334c60; }
+  button[aria-label] { font-size: 1.125rem; }
+  button:hover { background: #1c4052; color: #94ffe2; }
+  button:focus-visible { outline: 2px solid #9feaff; outline-offset: -3px; box-shadow: none; }
+  @media (pointer: coarse) {
+    button { min-width: 2.75rem; min-height: 2.75rem; }
+    span { max-width: calc(100% - 11rem); }
+  }
 </style>
