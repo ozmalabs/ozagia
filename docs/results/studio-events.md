@@ -37,3 +37,9 @@ to a maximum of 240 rounds. The JSON report includes projection durations and
 process peak RSS (KiB on Linux). Keep `OZAGIA_STATE_DIR` unset. For separate
 source withdrawal and recovery checks, run `node graph/soak.mjs 7200` from a
 built Studio checkout. Both exercises generate synthetic load.
+
+The journal report identifies the platform RSS unit, elapsed time, project
+count, observed running count on each round and the time spent publishing
+linked events separately from current worker projections. The fixture checks
+sequence continuity after clipping older linked records. To run both exercises
+in a single user service, see `tools/run_endurance.py` in Studio.

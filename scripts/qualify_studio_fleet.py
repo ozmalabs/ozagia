@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import time
 import resource
+import sys
 
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_registry import add_project
@@ -53,6 +54,7 @@ async def exercise(root: Path, count: int, seconds: int = 0) -> dict:
 
     revisions = {}
     def check_events():
+        started_events = time.monotonic()
         for name, _, _ in owners:
             path = events(root, name, once=True)
             data = json.loads(path.read_bytes())
@@ -60,7 +62,12 @@ async def exercise(root: Path, count: int, seconds: int = 0) -> dict:
             if (data['revision'] <= revisions.get(name, 0) or not nodes or len(nodes) > 500
                     or len(data['graph']['edges']) != len(nodes)-1 or 'fixture-worker-' in path.read_text()):
                 raise RuntimeError('event projection mismatch')
+            # All records in this fixture belong to a single linked intent.
+            offset = data['aperture']['omittedNodes']
+            if any(n['seq'] != offset+i for i, n in enumerate(nodes, 1)):
+                raise RuntimeError('event sequence gap')
             revisions[name] = data['revision']
+        return round(time.monotonic()-started_events, 6)
 
     async with asyncio.TaskGroup() as tasks:
         for i in range(count):
@@ -75,16 +82,21 @@ async def exercise(root: Path, count: int, seconds: int = 0) -> dict:
         while time.monotonic()-started < seconds:
             for _, store, _ in owners:
                 store.add_work('fixture', 'Disposable observation', work_id=f'pulse-{rounds}')
-            check_events()
+            events_seconds = check_events()
             projection = observe(count)
             samples.append({'seconds': round(time.monotonic()-started, 2),
+                            'event_projection_seconds': events_seconds,
+                            'running': projection['running'],
                             'projection_seconds': projection['projection_seconds'],
                             'peak_rss_native_units': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
             rounds += 1
             await asyncio.sleep(min(interval, max(0, seconds-(time.monotonic()-started))))
+        elapsed = time.monotonic()-started
         release.set()
     check_events()
     return {'fixture': 'disposable asyncio workers, eight isolated journals', 'active': active,
+            'synthetic': True, 'projects': len(owners), 'elapsed_seconds': round(elapsed, 3),
+            'peak_rss_unit': 'KiB' if sys.platform.startswith('linux') else 'bytes' if sys.platform == 'darwin' else 'native',
             'seconds': seconds, 'rounds': rounds, 'samples': samples, 'finished': observe(0)}
 
 
