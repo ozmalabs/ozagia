@@ -4,10 +4,11 @@ from datetime import datetime, timezone
 from collections import Counter
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 
 from ozagia.core import connected_fixture, enrollment, followup_history, media_delivery
-from ozagia.core.receipt_refresh import expiry_marker, renewal_plan
+from ozagia.core.receipt_refresh import _review, expiry_marker, renewal_plan
 from ozagia.core.renewal_review import _read, _unique
 from ozagia.core import renewal_review
 
@@ -74,6 +75,20 @@ def _compare(before, after, old_queue, queue, changed):
     )
 
 
+def _stage_identity(stage):
+    info = stage.lstat()
+    _require(
+        stage.resolve() == stage
+        and stage.is_dir()
+        and info.st_uid == os.geteuid()
+        and not info.st_mode & 0o077
+        and {p.name for p in stage.iterdir()}
+        == {"portfolio.json", "graph.json", "queue.json", "review.json"},
+        "stage inventory",
+    )
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
 def inspect_rehearsal(
     prior,
     stage,
@@ -102,6 +117,8 @@ def inspect_rehearsal(
     )
     version = int(prior.name[11:]) + 1
     destination = root / f"portfolio-v{version}"
+    identity = _stage_identity(stage)
+    review_bytes = _read(stage, "review.json")
     _require(not destination.exists() and not destination.is_symlink(), "destination")
     paths = [
         base / name
@@ -143,6 +160,11 @@ def inspect_rehearsal(
         "projection",
     )
     _compare(before, after, old_queue, queue, changes)
+    _require(
+        _canonical(json.loads(review_bytes, object_pairs_hook=_unique))
+        == _canonical(_review(imported, queue)),
+        "staged observation review",
+    )
     snapshot = after["snapshot_digest"]
     enrollment_report = enrollment.inspect_enrollment(state, after, complete=True)
     history = followup_history.audit(state, snapshot, _read_json(state / "latest.json"))
@@ -183,9 +205,14 @@ def inspect_rehearsal(
             _canonical(_link_batches(before, changes, inventories, now)) == _canonical(proofs),
             "changed verifier observations",
         )
-        now = clock()
+    final_import = load(stage / "portfolio.json")
+    now = clock()
     _require(
-        json.dumps(load(stage / "portfolio.json")) == json.dumps(imported)
+        json.dumps(final_import) == json.dumps(imported)
+        and _stage_identity(stage) == identity
+        and _read(stage, "review.json") == review_bytes
+        and not destination.exists()
+        and not destination.is_symlink()
         and binding == expiry_marker(root, old["ci"], fresh, now)
         and raw == [_read(path.parent, path.name) for path in paths],
         "changed inputs",

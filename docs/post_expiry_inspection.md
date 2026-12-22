@@ -46,6 +46,12 @@ the journal checks. Missing, duplicate or changed batches fail. Without these
 inputs the report omits `observations` and only checks the rehearsal. Neither
 mode authenticates the operator or accepts a successor.
 
+Keep exactly `portfolio.json`, `graph.json`, `queue.json` and `review.json`
+in the private stage. The inspector reconstructs the observation-only review
+from the imported graph and queue. It checks the directory identity, review
+bytes and absent destination again after the final import, then assesses
+freshness using the completion clock. A replacement requires a new inspection.
+
 ## Receipt compatibility for v79
 
 The exact graph and queue for `d532a84c…e0c31a` are enrolled for offline
