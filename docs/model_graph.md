@@ -147,6 +147,35 @@ The default local mesh remains pinned to its built-in topology. Never replace
 that database with a calibrated graph. Older consumers must upgrade before
 accepting `overhead_ms`.
 
+#### Review a candidate on separate observations
+
+Generate a fresh proposal with a training digest, then use isolated runs of
+the same runner policy, principal and baseline graph. Supply trusted local
+exports. Add `--sqlite` when both usage inputs are SQLite ledgers.
+
+```sh
+python -m ozagia.integrations.ozma.inference_review graph.json candidate.json \
+  --training train/usage.json train/journal.jsonl \
+  --holdout test/usage.json test/journal.jsonl --principal pilot
+```
+
+The reviewer reconstructs the proposed changes from training evidence and
+checks both revisions. Only supported changes to existing quality scores and
+bounded execution overhead are accepted. The reviewer rejects overlapping
+request, work, trajectory, attempt or evidence identities. Operators must
+still ensure that differently named examples are independent and authenticate
+the exports. Digests bind inputs for reproducibility; they do not establish provenance.
+
+The report compares both forecasts against the same held-out observations.
+Latency uses mean absolute error in milliseconds per invocation. Quality uses
+the mean squared difference between the score divided by 10,000 and the final
+binary verification outcome (Brier score). This tests suitability scores as
+probability estimates; it does not establish that they are calibrated. Mixed
+model/task trajectories are excluded from quality scoring. Lower errors are
+better. Inspect counts of under-supported and regressed groups, including
+changed groups with no observations. This comparison cannot predict outcomes
+on routes that were never executed. It grants no approval and never publishes.
+
 `ozagia agent-service mesh_usage` reports settled and unresolved requests,
 settled input/output tokens, summed elapsed milliseconds, actual microUSD and
 microUSD held by unresolved orders for the service principal. System operators
