@@ -165,6 +165,13 @@ claim that passing the supplied verifier qualifies an entire project.
 
 ## Split inference and verification
 
+The split controller waits for worker completion, journal changes and verifier
+receipt publication between scheduling passes. Linux file notifications are
+armed before rechecking receipt existence. A one-second maximum wait bounds
+missed events and deadline checks; unsupported file watches fall back to a
+200 ms timeout. Wake signals only request another pass. The existing admission,
+pause, candidate and evidence checks still determine what that pass can do.
+
 For a one-shot, model-free recovery pass, run
 `reconcile-pending --root ROOT --policy POLICY` with the approved split policy.
 It takes the exclusive controller lock and calls the split runner's pending

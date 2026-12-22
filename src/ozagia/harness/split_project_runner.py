@@ -1,9 +1,12 @@
 """Journal-backed split inference and verifier scheduling for the project runner."""
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import hashlib
 import json
 import os
+import selectors
+import socket
 import stat
 import subprocess
 import tempfile
@@ -83,11 +86,74 @@ class SplitProjectRunner(ProjectRunner):
         self.jobs = jobs
         self.pool = ThreadPoolExecutor(max_workers=policy['inference_slots'])
         self.futures = {}
+        self._notification = None
         self.candidates = store.directory / 'split-candidates'
         self.job_dir = store.directory / 'split-verifiers'
 
     def close(self):
         self.pool.shutdown(wait=True)
+        if self._notification:
+            for endpoint in self._notification:
+                endpoint.close()
+            self._notification = None
+
+    def _notify_on_completion(self, future):
+        if self._notification is None:
+            self._notification = socket.socketpair()
+            for endpoint in self._notification:
+                endpoint.setblocking(False)
+        writer = self._notification[1]
+
+        def wake(_):
+            try:
+                writer.send(b'1')
+            except BlockingIOError:
+                pass  # A wake is already pending.
+
+        future.add_done_callback(wake)
+
+    def wait_for_activity(self, timeout=1.0):
+        """Wake on durable changes or inference completion; tick remains authoritative."""
+        from ozagia.studio_watch import JournalWatch
+
+        if not 0 < timeout <= 1:
+            raise ValueError('Expected a bounded wait of at most one second.')
+        with ExitStack() as stack:
+            selector = stack.enter_context(selectors.DefaultSelector())
+
+            def watch(path):
+                nonlocal timeout
+                source = stack.enter_context(JournalWatch(path))
+                if source.event_driven:
+                    selector.register(source.fd, selectors.EVENT_READ)
+                else:
+                    timeout = min(timeout, .2)
+
+            watch(self.store.journal)
+            detail = self.store.inspect(self.intent)
+            running = {a['attempt_id'] for a in detail['attempts']
+                       if a['state'] == 'running' and a['work_id'] in self.tasks}
+            for record in self.events('verifier-dispatch'):
+                key = record['attempt_id']
+                if key not in running:
+                    continue
+                running.remove(key)
+                from ozagia.harness.parked_verifier import _job
+                receipt = _job(self.job_dir, key) / 'receipt.json'
+                if receipt.parent.is_symlink():
+                    return
+                watch(receipt)
+                # A completion racing watch installation must not be lost.
+                if receipt.exists() and not self.is_paused():
+                    return
+            if self._notification:
+                reader = self._notification[0]
+                selector.register(reader, selectors.EVENT_READ)
+            if self.is_paused() and not self.futures:
+                return
+            for event, _ in selector.select(timeout):
+                if self._notification and event.fileobj is self._notification[0]:
+                    event.fileobj.recv(4096)
 
     def checkout(self, attempt_id):
         return self.candidates / attempt_id
@@ -533,6 +599,7 @@ class SplitProjectRunner(ProjectRunner):
             attempt, _ = self.claim(key, config['edit_seconds'] + config['verify_seconds'])
             future = self.pool.submit(self.inference, row, attempt, config, paths(config['paths']))
             self.futures[attempt['attempt_id']] = (attempt, future)
+            self._notify_on_completion(future)
             reserve_peers(key)
         if active or self.futures:
             return 'waiting'

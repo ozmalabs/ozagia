@@ -1,0 +1,23 @@
+# Reconcile GitHub Actions evidence
+
+Run `python -m ozagia.integrations.github_ci plan.json run.json jobs.json`
+on an authenticated GitHub REST capture. Supply the workflow run object and
+its **attempt-specific** jobs response with `per_page=100`. Only complete
+single-page inventories are supported. No network calls are made.
+
+The host provides a trusted plan with `repository` (`owner/name`), `revision`
+(full commit SHA), `branch`, `event` (`push` or `pull_request`), `workflow_id`,
+`path`, `run_id`, `attempt` and `jobs`. For a same-repository pull request,
+also supply `pull_request` (number), `base_branch` and `base_revision`.
+Pin each job name to the SHA-256 of its reviewed ordered list of step pairs
+`[[number,name],...]` encoded with Python `json.dumps` using separators
+`(',', ':')`, default ASCII escaping and UTF-8. Derive this inventory from a
+separately reviewed workflow run. Recheck identities after workflow changes.
+
+Exit zero requires successful completion of every expected job and step.
+Failures and skips produce a negative report. Malformed, incomplete or stale
+captures raise an error. Keep the plan and capture digests with the report.
+The caller must authenticate the source and check the latest attempt and
+remote refs. A PR result does not establish a merge. Capture the separate
+push run for the actual integration revision. No report grants approval,
+renews a receipt, or authorizes dispatch.
