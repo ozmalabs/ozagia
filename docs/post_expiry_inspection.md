@@ -17,3 +17,20 @@ Independently review the observations, current validity, replacement graph,
 queue, history and owner before any supervised publication. This inspector
 does not authenticate a verifier, issue receipts, change the watcher or grant
 authority. A missing writer, uncertain outcome or changed marker remains a hold.
+
+## Inspect the private rehearsal
+
+After privately reconstructing the candidate, call
+`ozagia.core.recovery_readiness.inspect_rehearsal(prior, stage, state, load=load, project=project)`
+under the host's shared lock. Supply absolute directories for the prior
+portfolio, private receipt stage and private rehearsal journal. Use the two
+trusted importers for `load` and the pinned queue projector for `project`.
+Keep the expiry marker in place. The operation does not enroll the candidate.
+
+The report checks receipt-only changes, replays selection and SDK follow-up
+history, and lists missing runtime bindings. The future graph digest uses the
+importer's field order and the final manifest path, matching publication.
+`reported_controls` preserves errors and surviving mutations for review.
+Do not count those as passing checks. The host must separately authenticate
+the fresh evidence, verify the current owner and review the snapshot and
+media inputs. Recheck all mutable inputs before any authorized publication.
