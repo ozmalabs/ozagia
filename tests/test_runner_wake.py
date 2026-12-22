@@ -36,7 +36,8 @@ def test_completion_wakes_once_and_shutdown_releases_descriptors(tmp_path, monke
     assert all(endpoint.fileno() == -1 for endpoint in endpoints)
 
 
-def test_receipt_already_published_before_wait(tmp_path, monkeypatch):
+@pytest.mark.parametrize('when', ['before', 'during'])
+def test_receipt_publication_during_wait_setup(tmp_path, monkeypatch, when):
     store, intent, policy, *_, source = fixture(tmp_path)
     policy.update(inference_slots=1, verifier_slots=1)
     jobs = Jobs()
@@ -50,10 +51,51 @@ def test_receipt_already_published_before_wait(tmp_path, monkeypatch):
         key = jobs.launches[0][0]
         receipt = runner.job_dir / key / 'receipt.json'
         receipt.parent.mkdir(parents=True, exist_ok=True)
-        receipt.write_text('{}')
+        if when == 'before':
+            receipt.write_text('{}')
+        else:
+            from ozagia import studio_watch
+            original = studio_watch.JournalWatch
+
+            def publish(path):
+                watcher = original(path)
+                if path == receipt:
+                    receipt.write_text('{}')
+                return watcher
+
+            monkeypatch.setattr(studio_watch, 'JournalWatch', publish)
         monkeypatch.setattr(selectors.DefaultSelector, 'select', lambda *_: pytest.fail('lost wake'))
         runner.wait_for_activity()
         assert store.inspect(intent)['attempts'][0]['state'] == 'running'
         assert len(jobs.launches) == 1
+    finally:
+        runner.close()
+
+
+def test_journal_wake_and_paused_fallback(tmp_path, monkeypatch):
+    from ozagia import studio_watch
+    store, intent, policy, *_ = fixture(tmp_path)
+    policy.update(inference_slots=1, verifier_slots=1)
+    runner = SplitProjectRunner(store, intent, policy, None, None, Jobs())
+    original = selectors.DefaultSelector.select
+    waits = []
+
+    def select(selector, timeout):
+        waits.append(timeout)
+        if selector.get_map():
+            runner.control('pause')
+            assert original(selector, timeout)
+        return []
+
+    monkeypatch.setattr(selectors.DefaultSelector, 'select', select)
+    try:
+        runner.wait_for_activity()
+        runner.control('pause')
+        runner.wait_for_activity()
+        assert len(waits) == 1
+        runner.control('resume')
+        monkeypatch.setattr(studio_watch.JournalWatch, 'event_driven', False)
+        runner.wait_for_activity()
+        assert waits[-1] == .2
     finally:
         runner.close()
