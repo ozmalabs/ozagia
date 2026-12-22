@@ -1,5 +1,37 @@
-from ozagia.integrations.ozma.inference_qualification import qualify
+from ozagia.integrations.ozma.inference_qualification import qualify, replay
 import pytest
+
+
+def test_replay_binds_attempt_revision_policy_and_verifier(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace as Record
+    from ozagia.core.outcomes import store
+
+    policy = 'a' * 64
+    attempt = dict(attempt_id='r', work_id='w', revision_hash='rev')
+    detail = dict(policy=policy, status='passed', exit_code=0)
+    evidence = dict(method='parked-verification', source='local-project-runner', refs=['r','w'],
+                    revision_hash='rev', detail=json.dumps(detail))
+    scan = Record(state='current', records=[
+        Record(event='attempt.started', intent_id='i', seq=1, payload=dict(attempt, assignment_ref=policy)),
+        Record(event='evidence.recorded', record_id='e', intent_id='i', seq=2, payload=evidence),
+        Record(event='attempt.finished', intent_id='i', seq=3,
+               payload=dict(attempt, evidence_refs=['e'], outcome='succeeded')),
+        Record(event='attempt.finished', intent_id='i', seq=4, payload=dict(attempt_id='milestone', evidence_refs=['e'])),
+    ])
+    monkeypatch.setattr(store, '_scan_journal', lambda _: scan)
+    usage = tmp_path / 'usage.json'
+    usage.write_text(json.dumps([dict(principal='p', request='r', actual=0,
+                                      receipt=dict(id='r', input=4, output=2, elapsed_ms=6))]))
+    assert replay(usage, tmp_path, principal='p')['policies'][policy]['verified_final'] == 1
+    with pytest.raises(ValueError, match='single-principal'):
+        replay(usage, tmp_path, principal='other')
+    evidence['detail'] = json.dumps(dict(detail, exit_code=1))
+    with pytest.raises(ValueError, match='does not match'):
+        replay(usage, tmp_path, principal='p')
+    scan.state = 'partial'
+    with pytest.raises(ValueError, match='complete journal'):
+        replay(usage, tmp_path, principal='p')
 
 
 def test_qualifies_complete_trajectory_without_leaking_evidence():
