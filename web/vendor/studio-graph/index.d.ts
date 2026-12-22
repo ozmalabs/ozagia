@@ -30,3 +30,5 @@ export * from './adaptive.js';
 export * from './telemetry.js';
 export * from './universe.js';
 export * from './workload-contract.js';
+export * from './particles.js';
+export * from './regions.js';

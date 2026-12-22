@@ -4,7 +4,23 @@ type Angle = {
     yaw: number;
     pitch: number;
 };
-export declare function projectWorld(scene: Scene, width: number, height: number, camera: Camera, angle: Angle): Mark[];
+export type Environment = {
+    background: string;
+    light: number;
+    haze: number;
+};
+export declare function parseEnvironment(value: unknown): Environment;
+export declare function worldAnchor(id: string): {
+    x: number;
+    y: number;
+    z: number;
+};
+export declare function setWorldAnchor(id: string, position: {
+    x: number;
+    y: number;
+    z: number;
+} | null): void;
+export declare function projectWorld(scene: Scene, width: number, height: number, camera: Camera, angle: Angle, environment?: Environment): Mark[];
 export declare function releaseWorld(canvas: HTMLCanvasElement): void;
-export declare function paintWorld(canvas: HTMLCanvasElement, scene: Scene, options: Paint, angle: Angle): Mark[] | null;
+export declare function paintWorld(canvas: HTMLCanvasElement, scene: Scene, options: Paint, angle: Angle, environment?: Environment): Mark[] | null;
 export {};

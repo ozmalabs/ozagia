@@ -635,6 +635,8 @@ def run_review_matrix(
     record: bool = False,
     validator: Callable[..., Any] | None = None,
     recorder: Callable[..., Any] | None = None,
+    metrics_sink: Callable[[dict[str, Any]], None] | None = None,
+    measure_gpu: bool = False,
 ) -> dict[str, Any]:
     """Run every role x model combination independently.
 
@@ -693,8 +695,17 @@ def run_review_matrix(
             # Hash the exact prompt sent, before a runner can mutate it.
             sent_prompt_hash = messages_sha256(messages)
             sent_context_hash = context_sha256(messages)
+            if metrics_sink is not None:
+                from ozagia.provider_metrics import begin_call
+                measurement = begin_call()
             result = _normalize_runner_result(
                 _call_model_runner(model_runner, model, messages))
+            if metrics_sink is not None:
+                try:
+                    metrics_sink(measurement(result['usage'], gpu=measure_gpu))
+                except Exception:
+                    # Optional telemetry must never turn a completed model call into a retry.
+                    pass
             return (True, result, messages, sent_prompt_hash,
                     sent_context_hash)
         except Exception as exc:  # noqa: BLE001 - reported in errors

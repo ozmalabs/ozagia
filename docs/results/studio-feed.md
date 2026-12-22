@@ -14,8 +14,25 @@ worker memory or CPU utilization is inferred from attempt counts.
 
 `--once --workload` also prints a separate revision-bound workload envelope
 on stdout for Studio's **Bind workload**. Use the snapshot created by the same
-invocation. The [SDK candidate](https://github.com/ozmalabs/ozma-sdk/blob/f664ec63640a4b32f43ba156f35b524a441fd8c3/docs/graph-workload-v1.md)
-caps envelopes at 4,096 records; SDK registry qualification remains open.
+invocation. The [registered SDK draft](https://github.com/ozmalabs/ozma-sdk/blob/7ed3edf/docs/graph-workload-v1.md)
+caps envelopes at 4,096 records; production lifecycle qualification remains open.
+
+## Multi-source and fleet verification
+
+Run one publisher per project and pass each file as a separate `--live PATH`
+argument to Studio. All inputs must be fresh and share a permitted audience.
+The [durable cursor](studio-cursor.md) and [runner measurements](provider-metrics.md)
+are separately opt-in. Neither copies private payloads into graph files.
+
+Run `python scripts/qualify_studio_fleet.py --workers 256` in an installed
+Python 3.11+ environment with `OZAGIA_STATE_DIR` unset. In a disposable run,
+256 asyncio tasks registered attempts across eight real OutcomeStore journals
+and waited at a barrier. One-shot projections counted 256 running, then zero
+after intentional test failures. Both reads had 776 nodes and 768 edges;
+the eight projections took 0.103 and 0.118 seconds respectively. These are
+local sample timings, excluding worker creation and journal mutation. No models
+were invoked. Production load, network latency and long-duration resource use
+require separate qualification.
 
 Run in an installed Ozagia environment on a trusted, single-user POSIX host:
 

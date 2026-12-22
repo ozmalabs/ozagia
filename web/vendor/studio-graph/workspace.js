@@ -1,6 +1,7 @@
 import { parsePreset, serializePreset } from './preset.js';
 import { compose } from './experience.js';
 import { parseShots } from './choreography.js';
+import { parseEnvironment } from './world.js';
 function exact(value, keys) {
     if (!value || typeof value !== 'object' || Array.isArray(value) ||
         Object.keys(value).length !== keys.length || keys.some(key => !Object.hasOwn(value, key))) {
@@ -12,7 +13,10 @@ export function parseWorkspace(text) {
         throw new Error('Invalid workspace size');
     const value = JSON.parse(text);
     const hasShots = value != null && Object.hasOwn(value, 'shots');
-    exact(value, ['schema', 'preset', 'comparison', 'camera', ...(hasShots ? ['shots'] : [])]);
+    const hasEnvironment = value != null && Object.hasOwn(value, 'environment');
+    exact(value, ['schema', 'preset', 'comparison', 'camera', ...(hasShots ? ['shots'] : []), ...(hasEnvironment ? ['environment'] : [])]);
+    if (hasEnvironment)
+        value.environment = parseEnvironment(value.environment);
     if (hasShots)
         value.shots = parseShots(value.shots);
     if (value.schema !== 'ozma.workspace/v1')

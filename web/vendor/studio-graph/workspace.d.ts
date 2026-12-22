@@ -1,12 +1,14 @@
 import { type Preset } from './preset.js';
 import type { Experience } from './experience.js';
 import { type Shot } from './choreography.js';
+import { type Environment } from './world.js';
 /** Pan offsets use fractions of the fitted scene, independent of screen size. */
 export type Workspace = {
     schema: 'ozma.workspace/v1';
     preset: Preset;
     comparison: Experience['layout'] | null;
     shots?: Shot[];
+    environment?: Environment;
     camera: {
         zoom: number;
         panX: number;
