@@ -4,6 +4,15 @@ import re
 
 
 GLIMMER = 'muse-glimmer/glimmer'
+ASTRA = '9router/gpt-6.3-astra'
+
+
+def astra_route(request):
+    """Classify the current user request only, before composing worker context."""
+    from ozagia.integrations.ozma._delta.inference_mesh import classify
+    return {'design': 'complex design', 'escalation': 'explicit escalation'}.get(classify(request)['task'])
+
+
 LEVELS = ('minimal', 'low', 'medium', 'high', 'xhigh', 'max')
 _RISK = re.compile(r'\b(?:deadlocks?|race conditions?|concurren(?:cy|t)|data loss|'
                    r'crash recovery|authorization|authentication|threat model|'

@@ -94,6 +94,7 @@ def _node(model_id: str = "test/model", **overrides) -> G.ModelNode:
     ("anthropic/claude-sonnet-4-5", "claude", "sonnet"),
     ("anthropic/claude-haiku-4-5", "claude", "haiku"),
     ("openai/gpt-5", "gpt", "gpt-5"),
+    ("9router/gpt-6.3-astra", "gpt", "gpt-6.3-astra"),
     ("openai/codex-mini-latest", "gpt", "codex-mini"),
     ("google/gemini-2.5-pro", "gemini", "pro"),
     ("google/gemini-2.5-flash", "gemini", "flash"),
@@ -106,6 +107,7 @@ def _node(model_id: str = "test/model", **overrides) -> G.ModelNode:
     ("xai/grok-4", "grok", "default"),
     ("cohere/command-r-plus", "command", "r-plus"),
     ("nvidia/nemotron-4-340b", "nemotron", "340b"),
+    ("muse-glimmer/glimmer", "muse", "glimmer-1.5-30b"),
 ])
 def test_builtin_profiles_cover_common_families(
         tmp_path: Path, model_id: str, family: str, variant: str) -> None:

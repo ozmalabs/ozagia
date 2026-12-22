@@ -1,0 +1,4 @@
+[
+  {"id":"glimmer-direct","route":"ozagia-direct","model":"muse-glimmer/glimmer","developer_tests":true,"hypothesis":"Local Muse Glimmer 1.5 30B provides a local baseline on the fixed Ozagia implementation route."},
+  {"id":"luna-direct","parent":"glimmer-direct","route":"ozagia-direct","model":"9router/gpt-6-luna","developer_tests":true,"hypothesis":"Hosted GPT-6 Luna changes verified delivery or resource use relative to local Muse Glimmer on the same route."}
+]

@@ -7,6 +7,33 @@ from ozagia.harness.agent_service import AgentService
 from ozagia.harness.coordinator import Coordinator
 
 
+def test_sdk_catalog_and_routing(tmp_path, monkeypatch):
+    from ozagia.core.inference_profiles import routing, load_setup
+    from ozagia.harness.agent_workflow import AgentWorkflow
+    from ozagia.harness.terminal_workspace import Workspace
+    root = tmp_path / 'repo'
+    root.mkdir()
+    path = tmp_path / 'routes.json'
+    path.write_text(json.dumps(dict(schema=routing.SCHEMA, profiles=[dict(id='a', label='A', model='local/chat')])))
+    assert load_profiles(path)['a']['model'] == 'local/chat'
+    path.write_text(json.dumps(dict(schema=routing.ROUTES, default='local/chat', roles={},
+                                    routes={'design': 'local/design', 'escalation': 'local/review'})))
+    path.chmod(0o600)
+    with pytest.raises(ValueError, match='outside'):
+        load_setup(path, tmp_path)
+    monkeypatch.setenv('OZAGIA_INFERENCE_ROUTES', str(path))
+    def plan(self, request, **kwargs):
+        assert self.model == 'local/design'
+        raise ValueError('route observed')
+    monkeypatch.setattr(Coordinator, 'plan', plan)
+    flow = AgentWorkflow(Workspace(root), 'stub', ['--model', 'local/chat'], lambda *_: None, interactive_routing=True)
+    with pytest.raises(ValueError, match='route observed'):
+        flow.submit('Design a distributed scheduler')
+    path.chmod(0o666)
+    with pytest.raises(ValueError, match='operator-owned'):
+        flow.submit('Design a distributed scheduler')
+
+
 def test_profile_revision_tracks_model_selection_and_fences_dispatch(tmp_path):
     catalog = tmp_path / "profiles.json"
 

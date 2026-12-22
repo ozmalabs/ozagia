@@ -1,11 +1,15 @@
 """Shared agent request workflow, independent of any terminal renderer."""
 import json
+import os
 import re
 import time
 from dataclasses import replace
+from pathlib import Path
 from uuid import uuid4
 
 from ozagia.core.outcomes.quota import active_hard_window_ids
+from ozagia.core.inference_profiles import load_setup
+from ozagia.harness import reasoning
 from ozagia.harness.coordinator import (
     DECISION_STEPS, Assignment, Coordinator, Plan, WorkerCancellation, local_ui_edit, workspace_revision,
 )
@@ -34,7 +38,9 @@ def confirmation_reply(text):
 
 class AgentWorkflow:
     def __init__(self, workspace, exe, options, emit_event, *, session_id=None, cancellation=None,
-                 messages=(), report_context=''):
+                 messages=(), report_context='', interactive_routing=False, turn_mesh=None):
+        self.turn_mesh = turn_mesh
+        self.interactive_routing = interactive_routing
         self.workspace = workspace
         self.exe = exe
         self.options = options
@@ -66,9 +72,21 @@ class AgentWorkflow:
             self.workspace.output, self.workspace.prompt = output, old_prompt
 
     def coordinate(self, request, follow_up, emit):
-        coordinator = Coordinator(self.exe, self.options,
+        from ozagia.harness.turn_mesh import LOCAL, default_mesh
+        options = self.options
+        needs_default = not options or (isinstance(options, dict) and len(options) < 3)
+        if needs_default and self.exe and Path(self.exe).name == 'opencode':
+            from ozagia.integrations.opencode.inference import default_model
+            selected = default_model(self.exe, self.workspace.root)
+            if selected in LOCAL:
+                options = ({**dict.fromkeys(('planner', 'reviewer', 'worker'), selected), **options}
+                           if isinstance(options, dict) else ['--model', selected])
+        coordinator = Coordinator(self.exe, options,
                                   self.emit_event,
                                   self.cancellation, self.worker_directory)
+        if self.turn_mesh is None and (coordinator.model in LOCAL or any(m in LOCAL for m in coordinator.role_models.values())):
+            self.turn_mesh = default_mesh(self.workspace.root)
+        coordinator.turn_mesh = self.turn_mesh
         if follow_up:
             assignment, revision, admission, observed, baseline, kind = follow_up
             if workspace_revision(self.workspace.root) != revision:
@@ -115,6 +133,27 @@ class AgentWorkflow:
                     confirmed = replace(confirmed, model=coordinator.model)
                 else:
                     self.workspace.pending_plan = None
+        # Only an explicitly opted-in interactive session may change providers.
+        # Pinned role maps, direct edits, evaluations and project-runner policies stay fixed.
+        route_file = os.environ.get('OZAGIA_INFERENCE_ROUTES')
+        if (self.interactive_routing and options is self.options and not explicit_edit and not coordinator.role_models
+                and (route_file or (coordinator.model == reasoning.GLIMMER
+                                    and os.environ.get('OZAGIA_ASTRA_ROUTING') == '1'))):
+            if route_file:
+                setup = load_setup(Path(route_file), self.workspace.root)
+                if not coordinator.model or setup['default'] != coordinator.model or setup['roles']:
+                    raise ValueError('Routing default must match the selected model without role overrides.')
+                coordinator.enable_routes(setup['routes'])
+            else:
+                coordinator.enable_routes({'design': reasoning.ASTRA, 'escalation': reasoning.ASTRA})
+            if route := reasoning.astra_route(goal):
+                model = coordinator.resolve_model('worker', 'design' if route == 'complex design' else 'escalation')
+                emit('Coordinator', f'Using {model} for {route}.')
+                coordinator = Coordinator(self.exe, ['--model', model], self.emit_event,
+                                          self.cancellation, self.worker_directory)
+                coordinator.turn_mesh = self.turn_mesh
+                if confirmed is not None:
+                    confirmed = replace(confirmed, model=coordinator.model)
         local_edit = local_ui_edit(goal)
         auto_edit = local_edit is not None and not request.startswith('/coordinate ') and confirmed is None
         direct = explicit_edit or auto_edit

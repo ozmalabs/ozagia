@@ -35,6 +35,19 @@ def test_scoped_read(tmp_path):
         assert recovery.local_read(tmp_path, [name], {'path': name}) is None
 
 
+def test_scoped_batch_refuses_duplicates_mixed_calls_and_partial_access(tmp_path):
+    paths = ['example.py', 'other.py']
+    for name in paths:
+        (tmp_path / name).write_text('one\ntwo\n')
+    second = CALL.split('\n', 1)[1].replace('example.py', 'other.py')
+    batch = CALL + '\n' + second
+    assert len(recovery.scoped_reads(tmp_path, paths, batch)) == 2
+    assert not recovery.scoped_reads(tmp_path, paths[:1], batch)
+    assert not recovery.scoped_reads(tmp_path, paths, batch + second)
+    assert not recovery.scoped_reads(tmp_path, paths, batch.replace('read.read', 'edit', 1))
+    assert not recovery.scoped_reads(tmp_path, paths, batch + batch)
+
+
 @pytest.mark.parametrize('name,raw', [('edit', '{"filePath":"a"}'), ('shell', '{"path":"a"}'),
                                      ('read.read', '{"path":"a","path":"b"}'),
                                      ('read', '{"file_path":"a","path":"b"}'),

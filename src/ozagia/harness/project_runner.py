@@ -476,6 +476,8 @@ def main(argv=None):
         try:
             coordinator = Coordinator(exe, ['--model', MODEL], lambda *_: None, cancellation,
                                       store.directory / 'coordinator-workers')
+            from ozagia.harness.turn_mesh import default_mesh
+            coordinator.turn_mesh = default_mesh(root)
             description = row['details']['description']
             task = f'{description}\nEdit only: {", ".join(config["paths"])}. Operator verification is separate.'
             from ozagia.integrations.ozma.ocelot import plan
@@ -493,10 +495,13 @@ def main(argv=None):
             from ozagia.edit.governed import project_work
             with issue(checkout or root,project_work.get(),config['paths'],config['edit_seconds'],origin=root) as ticket:
                 coordinator.edit_ticket=ticket
+                prior = runner.prior_verification(row['work_id'])
                 _, status, _, worker_id = coordinator.run(
-                    Assignment(row['title'], task, 8), runner.prior_verification(row['work_id']),
-                    'implementation', None, bounded=True,
+                    Assignment(row['title'], task, 8, id=row['work_id'], depends_on=tuple(row['depends_on'])), prior,
+                    'implementation', None, bounded=True, verification_retry=bool(prior),
                     edit_paths=tuple(config['paths']), cwd=checkout)
+                if coordinator.mesh_failure:
+                    raise ValueError(coordinator.mesh_failure)
             telemetry = worker_telemetry(
                 store.directory / 'coordinator-workers', worker_id, status)
         finally:

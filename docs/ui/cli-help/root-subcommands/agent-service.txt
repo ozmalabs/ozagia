@@ -2,13 +2,14 @@ usage: ozagia agent-service [-h] [--root ROOT] [--session SESSION]
                             [--opencode OPENCODE] [--model MODEL]
                             [--inference-profiles INFERENCE_PROFILES]
                             [--inference-profile INFERENCE_PROFILE]
-                            [--manage-opencode-model]
+                            [--mesh-settings MESH_SETTINGS]
+                            [--mesh-name MESH_NAME] [--manage-opencode-model]
                             [--timeout-seconds TIMEOUT_SECONDS]
-                            {serve,status,drain,resume,stop,submit,session,cancel,mesh,tui,list}
+                            {serve,status,drain,resume,stop,submit,session,cancel,mesh,mesh_usage,tui,list,inference_preferences,set_inference_preferences,inference_route_preview}
                             [text]
 
 positional arguments:
-  {serve,status,drain,resume,stop,submit,session,cancel,mesh,tui,list}
+  {serve,status,drain,resume,stop,submit,session,cancel,mesh,mesh_usage,tui,list,inference_preferences,set_inference_preferences,inference_route_preview}
   text
 
 options:
@@ -21,6 +22,11 @@ options:
                         operator-defined inference profile catalog (JSON)
   --inference-profile INFERENCE_PROFILE
                         profile ID to select at launch
+  --mesh-settings MESH_SETTINGS
+                        private inference owner database for local preferences
+                        and previews
+  --mesh-name MESH_NAME
+                        operator-selected mesh for settings
   --manage-opencode-model
                         allow reviewed OpenCode model selection for this
                         Ozagia service

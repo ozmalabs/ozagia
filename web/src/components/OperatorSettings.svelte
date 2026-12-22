@@ -1,5 +1,6 @@
 <script lang="ts">
   import Alert from './Alert.svelte';
+  import MeshSettings from './MeshSettings.svelte';
   import { describeError, getJson, postJson } from '../lib/api';
   import { clearParked, parkedFor, signInAgain } from '../lib/assurance';
   import { href } from '../lib/routes';
@@ -12,7 +13,7 @@
     registry_editable: boolean; projects: number; runner_journals: number };
   type Inference = { state: string; release: string | null; model: string | null; model_source: string;
     timeout_default_s: number; timeout_max_s: number; active_profile?: string | null; previous_profile?: string | null;
-    can_switch?: boolean; startup?: InferenceSelection | null; active_session?: string | null; catalog_reported?: boolean;
+    mesh_settings?: boolean; can_switch?: boolean; startup?: InferenceSelection | null; active_session?: string | null; catalog_reported?: boolean;
     opencode_model_editable?: boolean; selection?: InferenceSelection | null;
     profiles?: { id: string; label: string; model: string | null; revision: string }[] };
 
@@ -236,6 +237,9 @@
         <p>Wait for the active turn to finish before switching. <a href={href.run(inference.active_session)}>Open active run</a></p>
       {/if}
       <div><button type="button" class="button" disabled={switching} onclick={() => { catalogDownload = ''; reload++; }}>Refresh status</button></div>
+      {#if inference.mesh_settings}
+        {#key reload}<MeshSettings writable={!!inference.can_switch && inference.state === 'ready'} />{/key}
+      {/if}
       {#if inference.opencode_model_editable}
         <h3>Model assignments</h3>
         <dl>

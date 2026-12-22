@@ -1,5 +1,140 @@
 # Model graph, similarity and advisory matching
 
+## Inference mesh resource
+
+### Default local turns
+
+The terminal workflow, agent service and project runner route Muse Glimmer
+(`muse-glimmer/glimmer`) and the approved local Qwen worker
+(`llama-cpp/qwen4-35b-a3b`) through the SDK by default. When the standard
+`opencode` command has no explicit selection, Ozagia reads its configured
+default before planning. The selected model remains pinned. Each OpenCode
+invocation, including planning, budget review, retries and handovers, gets
+its own reservation. A denied or uncertain call never falls back to a direct
+retry. Tools, edit tickets, verification, cancellation and project quotas
+remain under the existing coordinator and runner.
+
+Local preferences and receipts live under `~/.ozagia-inference/` in a
+private database keyed by the canonical project path. A lock incompatible
+with an explicit role or project pin blocks execution. Other providers,
+custom launchers with no selected model and native OpenCode UI sessions
+retain their existing transport. No external model is enabled by default.
+The built-in graph records logical launch slots, zero marginal local token
+charges and provisional speed and quality values. It assumes the named
+providers are operator-configured local services. A preview is a scheduling
+estimate, not an availability probe. Token totals come from OpenCode step
+events; missing usage, cancellation or an overrun retains the reservation
+for reconciliation. Host-side provider limits remain necessary.
+
+`ozagia.integrations.ozma.inference_mesh.materialize` joins a `models.catalog`
+snapshot to operator-supplied account, system and pool offers. It reuses the
+existing task filters and suitability scores and translates USD per million
+tokens into integer microUSD per million. Missing prices require explicit
+offer rates. An unknown context size requires trusted supplemental metadata.
+Use trusted catalogs only; repository settings do not grant external access.
+
+Publish with `sdk.Mesh.publish` and bind `inference:<mesh>` through the SDK
+resolver. `request(resource, catalog.settings, text, request_id=..., deadline_ms=...,
+input_limit=..., output_limit=...)` previews by default. `execute=True` requests
+one admitted invocation. The host binds the input separately to the ID and
+validates its token bounds. `chat_dispatch(resolve)` adapts a trusted host's
+endpoint, account credential, native model ID and prompt to one text call.
+No endpoint or credential is read from the demand. Task mappings are soft
+preferences; use SDK `locks` for exact binding. See the SDK's
+`docs/inference-mesh.md` for accounting, evidence and policy semantics.
+`WorkerMesh.run` reserves a whole bounded OpenCode worker, including its
+tool loop. The trusted launcher must enforce the selected binding, workspace
+and aggregate token limits. Supply a fresh request ID per attempt. Usage
+settlement only confirms consumption. The project verifier still decides
+acceptance. Missing usage leaves a reservation for reconciliation.
+
+### Local agent service controls
+
+`ozagia agent-service mesh_usage` reports settled and unresolved requests,
+settled input/output tokens, summed elapsed milliseconds, actual microUSD and
+microUSD held by unresolved orders for the service principal. System operators
+can also read `GET /api/system/inference/mesh/usage`. The host must allow the
+`usage` operation. Neither surface exposes individual routes or request data.
+
+### Provisioned deployments and signed allowances
+
+Embedding hosts can inject an execution-capable `WorkerMesh` into
+`AgentService(..., inference_mesh=host)` or `AgentWorkflow(..., turn_mesh=host)`.
+The SDK selects among eligible offers for the **same pinned model**. The host
+must authorize each operation, admit the reservation, restrict permitted offers,
+and supply a launcher that enforces the precise account, system, session store
+and token ceilings. No direct fallback occurs when admission fails. The CLI
+settings-only database cannot grant these permissions.
+
+Use `ozagia.integrations.ozma.inference_accounts.ingest` with the current
+snapshot, revision, pinned signer key and required per-account ceilings.
+The signed usage must exclude this authority's own orders; the SDK adds its
+settled and outstanding orders separately. A provider reporting gross totals
+needs reconciliation upstream before signing. Updates narrow ceilings and
+shorten graph validity. Renew the topology and refresh allowances together
+before expiry. A signed observation cannot change the accounting window.
+
+### Service configuration
+
+The service exposes its default local mesh automatically. To inspect a
+separate settings-only mesh, use `--mesh-settings /private/owner.db --mesh-name lab`
+to attach a pre-provisioned private database outside the workspace. This
+exposes settings and preview for the service account (`uid:<uid>`); it does
+not authorize execution. The owner must explicitly configure the worker
+adapter for execution under that same principal. Attaching an alternate
+settings database does not change the default local execution authority.
+
+```sh
+ozagia agent-service inference_preferences
+ozagia agent-service set_inference_preferences '{"expected":null,"policy":{"local_only":true,"locks":{"module_build":"muse-glimmer/glimmer"},"weights":{"quality":5,"latency":2}}}'
+ozagia agent-service inference_route_preview "{\"task\":\"module_build\",\"input\":2000,\"output\":500,\"deadline_ms\":$(($(date +%s)*1000+60000)),\"policy\":{\"disclosure\":\"summary\"}}"
+```
+
+Use `null` only on first save; thereafter send the revision from the read.
+Saving replaces the whole policy and is refused while the service is busy.
+Preview reserves no capacity. Do not expose the local owner socket to other users.
+
+In the browser, open **Inference routing → Inference mesh**. A system operator
+with a writable named session can review a replacement JSON policy, preview a
+task with a 60-second deadline, and sign in again to save. Current constraints
+still apply to route previews. Leave the task blank to review a policy change
+that would replace a conflicting lock. The service checks the mesh, principal
+and previous revision on save. The preview does not launch a worker.
+
+## Optional Astra routing
+
+For an operator-defined setup, set `OZAGIA_INFERENCE_ROUTES` to an absolute
+path outside the workspace, owned by the operator and mode 0600. The SDK
+validates the setup and resolves named routes against its revision. Example:
+
+```json
+{"schema":"org.ozma.inference-routes/1","default":"muse-glimmer/glimmer",
+ "roles":{},"routes":{"design":"9router/gpt-6.3-astra","escalation":"9router/gpt-6.3-astra"}}
+```
+
+The file takes precedence over the shorthand below. Its default must match
+the explicitly selected model. Keep `roles` empty here; saved role pins and
+managed launch profiles bypass dynamic routing. A route may also target a
+local provider. OpenCode still manages endpoints, credentials and transport.
+The separate launch catalog accepts `org.ozma.inference-profiles/1` and the
+legacy `ozagia.inference_profiles.v1`. The graph-only inference contract
+remains restricted to zero model calls.
+
+Set `OZAGIA_ASTRA_ROUTING=1` in the interactive Ozagia process and select
+`muse-glimmer/glimmer` as the single model to permit routing to
+`9router/gpt-6.3-astra`. This can transmit requests, recent conversation,
+and workspace data to the configured provider and may incur charges.
+Leave it unset for local-only operation. No keys are stored in the profile.
+
+`Escalate: diagnose this failure` explicitly selects Astra. Requests such as
+`Design a distributed scheduler` also select Astra for planning and workers.
+This is a keyword heuristic on the current request. For routine requests,
+Glimmer remains the worker; a rejected or incomplete plan uses Astra for the
+existing retry only. No extra attempts are allocated. Budget and permission
+escalations still stop for a decision. Explicit `/implement` requests,
+role-specific configurations, benchmark runs and unattended project policies
+do not use this automatic route.
+
 `ozagia.core.model_graph` adds an approximate map around the model registry in
 `ozagia.core.models`. It answers questions such as:
 
@@ -35,7 +170,7 @@ locality. The graph adds profile metadata:
 | Field | Meaning |
 | --- | --- |
 | `id`, `provider`, `model` | The OpenCode id and its split parts. |
-| `family` | Base family such as `claude`, `gpt`, `gemini`, `llama`, `qwen`, `mistral`, `deepseek`, `gemma`, `phi`, `grok`, `command`, `nemotron`; an inferred name otherwise. |
+| `family` | Base family such as `claude`, `gpt`, `gemini`, `llama`, `muse`, `qwen`, `mistral`, `deepseek`, `gemma`, `phi`, `grok`, `command`, `nemotron`; an inferred name otherwise. |
 | `variant` | The variant within the family: `opus`, `sonnet`, `haiku`, `mini`, `flash`, `pro`, `coder`, `r1`, a parameter size such as `70b`, or `default`. |
 | `type` | Primary mode: `chat`, `reasoning`, `code`, `multimodal`, `embedding`, `image` or `audio`. |
 | `size_class` | `tiny`, `small`, `medium`, `large`, `frontier` or `unknown`. |
