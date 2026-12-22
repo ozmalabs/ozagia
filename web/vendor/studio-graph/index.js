@@ -5,3 +5,6 @@ export * from './aperture.js';
 export * from './experience.js';
 export * from './runtime.js';
 export * from './svg.js';
+export * from './history.js';
+export * from './transitions.js';
+export * from './focus.js';

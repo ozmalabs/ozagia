@@ -128,6 +128,8 @@ The [executable Studio DAG](https://github.com/ozmalabs/ozmastudio/blob/main/pla
 
 Run `python3 scripts/studio_graphs.py --check` to check the offline consumer. Run Studio G6 against this checkout for source-build parity. The Studio schema is a prototype pending SDK review. No SDK pin was changed.
 
+Studio G7–G9 add bounded history, observed transition classification and local focus. The [worker monitor](../../web/README.md#worker-activity-and-reusable-graph-programs) consumes these programs using read-only local samples. Historical playback is independent of execution and never replays an owner operation. The sample index is not a journal cursor. A deterministic host test covers sampling, replay, focusing and lost access.
+
 These changes leave U4 blocked. Keep live routing and new browser writes disabled pending owner integration and qualification.
 
 ## Integrated migration order

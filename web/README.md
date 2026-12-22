@@ -64,6 +64,22 @@ over queued, and idle means no visible active attempt. These are journal records
 not heartbeat or process telemetry. Inspect counts and coverage before drawing
 conclusions. Hover, select, search, pan, zoom, or inspect the keyboard-accessible list.
 
+After two successful reads, drag **Observation** or press **Play observations**.
+Playback advances by one sample per second regardless of the interval between
+reads. **Latest** returns to the newest observation. Monitor keeps sampling
+while you inspect history, so an expired selection returns to the latest read.
+The buffer retains up to 24 observations in memory. Leaving the page, hiding
+the tab, a failed or partial read, or a change of session or visible project
+set clears it. The project filter only narrows the current authorized view.
+Owner-only details stay outside the replay buffer.
+
+**Observed changes** lists up to 40 changed records. Compare states and
+sequence advances between successive reads. Appearance means a record was
+newly observed; it need not have been newly created. Select **Focus connections**
+to inspect one to four hops in both directions, up to 250 nodes. Worker and
+running-attempt totals describe the project scope; node and link counts reflect
+the displayed neighborhood. **Clear focus** restores the wider network.
+
 **System → Code relationships** offers the same layouts on indexed code.
 See [graph programs](src/lib/graph-programs/README.md) for standalone builds,
 data contracts and other rendering targets.

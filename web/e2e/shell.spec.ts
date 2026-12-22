@@ -5,6 +5,33 @@ const TOKEN = 'e2e-fixture-token';
 const THEMES = ['dark', 'light'] as const;
 const LINKED = 'Show the release status on the new site';
 const STANDALONE = 'Draft a standalone idea';
+test('graph playback compares observations without reissuing a request', async ({page}) => {
+  let reads = 0;
+  await page.route('**/api/projects', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    reads++;
+    const intent = data.projects.find((p: {project:{project_id:string}})=>p.project.project_id==='fixture')
+      .linked_intents.find((i:{intent_id:string})=>i.intent_id==='intent-e2e-running');
+    const attempt = intent.current_revision_work[0].attempts[0];
+    attempt.state = reads === 1 ? 'queued' : 'running';
+    await route.fulfill({response,json:data});
+  });
+  await page.goto('/projects/activity');
+  const deck = page.getByRole('region',{name:'Project operations monitor'});
+  await deck.getByRole('button',{name:'Workers',exact:true}).click();
+  const worker = deck.getByRole('button',{name:/fixture-worker/});
+  await expect(worker).toContainText('queued');
+  await deck.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(worker).toContainText('running');
+  await deck.getByText('Observed changes',{exact:true}).click();
+  await expect(deck.getByText('queued → running',{exact:true}).first()).toBeVisible();
+  await deck.getByRole('slider').press('Home');
+  await expect(worker).toContainText('queued');
+  await deck.getByRole('button',{name:'Latest'}).click();
+  await expect(deck.getByRole('button',{name:/fixture-worker/}).last()).toContainText('running');
+  expect(reads).toBe(2);
+});
 test('worker activity graph follows real attempts and handles lost access', async ({page}) => {
   const errors = watchForErrors(page);
   await page.goto('/projects');
@@ -14,11 +41,24 @@ test('worker activity graph follows real attempts and handles lost access', asyn
   await deck.getByRole('button',{name:'Workers',exact:true}).click();
   await deck.getByRole('button',{name:/fixture-worker/}).click();
   await expect(deck.getByRole('button',{name:/attempt-e2e-run/})).toBeVisible();
+  await deck.getByRole('button',{name:'Focus connections'}).click();
+  await expect(deck.getByLabel('Focus depth')).toBeVisible();
+  await deck.getByLabel('Focus depth').selectOption({label:'2 hops'});
+  await deck.getByRole('button',{name:'Clear focus'}).click();
+  await deck.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(deck.getByRole('slider',{name:'Observation'})).toBeVisible();
+  await deck.getByRole('slider',{name:'Observation'}).press('Home');
+  await expect(deck.getByText(/Replay ·/)).toBeVisible();
+  await deck.getByRole('button',{name:'Play observations'}).click();
+  await expect(deck.getByRole('slider',{name:'Observation'})).toHaveValue('1');
+  await deck.getByRole('button',{name:'Latest'}).click();
+  await expect(deck.getByText(/Replay ·/)).toHaveCount(0);
   await deck.getByRole('button',{name:'Dependencies',exact:true}).click();
   await expect(deck.locator('canvas')).toBeVisible();
   await page.route('**/api/projects*', route=>route.fulfill({status:403,json:{error:'denied'}}));
   await deck.getByRole('button',{name:'Refresh',exact:true}).click();
   await expect(deck.getByRole('alert')).toBeVisible();
+  await expect(deck.getByRole('slider',{name:'Observation'})).toHaveCount(0);
   await expect(deck.locator('canvas')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

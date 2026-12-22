@@ -20,6 +20,23 @@ const payload: ProjectsPayload = {
 };
 
 describe('buildGraph', () => {
+  it('retains only bounded, fresh, authorized history without owner details', () => {
+    const source = operationsSource();
+    const data = structuredClone(payload);
+    for (let i=1; i<=26; i++) source.read(data,i);
+    expect(source.frames()).toHaveLength(24);
+    expect(source.frames()[0].at).toBe(3);
+    data.projects[0].source.stale_snapshot=true;
+    source.read(data,27);
+    expect(source.frames()).toHaveLength(0);
+    data.projects[0].source.stale_snapshot=false;
+    source.read(data,28);
+    data.projects[0].project.project_id='replacement';
+    source.read(data,29);
+    expect(source.frames().map(f=>f.at)).toEqual([29]);
+    source.reset();
+    expect(source.frames()).toHaveLength(0);
+  });
   it('keeps owner detail outside Studio, and resets pulses on stale reads and scope changes', () => {
     const source = operationsSource();
     const data = structuredClone(payload);

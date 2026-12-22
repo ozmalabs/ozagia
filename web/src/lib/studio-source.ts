@@ -1,4 +1,4 @@
-import { present, type Snapshot, type Experience } from './graph-programs';
+import { HistoryBuffer, present, type Snapshot, type Experience } from './graph-programs';
 import { buildGraph } from './operations-graph';
 import type { ProjectsPayload } from './types';
 
@@ -14,8 +14,9 @@ export function operationsSource() {
   let revision = 0;
   let generation = 0;
   let scopeKey = '';
-  function reset() { previous = undefined; scopeKey = ''; generation++; }
-  function read(data: ProjectsPayload) {
+  const history = new HistoryBuffer(24);
+  function reset() { history.clear(); previous = undefined; scopeKey = ''; generation++; }
+  function read(data: ProjectsPayload, at = Date.now()) {
     try {
       const projection = buildGraph(data);
       const scope = JSON.stringify(data.projects.map(p => p.project.project_id).sort());
@@ -27,9 +28,12 @@ export function operationsSource() {
         aperture:{id:'current-work',generation,scope:'visible-projects',omittedNodes:null,omittedEdges:null,
           stale:data.projects.some(p=>!!p.error || !!p.source?.stale_snapshot || !!p.stale_snapshot || p.source?.journal_state==='unavailable')},
         graph:{nodes,edges:projection.edges}}, views.Network, {width:920,height:620}, previous);
-      previous = frame.snapshot;
-      return {...frame, details, warnings:projection.warnings};
+      // Incomplete reads cannot establish continued visibility of earlier records.
+      if (frame.snapshot.aperture.stale || projection.warnings.length) history.clear();
+      else history.push(frame.snapshot, at);
+      previous = frame.snapshot.aperture.stale || projection.warnings.length ? undefined : frame.snapshot;
+      return {...frame, at, details, warnings:projection.warnings};
     } catch (error) { reset(); throw error; }
   }
-  return {read, reset};
+  return {read, reset, frames: () => history.frames()};
 }
