@@ -15,8 +15,27 @@
   let review = $state<Review>();
   let busy = $state(false);
   let message = $state('');
+  type Usage = { schema: string; settled: number; unknown: number; input_tokens: number; output_tokens: number; actual_micro_usd: number; reserved_micro_usd: number; elapsed_ms: number };
+  let usage = $state<Usage>();
+  let usageError = $state('');
+  let usageBusy = $state(false);
+  let usageRequest = 0;
+
+  async function refreshUsage() {
+    const request = ++usageRequest;
+    usageBusy = true; usageError = '';
+    try {
+      const result = await getJson<Usage>(`${base}/usage`);
+      if (request === usageRequest) usage = result;
+    } catch (e) {
+      if (request === usageRequest) usageError = describeError(e);
+    } finally {
+      if (request === usageRequest) usageBusy = false;
+    }
+  }
 
   onMount(() => {
+    void refreshUsage();
     getJson<Settings>(base).then(data => {
       settings = data;
       const parked = parkedFor('inference', 'shared');
@@ -73,4 +92,20 @@
     {/if}
   </fieldset>
 {/if}
+<section aria-labelledby="mesh-usage-heading">
+  <h4 id="mesh-usage-heading">Mesh usage</h4>
+  <button class="button" onclick={refreshUsage} aria-busy={usageBusy}>Refresh usage</button>
+  {#if usage}
+    <dl>
+      <dt>Settled</dt><dd>{usage.settled}</dd>
+      <dt>Unknown</dt><dd>{usage.unknown}</dd>
+      <dt>Input tokens</dt><dd>{usage.input_tokens.toLocaleString()}</dd>
+      <dt>Output tokens</dt><dd>{usage.output_tokens.toLocaleString()}</dd>
+      <dt>Actual cost</dt><dd>{usage.actual_micro_usd.toLocaleString()} microUSD</dd>
+      <dt>Pending cost</dt><dd>{usage.reserved_micro_usd.toLocaleString()} microUSD</dd>
+      <dt>Elapsed</dt><dd>{(usage.elapsed_ms / 1000).toLocaleString()} seconds</dd>
+    </dl>
+  {:else if !usageError}<p>Usage has not loaded yet.</p>{/if}
+  {#if usageError}<p role="status">Usage unavailable: {usageError}</p>{/if}
+</section>
 {#if message}<p role="status">{message}</p>{/if}

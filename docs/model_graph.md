@@ -50,6 +50,27 @@ acceptance. Missing usage leaves a reservation for reconciliation.
 
 ### Local agent service controls
 
+The browser's **Mesh usage** section shows aggregate consumption for the
+service principal. Use **Refresh usage** to reload it without changing any
+preferences. Pending cost covers unresolved reservations only.
+
+### Offline engineering qualification
+
+For a trusted, isolated split-runner export where each mesh request ID is its
+attempt ID, run:
+
+```sh
+python -m ozagia.integrations.ozma.inference_qualification usage.json state/journal.jsonl --principal pilot
+```
+
+The report checks the journal chain, joins independent verification records
+to their attempts and counts all retries in token, charge and elapsed totals.
+It reports gross reservations across attempts separately from actual charges.
+The policy key is the runner assignment digest. The default support threshold
+is ten complete work trajectories; the report never promotes a model or
+modifies a graph. Authenticate both input files before use. Ordinary per-turn
+orders without matching attempt IDs cannot establish task success.
+
 `ozagia agent-service mesh_usage` reports settled and unresolved requests,
 settled input/output tokens, summed elapsed milliseconds, actual microUSD and
 microUSD held by unresolved orders for the service principal. System operators
