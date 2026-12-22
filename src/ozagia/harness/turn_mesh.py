@@ -77,9 +77,13 @@ def default_mesh(root):
     finally:
         os.close(fd)
     try:
-        owner = sdk.Mesh(path)
+        return _open_mesh(path, mesh)
     except sqlite3.Error as exc:
         raise OSError("Local inference database unavailable") from exc
+
+
+def _open_mesh(path, mesh):
+    owner = sdk.Mesh(path)
     graph = local_graph(mesh)
     try:
         current = owner.snapshot(mesh)

@@ -74,11 +74,13 @@ class AgentWorkflow:
     def coordinate(self, request, follow_up, emit):
         from ozagia.harness.turn_mesh import LOCAL, default_mesh
         options = self.options
-        if not options and self.exe and Path(self.exe).name == 'opencode':
+        needs_default = not options or (isinstance(options, dict) and len(options) < 3)
+        if needs_default and self.exe and Path(self.exe).name == 'opencode':
             from ozagia.integrations.opencode.inference import default_model
             selected = default_model(self.exe, self.workspace.root)
             if selected in LOCAL:
-                options = ['--model', selected]
+                options = ({**dict.fromkeys(('planner', 'reviewer', 'worker'), selected), **options}
+                           if isinstance(options, dict) else ['--model', selected])
         coordinator = Coordinator(self.exe, options,
                                   self.emit_event,
                                   self.cancellation, self.worker_directory)

@@ -54,6 +54,34 @@ def test_default_local_turns_share_policy_and_settle_once(tmp_path, monkeypatch)
     assert len(calls) == 2
 
 
+def test_default_mesh_concurrent_start_and_cancellation(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from ozagia.harness import coordinator, turn_mesh
+
+    monkeypatch.setenv('HOME', str(tmp_path))
+    root = tmp_path / 'repo'
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        hosts = list(workers.map(turn_mesh.default_mesh, [root] * 4))
+    assert len({h.owner.path for h in hosts}) == 1
+    host = hosts[0]
+    cancel = coordinator.WorkerCancellation()
+
+    def transport(*args, **kwargs):
+        cancel.cancel()
+        return 1
+
+    def launch():
+        turn_mesh.routed_turn(host, transport, None, 'pinned', ['--model', turn_mesh.GLIMMER],
+                              'inspect', lambda *_: None, task='repo_scan', cancellation=cancel)
+
+    with pytest.raises(OSError, match='unknown'):
+        launch()
+    with pytest.raises(OSError, match='denied'):
+        launch()
+    row, = hosts[1].owner.usage(host.mesh)
+    assert row['actual'] is None
+
+
 def test_default_project_turn_keeps_unknown_usage_reserved(tmp_path, monkeypatch):
     from ozagia.harness import coordinator, project_runner, turn_mesh
 
