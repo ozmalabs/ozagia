@@ -31,6 +31,40 @@ def test_bound_review_and_negative_controls(tmp_path):
 
     write(json.dumps(doc))
     assert check()['approval'] is None and check()['status']=='integrity_checked'
+    from ozagia.core.renewal_review import inspect_expired_bundle
+    later = now + timedelta(hours=2)
+    args = dict(snapshot='s',batch=dict(batch,phase='expired'),verifier='v',pins=pins,
+                artifacts={'output'},repos={},now=later,check_results=lambda data: {'checks':len(data)})
+
+    def expired(**overrides):
+        return inspect_expired_bundle(record,tmp_path,tmp_path,**(args|overrides))
+
+    def pair():
+        record.with_suffix('.started').write_text(json.dumps(row['scope']))
+        record.with_suffix('.finished').write_bytes(record.read_bytes())
+        args['record_sha256']=sha256(record.read_bytes()).hexdigest()
+
+    pair()
+    with pytest.raises(ValueError,match='fresh post-expiry'):
+        expired()
+    row.update(started_at=later.isoformat(),finished_at=later.isoformat())
+    write(json.dumps(doc))
+    pair()
+    report=expired()
+    assert report['status']=='post_expiry_checked' and report['checked_counts']=={'checks':2}
+    assert report['approval'] is None and report['dispatch_authorized'] is False
+    with pytest.raises(ValueError,match='outside review window'):
+        check(now=later)
+    for change in [dict(record_sha256='f'*64),dict(check_results=None),dict(now=now),dict(batch=batch)]:
+        with pytest.raises(ValueError):
+            expired(**change)
+    def change_pair(data):
+        record.with_suffix('.finished').write_bytes(b'{}')
+        return {'checks':1}
+    with pytest.raises(ValueError,match='changed post-expiry'):
+        expired(check_results=change_pair)
+    row.update(started_at=now.isoformat(),finished_at=now.isoformat())
+    write(json.dumps(doc))
     for change in [dict(snapshot='other'),dict(now=now+timedelta(hours=1)),dict(verifier='other'),
                    dict(artifacts={'output','missing'}),dict(repos={'other':'r'})]:
         with pytest.raises(ValueError):
