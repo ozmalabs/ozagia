@@ -159,6 +159,12 @@ def inspect(runner, keys, *, provider=None):
     }
 
 
+def summary(reports):
+    """CLI disclosure omits raw evidence, reviewer identities and authority references."""
+    return {key: {k: report[k] for k in ('subject', 'status', 'actions', 'next_id', 'dispatch_authorized')}
+            for key, report in reports.items()}
+
+
 class AssuranceHold(ValueError):
     """Only the dependent scope is held."""
 
@@ -186,7 +192,7 @@ def require_parents(runner, key):
             status=report["status"],
             next_id=report["next_id"],
             actions=report["actions"],
-            review=report["review"],
+            review={k: report['review'][k] for k in ('status', 'reasons')},
             policy=runner.policy["policy_id"],
             evidence=sorted(
                 k for k, n in report["nodes"].items() if n["kind"] in ("observation", "review")

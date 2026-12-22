@@ -185,7 +185,9 @@ the milestone. Policies without it keep their existing behavior. Example:
 The worker receives the purpose. The runner reconstructs candidate identity
 from native verification, approved project definition, request, policy and
 revision. Run `python -m ozagia.harness.project_runner assurance --root ROOT
---policy POLICY` to inspect graphs for completed tasks. The CLI synchronizes
+--policy POLICY` to inspect summaries for completed tasks. Summaries omit raw
+evidence and reviewer IDs. The host API `project_assurance.inspect` returns
+the full graph. The CLI synchronizes
 the existing local projection. Keep the output private. It never approves a
 task. A fresh distinct reviewer meets I1; I2 requires adversarial review and
 reproduction, including on the same model. I3–I5 add model and environment

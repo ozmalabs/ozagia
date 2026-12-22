@@ -603,10 +603,10 @@ def main(argv=None):
             print(json.dumps(reconcile(runner, args.attempt), sort_keys=True))
             return 0
         if args.op == 'assurance':
-            from ozagia.integrations.ozma.project_assurance import inspect
+            from ozagia.integrations.ozma.project_assurance import inspect, summary
             results = project_delta.sync(runner)['results']
-            print(json.dumps(inspect(runner, set(results) & set(runner.tasks),
-                                     provider=runner.assurance_provider), sort_keys=True))
+            print(json.dumps(summary(inspect(runner, set(results) & set(runner.tasks),
+                                             provider=runner.assurance_provider)), sort_keys=True))
             return 0
         if args.op == 'delta':
             print(json.dumps(project_delta.sync(runner), sort_keys=True))

@@ -116,3 +116,39 @@ def test_fresh_adversarial_review_unlocks_only_verified_dependent(tmp_path):
 def test_invalid_assurance_floor():
     with pytest.raises(ValueError):
         validate(dict(why="reason", level=True, implementer="i", delegation="d", requirements=[]))
+
+
+def test_split_no_dispatch_with_revoked_or_expired_review(tmp_path):
+    from ozagia.harness.split_project_runner import SplitProjectRunner
+    from ozagia.integrations.ozma.project_assurance import summary
+    from test_split_project_runner import Jobs, drive
+
+    store,intent,policy,first,second,_,source = fixture(tmp_path)
+    policy.update(inference_slots=1,verifier_slots=1)
+    policy['tasks'][first]['assurance'] = dict(why='No replay',level=1,implementer='producer',
+        delegation='private-ref',requirements=[dict(id='r',why='Correctness',capability='check',external=False)])
+    jobs=Jobs()
+    def execute(row,config,paused,checkout):
+        (checkout/source.name).write_text(row['title']+'\n')
+    runner=SplitProjectRunner(store,intent,policy,execute,lambda key:[key],jobs)
+    try:
+        drive(runner,lambda:len(jobs.launches)==1)
+        jobs.finish(jobs.launches[0][0])
+        assert 'authority_required' in runner.tick()
+        now=time.time_ns()//1_000_000
+        def facts(spec,pin):
+            return dict(delegation_current=True,capabilities=['review','check'],
+                        observations=[dict(requirement='r',subject=pin,status='passed',evidence='private-test',
+                                           observed_ms=now,expires_ms=now+60000)],
+                        reviews=[dict(reviewer='private-critic',subject=pin,verdict='pass',fresh=True,adversarial=False,
+                                      reproduced=False,distinct_model=False,independent_tests=False,isolated=False,
+                                      operational=False,external=False,evidence='private-log',expires_ms=now)])
+        runner.assurance_provider=facts
+        assert 'follow-up' in runner.tick()
+        assert 'private-' not in json.dumps(summary(inspect(runner,[first],provider=facts)))
+        states=iter([True,False])
+        runner.assurance_provider=lambda spec,pin:dict(facts(spec,pin),delegation_current=next(states))
+        assert 'invalid' in runner.tick()
+        assert len(jobs.launches)==1 and all(a['work_id']!=second for a in store.inspect(intent)['attempts'])
+    finally:
+        runner.close()
