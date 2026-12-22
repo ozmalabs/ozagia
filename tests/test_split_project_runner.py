@@ -908,6 +908,7 @@ def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
     jobs = Jobs()
     paths = {}
     observed = {}
+    dependent_written = threading.Event()
 
     def execute(row, _config, _paused, checkout):
         paths[row['work_id']] = checkout
@@ -917,6 +918,8 @@ def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
             assert work[first]['state'] == 'completed'
             assert (checkout / source.name).read_text() == 'Update first\n'
         (checkout / source.name).write_text(row['title'] + '\n')
+        if row['work_id'] == dependent:
+            dependent_written.set()
 
     runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
     try:
@@ -926,7 +929,8 @@ def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
         assert (paths[first] / source.name).read_text() == 'Update first\n'
 
         jobs.finish(first_attempt)
-        drive(runner, lambda: dependent in paths)
+        # The checkout is registered before the worker reads or writes its file.
+        drive(runner, dependent_written.is_set)
         assert observed[dependent] == 'Update first\n'
         assert (paths[dependent] / source.name).read_text() == 'Update second\n'
         attempts = store.inspect(intent)['attempts']
