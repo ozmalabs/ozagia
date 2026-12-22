@@ -41,6 +41,7 @@ export type Workspace = {
     shots?: Shot[];
     environment?: Environment;
     camera: Camera;
+    comparisonCamera?: Camera;
     scenes?: SceneCut[];
     landmarks?: Landmark[];
     behaviors?: Behavior[];

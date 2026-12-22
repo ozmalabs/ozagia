@@ -35,5 +35,6 @@ export * from './regions.js';
 export * from './trends.js';
 export * from './timeline.js';
 export * from './budget.js';
+export * from './second-camera.js';
 export * from './boundaries.js';
 export * from './behaviors.js';

@@ -36,7 +36,7 @@ export function parseWorkspace(text) {
     const value = JSON.parse(text);
     const hasShots = value != null && Object.hasOwn(value, 'shots');
     const hasEnvironment = value != null && Object.hasOwn(value, 'environment');
-    const optional = ['shots', 'environment', 'scenes', 'landmarks', 'behaviors', 'timeline'].filter(k => value && Object.hasOwn(value, k));
+    const optional = ['shots', 'environment', 'scenes', 'landmarks', 'behaviors', 'timeline', 'comparisonCamera'].filter(k => value && Object.hasOwn(value, k));
     exact(value, ['schema', 'preset', 'comparison', 'camera', ...optional]);
     if (value.timeline !== undefined) {
         const t = value.timeline;
@@ -66,6 +66,11 @@ export function parseWorkspace(text) {
     if (value.comparison !== null)
         compose({ nodes: [], edges: [] }, { ...value.preset.experience, layout: value.comparison }, { width: 1, height: 1 });
     checkCamera(value.camera);
+    if (value.comparisonCamera !== undefined) {
+        if (!value.comparison)
+            throw Error('Comparison camera requires a second view');
+        checkCamera(value.comparisonCamera);
+    }
     if (value.scenes !== undefined) {
         named(value.scenes, 12);
         for (const cut of value.scenes) {
