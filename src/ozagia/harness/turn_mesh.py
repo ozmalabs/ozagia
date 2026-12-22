@@ -113,7 +113,7 @@ def _open_mesh(path, mesh):
     )
 
 
-def routed_turn(host, transport, state, exe, options, prompt, emit, *, task, **kwargs):
+def routed_turn(host, transport, state, exe, options, prompt, emit, *, task, on_dispatch=None, **kwargs):
     """Reserve the pinned model. Only a provisioned host may vary its deployment.
 
     The launcher must bind the selected account/system and enforce demand ceilings.
@@ -129,6 +129,8 @@ def routed_turn(host, transport, state, exe, options, prompt, emit, *, task, **k
     start = time.monotonic_ns()
 
     def dispatch(actor, mesh, key, offer, demand):
+        if on_dispatch is not None:
+            on_dispatch(ident)
         counts = []
         failed = False
 

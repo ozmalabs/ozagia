@@ -369,12 +369,13 @@ class Coordinator:
         self.turn_mesh = None
         self.mesh_failure = None
 
-    def turn(self, task, state, exe, options, prompt, collect, **kwargs):
+    def turn(self, task, state, exe, options, prompt, collect, *, on_dispatch=None, **kwargs):
         from ozagia.harness.turn_mesh import LOCAL, routed_turn
         if self.turn_mesh is not None and (self.turn_mesh.launcher is not None or
                                            (options[0] == '--model' and options[1] in LOCAL)):
             try:
-                return routed_turn(self.turn_mesh, run_turn, state, exe, options, prompt, collect, task=task, **kwargs)
+                return routed_turn(self.turn_mesh, run_turn, state, exe, options, prompt, collect, task=task,
+                                   on_dispatch=on_dispatch, **kwargs)
             except OSError as exc:
                 self.mesh_failure = str(exc)
                 raise
@@ -609,7 +610,8 @@ class Coordinator:
                 assignment, context, kind, admission, implementation_request=implementation_request,
                 intent_id=intent_id, revision_hash=revision_hash), assignments))
 
-    def context_handover(self, admission, session, checkpoint, assignment, attempt, worker_id, changes, tool_errors):
+    def context_handover(self, admission, session, checkpoint, assignment, attempt, worker_id, changes, tool_errors,
+                         *, on_dispatch=None):
         admission.check()
         root = admission.store.root
         pin = workspace_pin(root)
@@ -642,7 +644,7 @@ class Coordinator:
         config['compaction'] = {'auto': False}
         env['OPENCODE_CONFIG_CONTENT'] = json.dumps(config)
         code = self.turn('code_review', state, self.exe, self.model_options(self.reviewer), prompt, collect, env=env,
-                        cancellation=self.cancellation)
+                        cancellation=self.cancellation, on_dispatch=on_dispatch)
         if code or failed or self.cancellation.requested:
             raise ValueError('Could not produce a tools-off progress handover.')
         data = _structured_json(''.join(fragments))
@@ -689,6 +691,7 @@ class Coordinator:
         handovers = []
         decisions = []
         recovered = []
+        mesh_requests = []
         incident = None
         step_reason = None
         rotate = False
@@ -718,12 +721,17 @@ class Coordinator:
                 'tools_by_name': dict(sorted(tools_by_name.items())),
                 'model': self.model, 'elapsed_ms': max(0, round((monotonic() - worker_started) * 1000)),
                 'kind': kind, 'changes': changes, 'handovers': handovers,
+                'mesh_requests': list(mesh_requests),
                 **({'reasoning_decisions': decisions} if decisions else {}),
                 **({'recovered_reads': recovered} if recovered else {}),
                 **({'incident': incident} if incident else {}),
                 **({'instruction_digest': instruction_digest} if instruction_digest else {}),
             }) + '\n')
             last_saved = monotonic()
+
+        def dispatched(request_id):
+            mesh_requests.append(request_id)
+            persist('Running', 'Inference reserved')
 
         def progress(status, detail):
             self.emit('worker', (worker_id, assignment.title, status, detail, state.session))
@@ -902,9 +910,10 @@ class Coordinator:
                 try:
                     task = {'implementation': 'module_build', 'investigation': 'repo_scan',
                             'roadmap-review': 'code_review', 'project-plan': 'design'}.get(kind, 'general')
-                    code = self.turn(task, state, self.exe, self.model_options(self.options[-1]), next_prompt, collect, env=env,
-                                    cancellation=cancellation, **({'cwd': cwd} if cwd is not None else {}),
-                                    **({'fork': True} if checkpoint and not evidence_retry else {}))
+                    code = self.turn(task, state, self.exe, self.model_options(self.options[-1]), next_prompt, collect,
+                                     on_dispatch=dispatched, env=env, cancellation=cancellation,
+                                     **({'cwd': cwd} if cwd is not None else {}),
+                                     **({'fork': True} if checkpoint and not evidence_retry else {}))
                 finally:
                     self.cancellation.unbind(stop_worker)
                 if handovers and 'successor_session' not in handovers[-1]:
@@ -986,7 +995,7 @@ class Coordinator:
                             assignment.task, (assignment,), None, kind=kind, model=self.model))['remaining'] is not None:
                         raise ValueError('A hard quota became active; the handover needs a new reservation.')
                     transfer, used = self.context_handover(admission, state.session, checkpoint, assignment,
-                                                            attempt, worker_id, changes, tool_errors)
+                                                            attempt, worker_id, changes, tool_errors, on_dispatch=dispatched)
                 except (OutcomeError, OSError, ValueError, LogInspectError) as exc:
                     notes[:] = ['Context handover paused: ' + display(exc)]
                     code = 1

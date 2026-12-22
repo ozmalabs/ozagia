@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import re
 from uuid import uuid4
 
 from ozagia.core.log_inspect import LogInspectError, atomic_write
@@ -114,6 +115,19 @@ _WORKER_TELEMETRY_FIELDS = (
     'calls', 'failed_calls', 'failed_turns', 'tools_by_name', 'elapsed_ms',
 )
 
+_MESH_REQUEST_LIMIT = 32
+_MESH_REQUEST_ID = re.compile(r'[0-9a-f]{32}\Z')
+
+
+def mesh_requests(value):
+    """Accept only a bounded, ordered list of canonical mesh request IDs."""
+    if (not isinstance(value, list) or len(value) > _MESH_REQUEST_LIMIT
+            or any(not isinstance(item, str) or _MESH_REQUEST_ID.fullmatch(item) is None
+                   for item in value)
+            or len(set(value)) != len(value)):
+        return None
+    return list(value)
+
 
 def worker_telemetry(directory, worker_id, status):
     """Read the bounded summary emitted by Coordinator; never persist prompts or transcripts."""
@@ -128,8 +142,14 @@ def worker_telemetry(directory, worker_id, status):
         return None
     if not isinstance(worker, dict):
         return None
-    return {'worker_id': worker_id, 'status': status,
-            **{field: worker.get(field) for field in _WORKER_TELEMETRY_FIELDS}}
+    result = {'worker_id': worker_id, 'status': status,
+              **{field: worker.get(field) for field in _WORKER_TELEMETRY_FIELDS}}
+    requests = mesh_requests(worker.get('mesh_requests'))
+    if requests is not None:
+        result['mesh_requests'] = requests
+    elif 'mesh_requests' in worker:
+        result['mesh_requests_invalid'] = True
+    return result
 
 
 class ProjectRunner:
@@ -340,7 +360,8 @@ class ProjectRunner:
         try:
             from ozagia.edit.governed import project_attempt
             with project_attempt(self.intent,row['work_id'],attempt):
-                self.execute(row, config, self.paused)
+                worker = self.execute(row, config, self.paused)
+            requests = mesh_requests(worker.get('mesh_requests')) if isinstance(worker, dict) else None
             if self.is_paused():
                 raise ValueError('Paused before verification; reconcile saved edits before retry.')
             after = candidate(self.store.root)
@@ -355,6 +376,11 @@ class ProjectRunner:
             receipt = {'attempt_id': attempt_id, 'work_id': row['work_id'], 'before': before,
                        'after': after, 'paths': changed, 'passed': code == 0, 'exit_code': code,
                        'policy': self.policy['policy_id'], 'verifier': self.policy['verify_sha256']}
+            if requests:
+                receipt['worker_telemetry'] = {'mesh_requests': requests}
+            if isinstance(worker, dict) and (worker.get('mesh_requests_invalid') or
+                                             ('mesh_requests' in worker and requests is None)):
+                receipt['worker_telemetry'] = {'mesh_requests_invalid': True}
             evidence = self.store.record_evidence(self.intent, source=ACTOR, method='independent-test-exit',
                                                   artifact_digest=digest(output.encode()),
                                                   refs=[attempt_id, row['work_id']], detail=json.dumps(receipt),

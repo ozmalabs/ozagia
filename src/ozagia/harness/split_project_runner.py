@@ -13,7 +13,7 @@ from ozagia.core.log_inspect import LogInspectError, atomic_write
 from ozagia.core.outcomes import OutcomeError
 from ozagia.harness import repair_contract
 from ozagia.harness.coordinator_admission import Admission
-from ozagia.harness.project_runner import ACTOR, ProjectRunner, candidate, changed_paths, digest, file_changes, git, paths
+from ozagia.harness.project_runner import ACTOR, ProjectRunner, candidate, changed_paths, digest, file_changes, git, paths, mesh_requests
 
 DIFF = ('--no-ext-diff', '--no-textconv', '--binary', '--no-renames')
 
@@ -42,6 +42,11 @@ def worker_telemetry(value):
             and isinstance(count, int) and not isinstance(count, bool) and 0 <= count <= 10**9
             for name, count in tools.items()):
         telemetry['tools_by_name'] = dict(sorted(tools.items()))
+    requests = mesh_requests(value.get('mesh_requests'))
+    if requests is not None:
+        telemetry['mesh_requests'] = requests
+    if value.get('mesh_requests_invalid') or ('mesh_requests' in value and requests is None):
+        telemetry['mesh_requests_invalid'] = True
     return telemetry or None
 
 def checkout_bytes(checkout):

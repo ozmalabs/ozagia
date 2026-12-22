@@ -50,6 +50,74 @@ acceptance. Missing usage leaves a reservation for reconciliation.
 
 ### Local agent service controls
 
+The browser's **Mesh usage** section shows aggregate consumption for the
+service principal. Use **Refresh usage** to reload it without changing any
+preferences. Pending cost covers unresolved reservations only.
+
+### Offline engineering qualification
+
+For a trusted, isolated project-runner export, use a JSON usage export or
+read the SQLite authority directly with `--mesh`:
+
+```sh
+python -m ozagia.integrations.ozma.inference_qualification usage.json state/journal.jsonl --principal pilot
+python -m ozagia.integrations.ozma.inference_qualification owner.db state/journal.jsonl --principal pilot --mesh lab
+```
+
+The report checks the journal chain, joins independent verification records
+to their attempts and counts all retries in token, charge and elapsed totals.
+It reports gross reservations across attempts separately from actual charges.
+The policy key is the runner assignment digest. The default support threshold
+is ten complete work trajectories; the report never promotes a model or
+modifies a graph. Authenticate both input files before use. The database
+reader selects one mesh and principal in read-only mode. A shared ledger
+may include unrelated orders for the same mesh and principal; these count as incomplete and prevent a
+positive support result. Use a dedicated authority for controlled trials.
+
+The coordinator persists `mesh_requests` in dispatch order before launching
+each worker turn. The project runner includes the IDs in independent test
+evidence. Replay counts a worker attempt once even when it used several
+invocations, including tool recovery or context handover. A request ID can
+belong to only one attempt. Older pilot records without IDs use the attempt
+ID as their request key. Invalid or oversized lists (over 32 IDs) prevent
+qualification. Interactive turns without independent verification
+remain unqualified. No prompt or transcript is needed to replay the run.
+
+#### Timing and paired comparisons
+
+Append `--timing` to either replay command to compare the latency recorded
+at selection with the receipt duration. Error is actual minus forecast in
+milliseconds. The report groups by a hash of the deployment and task, excluding
+changing availability, speed and timing inputs. It shows median and 90th
+percentile absolute error, mean signed error, unresolved orders and missing
+forecasts. Hashes allow correlation; keep reports private. Selection forecasts
+can reflect output ceilings, so avoid treating them as expected generation time.
+
+To compare isolated trials, supply a trusted local JSON manifest to
+`python -m ozagia.integrations.ozma.inference_qualification --compare trials.json`.
+Replace the placeholders with full runner policy digests and actual work IDs:
+
+```json
+{
+  "baseline": "BASE_DIGEST",
+  "min_pairs": 10,
+  "runs": [
+    {"policy":"BASE_DIGEST", "usage":"base/usage.json", "journal":"base/journal.jsonl",
+     "principal":"pilot", "cases":{"work-a":"registry-01"}},
+    {"policy":"CANDIDATE_DIGEST", "usage":"trial/mesh.db", "mesh":"lab",
+     "journal":"trial/journal.jsonl", "principal":"pilot", "cases":{"work-b":"registry-01"}}
+  ]
+}
+```
+
+Paths resolve relative to the manifest. Assign the same case label only for
+equivalent inputs, acceptance criteria and budgets. Use a distinct label per
+repetition. Each run must contain a single pinned policy and a complete case
+mapping. Only pairs with known final outcomes contribute to candidate-minus-
+baseline totals, including failed attempts and repairs. A win means only the
+candidate passed. Missing, duplicate or incomplete pairs prevent eligibility.
+Eligibility describes sample coverage; it never changes routing.
+
 `ozagia agent-service mesh_usage` reports settled and unresolved requests,
 settled input/output tokens, summed elapsed milliseconds, actual microUSD and
 microUSD held by unresolved orders for the service principal. System operators
