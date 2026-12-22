@@ -1,0 +1,104 @@
+from datetime import datetime, timezone, timedelta
+from hashlib import sha256
+import json
+
+import pytest
+
+from ozagia.core import recovery_readiness as rr
+
+
+def rehearsal(tmp_path, monkeypatch):
+    old, stage, state, live = [
+        tmp_path / name
+        for name in ("portfolio-v78", ".receipt-one-stage", "private-v79-one", "ozagia-rounds")
+    ]
+    for folder in (old, stage, state, live):
+        folder.mkdir(mode=0o700)
+    now = datetime.now(timezone.utc)
+    (live / "PAUSE").write_text("Expired receipts; revalidate and refresh portfolio: p:t\n")
+    graphs = []
+    for n, folder in enumerate((old, stage)):
+        ci = dict(
+            task="p:t",
+            state="passed",
+            revision="r",
+            observed_revision="r",
+            max_age_seconds=600,
+            observed_at=(now - timedelta(seconds=1 if n else 900)).isoformat(),
+        )
+        raw = json.dumps(dict(ci=[ci])).encode()
+        (folder / "portfolio.json").write_bytes(raw)
+        graph = dict(
+            snapshot_digest=str(n) * 64,
+            ok=True,
+            manifest=str(folder / "portfolio.json"),
+            manifest_digest=sha256(raw).hexdigest(),
+            ci_evidence={"p:t": ci},
+            tasks=[dict(id="p:t", ci=ci)],
+            members=[dict(id="p", revision="r", observed=dict(state="clean", head="r"))],
+        )
+        graphs.append(graph)
+        (folder / "graph.json").write_text(json.dumps(graph, sort_keys=True))
+        (folder / "queue.json").write_text(
+            json.dumps(dict(snapshot_digest=graph["snapshot_digest"]))
+        )
+    (state / "latest.json").write_text("{}")
+    (state / "review.json").write_text(
+        json.dumps(
+            dict(
+                snapshot="1" * 64,
+                approval=None,
+                dispatch_authorized=False,
+                coverage={"one": "error_review"},
+                shared={},
+            )
+        )
+    )
+    monkeypatch.setattr(
+        rr.enrollment, "inspect_enrollment", lambda *a, **kw: dict(starts=3, selection="x")
+    )
+    monkeypatch.setattr(rr.followup_history, "audit", lambda *a: "history")
+
+    def inspect(**kwargs):
+        params = dict(
+            load=lambda path: graphs[1],
+            project=lambda g: dict(snapshot_digest=g["snapshot_digest"]),
+            clock=lambda: now,
+        )
+        return rr.inspect_rehearsal(old, stage, state, **(params | kwargs))
+
+    return inspect, graphs[1], live
+
+
+def test_order_matches_publisher_without_granting_authority(tmp_path, monkeypatch):
+    inspect, imported, live = rehearsal(tmp_path, monkeypatch)
+    result = inspect()
+    expected = dict(imported, manifest=str(tmp_path / "portfolio-v79/portfolio.json"))
+    assert result["graph"] == sha256(json.dumps(expected, indent=2).encode()).hexdigest()
+    assert result["changes"] == 1 and len(result["missing"]) == 4
+    assert result["reported_controls"] == {"error_review": 1}
+    assert not result["dispatch_authorized"] and result["approval"] is None
+    assert (live / "PAUSE").exists() and not (tmp_path / "portfolio-v79").exists()
+
+
+def test_changed_inputs_and_operator_hold(tmp_path, monkeypatch):
+    inspect, imported, live = rehearsal(tmp_path, monkeypatch)
+    with pytest.raises(ValueError):
+        inspect(load=lambda _: dict(imported, ok=False))
+    with pytest.raises(ValueError):
+        inspect(project=lambda _: {})
+
+    def interrupt(_):
+        (live / "STOP").touch()
+        return imported
+
+    with pytest.raises(ValueError, match="expiry marker"):
+        inspect(load=interrupt)
+
+
+def test_unrelated_edit_rejected(tmp_path, monkeypatch):
+    inspect, imported, _ = rehearsal(tmp_path, monkeypatch)
+    imported["tasks"][0]["priority"] = 99
+    (tmp_path / ".receipt-one-stage/graph.json").write_text(json.dumps(imported))
+    with pytest.raises(ValueError, match="graph delta"):
+        inspect()
