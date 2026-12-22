@@ -42,7 +42,7 @@ class Jobs:
         self.receipts = {}
         self.launches = []
 
-    def inspect(self, _directory, key):
+    def inspect(self, _directory, key, *, read_only=False):
         return self.receipts.get(key)
 
     def launch(self, _directory, key, argv, cwd, _timeout, *, executable_sha256):
@@ -1169,10 +1169,20 @@ cat source.py
         child.kill()
         child.join(5)
         assert child.exitcode == -9
+        pending = observer.reconcile_pending()
+        assert pending['still_running'] == [key]
+        assert pending['awaiting_dispatch'] == [by_work[independent]['attempt_id']]
         assert observer.tick() == 'waiting'
         assert parked_verifier.inspect(observer.job_dir, key) == before
         assert set(a['work_id'] for a in store.inspect(intent)['attempts']) == {first, independent}
         release.touch()
+        deadline = time.monotonic() + 10
+        while parked_verifier.inspect(observer.job_dir, key)['status'] == 'running':
+            assert time.monotonic() < deadline
+            time.sleep(.025)
+        assert observer.reconcile_pending()['reconciled'] == [key]
+        assert observer.reconcile_pending()['reconciled'] == []
+        assert launches.read_text().splitlines() == [first]
         drive(observer, lambda: all(w['state'] == 'completed' for w in store.inspect(intent)['work']))
         detail = store.inspect(intent)
         assert len(detail['attempts']) == 4

@@ -457,7 +457,7 @@ def validate_distinct_worker_verifier(policy, root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry', 'delta', 'reconcile-requeue'])
+    parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry', 'delta', 'reconcile-requeue', 'reconcile-pending'])
     parser.add_argument('--attempt', help='failed attempt ID for operator requeue reconciliation')
     parser.add_argument('--renew-from', type=Path, help='approve a split policy differing only in its quota window')
     parser.add_argument('--repair-retrofit', action='store_true',
@@ -474,6 +474,8 @@ def main(argv=None):
         parser.error('--repair-retrofit requires --renew-from')
     if args.op == 'run' and (not args.live or os.environ.get('OZAGIA_EVAL_LIVE') != '1'):
         parser.error('run requires --live and OZAGIA_EVAL_LIVE=1')
+    if args.op == 'reconcile-pending' and args.live:
+        parser.error('reconcile-pending does not launch workers and does not accept --live')
     root = args.root.resolve()
     policy = load_policy(args.policy, root)
     store = OutcomeStore(root, actor=ACTOR)
@@ -566,6 +568,11 @@ def main(argv=None):
     store.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (store.directory / 'project-runner.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.op == 'reconcile-pending':
+            if 'inference_slots' not in policy:
+                raise ValueError('reconcile-pending requires a split policy.')
+            print(json.dumps(runner.reconcile_pending(), sort_keys=True))
+            return 0
         if args.op == 'reconcile-requeue':
             from ozagia.integrations.ozma.incidents import reconcile
             print(json.dumps(reconcile(runner, args.attempt), sort_keys=True))
@@ -640,7 +647,10 @@ def main(argv=None):
                 except (KeyError, OSError, ValueError, subprocess.SubprocessError, OutcomeError) as exc:
                     status = f'blocked: {exc}'[:900]
                 if status == 'waiting':
-                    time.sleep(.2)
+                    if 'inference_slots' in policy:
+                        runner.wait_for_activity()
+                    else:
+                        time.sleep(.2)
                 elif status != 'advanced':
                     try:
                         runner.log('status', {'status': status})

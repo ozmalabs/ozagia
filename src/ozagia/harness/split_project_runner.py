@@ -1,9 +1,12 @@
 """Journal-backed split inference and verifier scheduling for the project runner."""
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import hashlib
 import json
 import os
+import selectors
+import socket
 import stat
 import subprocess
 import tempfile
@@ -83,11 +86,74 @@ class SplitProjectRunner(ProjectRunner):
         self.jobs = jobs
         self.pool = ThreadPoolExecutor(max_workers=policy['inference_slots'])
         self.futures = {}
+        self._notification = None
         self.candidates = store.directory / 'split-candidates'
         self.job_dir = store.directory / 'split-verifiers'
 
     def close(self):
         self.pool.shutdown(wait=True)
+        if self._notification:
+            for endpoint in self._notification:
+                endpoint.close()
+            self._notification = None
+
+    def _notify_on_completion(self, future):
+        if self._notification is None:
+            self._notification = socket.socketpair()
+            for endpoint in self._notification:
+                endpoint.setblocking(False)
+        writer = self._notification[1]
+
+        def wake(_):
+            try:
+                writer.send(b'1')
+            except BlockingIOError:
+                pass  # A wake is already pending.
+
+        future.add_done_callback(wake)
+
+    def wait_for_activity(self, timeout=1.0):
+        """Wake on durable changes or inference completion; tick remains authoritative."""
+        from ozagia.studio_watch import JournalWatch
+
+        if not 0 < timeout <= 1:
+            raise ValueError('Expected a bounded wait of at most one second.')
+        with ExitStack() as stack:
+            selector = stack.enter_context(selectors.DefaultSelector())
+
+            def watch(path):
+                nonlocal timeout
+                source = stack.enter_context(JournalWatch(path))
+                if source.event_driven:
+                    selector.register(source.fd, selectors.EVENT_READ)
+                else:
+                    timeout = min(timeout, .2)
+
+            watch(self.store.journal)
+            detail = self.store.inspect(self.intent)
+            running = {a['attempt_id'] for a in detail['attempts']
+                       if a['state'] == 'running' and a['work_id'] in self.tasks}
+            for record in self.events('verifier-dispatch'):
+                key = record['attempt_id']
+                if key not in running:
+                    continue
+                running.remove(key)
+                from ozagia.harness.parked_verifier import _job
+                receipt = _job(self.job_dir, key) / 'receipt.json'
+                if receipt.parent.is_symlink():
+                    return
+                watch(receipt)
+                # A completion racing watch installation must not be lost.
+                if receipt.exists() and not self.is_paused():
+                    return
+            if self._notification:
+                reader = self._notification[0]
+                selector.register(reader, selectors.EVENT_READ)
+            if self.is_paused() and not self.futures:
+                return
+            for event, _ in selector.select(timeout):
+                if self._notification and event.fileobj is self._notification[0]:
+                    event.fileobj.recv(4096)
 
     def checkout(self, attempt_id):
         return self.candidates / attempt_id
@@ -321,6 +387,79 @@ class SplitProjectRunner(ProjectRunner):
         except (ValueError, OSError, subprocess.SubprocessError, OutcomeError, LogInspectError) as exc:
             self.finish(attempt, 'failed', str(exc))
 
+    def reconcile_pending(self):
+        """Reconcile durable verifier receipts without dispatching any work."""
+        result = {'status': 'ok', 'reconciled': [], 'still_running': [],
+                  'awaiting_dispatch': [], 'requires_review': [], 'paused': False}
+        try:
+            self.authorize()
+            Admission(self.store, self.intent, self.revision).check()
+        except (ValueError, OutcomeError) as exc:
+            result['status'] = 'requires_review'
+            result['requires_review'].append(str(exc))
+            return result
+
+        paused = self.is_paused()
+        result['paused'] = paused
+        if paused:
+            result['status'] = 'paused'
+            return result
+        detail = self.store.inspect(self.intent)
+        active = {a['attempt_id']: a for a in detail['attempts'] if a['state'] == 'running'}
+        dispatched = {p['attempt_id']: p['candidate'] for p in self.events('verifier-dispatch')}
+        # One snapshot/pass only: inspect each durable parked candidate once.
+        for parked in self.events('parked'):
+            key = parked['attempt_id']
+            attempt = active.pop(key, None)
+            if attempt is None:
+                continue
+            try:
+                receipt = self.jobs.inspect(self.job_dir, key, read_only=True)
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                result['requires_review'].append(f'{key}: {exc}')
+                continue
+            if receipt is None and key not in dispatched:
+                result['awaiting_dispatch'].append(key)
+                continue
+            if receipt is None or dispatched.get(key) != parked['candidate']:
+                result['requires_review'].append(f'{key}: missing or inconsistent verifier claim')
+                continue
+            if receipt.get('status') == 'running':
+                result['still_running'].append(key)
+                continue
+            if receipt.get('status') not in {'passed', 'failed'}:
+                result['requires_review'].append(f'{key}: uncertain verifier outcome')
+                continue
+            if paused or self.is_paused():
+                result['paused'] = paused = True
+                continue
+            try:
+                self.authorize()
+                Admission(self.store, self.intent, self.revision).check()
+                self.reconcile(parked, attempt, receipt)
+            except (ValueError, OutcomeError, LogInspectError, OSError) as exc:
+                result['requires_review'].append(f'{key}: {exc}')
+                continue
+            observed = self.store.inspect(self.intent)
+            after = next((a for a in observed['attempts'] if a['attempt_id'] == key), {})
+            if (after.get('state') == 'terminal' and after.get('outcome') == 'succeeded'
+                    and any(e['record_id'] in after['evidence_refs'] and e['source'] == ACTOR
+                            and e['method'] == 'parked-verification' and e['freshness'] == 'current'
+                            and e['refs'] == [key, attempt['work_id']] for e in observed['evidence'])):
+                result['reconciled'].append(key)
+            else:
+                result['requires_review'].append(f'{key}: no verified native success')
+        for key, attempt in active.items():
+            if attempt['work_id'] in self.tasks:
+                result['requires_review'].append(f'{key}: no parked candidate; check controller recovery')
+        if result['requires_review']:
+            result['status'] = 'requires_review'
+        elif paused:
+            result['status'] = 'paused'
+        elif result['still_running'] or result['awaiting_dispatch']:
+            result['status'] = 'pending'
+        return result
+
     def queue_repairs(self, detail, records):
         from ozagia.integrations.ozma import incidents, project_delta
 
@@ -460,6 +599,7 @@ class SplitProjectRunner(ProjectRunner):
             attempt, _ = self.claim(key, config['edit_seconds'] + config['verify_seconds'])
             future = self.pool.submit(self.inference, row, attempt, config, paths(config['paths']))
             self.futures[attempt['attempt_id']] = (attempt, future)
+            self._notify_on_completion(future)
             reserve_peers(key)
         if active or self.futures:
             return 'waiting'
