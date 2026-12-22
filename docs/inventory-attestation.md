@@ -67,7 +67,8 @@ cannot guarantee monotonically increasing fences after storage loss.
    It receives the grant, evidence ID and prior designation if present. Keep
    callbacks short and non-reentrant. An objection permanently withholds this
    delegation. Either custodian can `withdraw(point, evidence)` even on pause.
-6. Call `on_wake(sdk_repo)` at startup and on outbox change. It consumes a
+6. As the authenticated reviewer or writer, call `on_wake(sdk_repo)` at
+   startup and on outbox change. It consumes a
    pending `inspection_required` through the independently pinned verifier.
    Verification runs outside the writer transaction so withdrawal can proceed.
    Concurrent wakes can repeat verification; only one commits the result and

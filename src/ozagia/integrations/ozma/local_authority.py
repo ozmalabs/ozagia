@@ -368,9 +368,16 @@ class LocalAuthority:
         return self._inspect(point, repo, pending_only=False)
 
     def _inspect(self, point, repo, *, pending_only):
+        actor = self.principal()
+
         def inputs(db):
             row, now = self._current(db)
             require(row["point"] == point)
+            policy = row["ref"]["policy"]
+            require(
+                actor == self.principal()
+                and actor in (policy["review"]["principal"], policy["writer"])
+            )
             events = {
                 k: json.loads(v)
                 for k, v in db.execute("SELECT role,event FROM decisions WHERE point=?", (point,))

@@ -258,6 +258,10 @@ def test_inspection_wake_retries_after_interruption(tmp_path, monkeypatch):
         raise InterruptedError
 
     monkeypatch.setattr(a.inventory, "verify", interrupted)
+    x.state.actor = "unrelated"
+    with pytest.raises(PermissionError):
+        x.host.on_wake(None)
+    x.state.actor = "review"
     with pytest.raises(InterruptedError):
         x.host.on_wake(None)
     assert x.host.notifications()[-1]["kind"] == "inspection_required"
