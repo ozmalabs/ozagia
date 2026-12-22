@@ -212,6 +212,13 @@ events retain stable follow-up IDs, rationale and evidence hashes. Identical
 decisions are not appended again. The host can use those events to route
 verification or repair proposals, then supply fresh facts and resume the
 controller. A proposal is never a command, grant, lease or completion receipt.
+With `assurance_directory`, the optional top-level `assurance_wait_seconds`
+sets a cumulative wait budget of 1–60 seconds per `run`. When assurance is
+blocking progress, the controller watches the relevant host files and the
+pause journal. A changed file requests another full admission pass. Even a
+change arriving during the initial check is detected. Each wake consumes
+at least 100 ms of budget. Timeout retains the hold. Without this option the
+controller exits on a hold as before.
 Native execution, independent verification, repair limits and pause checks
 remain mandatory. A change to the policy changes the review subject.
 

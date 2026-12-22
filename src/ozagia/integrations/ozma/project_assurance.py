@@ -114,7 +114,7 @@ def contract(runner, key, projection, detail):
     )
 
 
-def inspect(runner, keys, *, provider=None):
+def inspect(runner, keys, *, provider=None, stamps=None):
     """Reconstruct a bounded assessment. No verdict can create a native success."""
     projection = project_delta.sync(runner)
     detail = runner.store.inspect(runner.intent)
@@ -126,6 +126,9 @@ def inspect(runner, keys, *, provider=None):
             continue
         spec = contract(runner, key, projection, detail)
         pin = subject(spec)
+        if stamps is not None:
+            from ozagia.harness.assurance_wake import stamp
+            stamps[pin] = stamp(Path(runner.policy['assurance_directory']) / (pin + '.json'))
         facts = (
             provider(deepcopy(spec), pin)
             if provider is not None
@@ -178,9 +181,11 @@ def require_parents(runner, key):
     if not required:
         return
     try:
-        reports = inspect(runner, required, provider=runner.assurance_provider)
+        reports = inspect(runner, required, provider=runner.assurance_provider,
+                          stamps=runner.assurance_stamps)
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise AssuranceHold("Assurance input unavailable or invalid") from exc
+    held = None
     for parent, report in reports.items():
         if report["status"] == "paused":
             raise AssuranceHold("Assurance paused")
@@ -212,4 +217,6 @@ def require_parents(runner, key):
         if report["status"] != "evidence_satisfied":
             action = next((a for a in report["actions"] if a["id"] == report["next_id"]), None)
             reason = action["action"] if action else report["status"]
-            raise AssuranceHold(f"Assurance follow-up for {parent}: {reason}")
+            held = AssuranceHold(f"Assurance follow-up for {parent}: {reason}")
+    if held is not None:
+        raise held
