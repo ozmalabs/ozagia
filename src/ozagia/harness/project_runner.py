@@ -647,7 +647,10 @@ def main(argv=None):
                 except (KeyError, OSError, ValueError, subprocess.SubprocessError, OutcomeError) as exc:
                     status = f'blocked: {exc}'[:900]
                 if status == 'waiting':
-                    time.sleep(.2)
+                    if 'inference_slots' in policy:
+                        runner.wait_for_activity()
+                    else:
+                        time.sleep(.2)
                 elif status != 'advanced':
                     try:
                         runner.log('status', {'status': status})
