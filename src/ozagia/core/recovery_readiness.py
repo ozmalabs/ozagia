@@ -5,6 +5,7 @@ from collections import Counter
 from hashlib import sha256
 import json
 import os
+import stat
 from pathlib import Path
 
 from ozagia.core import connected_fixture, enrollment, followup_history, media_delivery
@@ -86,7 +87,13 @@ def _stage_identity(stage):
         == {"portfolio.json", "graph.json", "queue.json", "review.json"},
         "stage inventory",
     )
-    return info.st_dev, info.st_ino, info.st_ctime_ns
+    files = []
+    for path in sorted(stage.iterdir()):
+        item = path.lstat()
+        _require(stat.S_ISREG(item.st_mode) and item.st_nlink == 1 and item.st_uid == os.geteuid(),
+                 'stage member')
+        files.append((path.name, item.st_dev, item.st_ino, item.st_ctime_ns, item.st_size))
+    return info.st_dev, info.st_ino, info.st_ctime_ns, files
 
 
 def inspect_rehearsal(

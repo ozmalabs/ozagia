@@ -151,6 +151,27 @@ def test_stage_integrity_during_import(tmp_path, monkeypatch, fault):
         inspect(load=changed)
 
 
+@pytest.mark.parametrize('fault', ['permissions', 'restored', 'link'])
+def test_member_changes(tmp_path, monkeypatch, fault):
+    inspect, imported, _ = rehearsal(tmp_path, monkeypatch)
+    stage = tmp_path / '.receipt-one-stage'
+    review = stage / 'review.json'
+
+    def change(_):
+        if fault == 'permissions':
+            stage.chmod(0o755)
+        elif fault == 'restored':
+            content = review.read_bytes()
+            review.write_bytes(b'{}')
+            review.write_bytes(content)
+        elif not (tmp_path / 'second').exists():
+            (tmp_path / 'second').hardlink_to(review)
+        return imported
+
+    with pytest.raises(ValueError):
+        inspect(load=change)
+
+
 def test_link_post_expiry_observations_to_exact_candidate(tmp_path, monkeypatch):
     inspect, imported, _ = rehearsal(tmp_path, monkeypatch)
     finished = imported["ci_evidence"]["p:t"]["observed_at"]
