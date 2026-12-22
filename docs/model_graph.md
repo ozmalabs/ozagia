@@ -56,11 +56,12 @@ preferences. Pending cost covers unresolved reservations only.
 
 ### Offline engineering qualification
 
-For a trusted, isolated split-runner export where each mesh request ID is its
-attempt ID, run:
+For a trusted, isolated project-runner export, use a JSON usage export or
+read the SQLite authority directly with `--mesh`:
 
 ```sh
 python -m ozagia.integrations.ozma.inference_qualification usage.json state/journal.jsonl --principal pilot
+python -m ozagia.integrations.ozma.inference_qualification owner.db state/journal.jsonl --principal pilot --mesh lab
 ```
 
 The report checks the journal chain, joins independent verification records
@@ -68,8 +69,18 @@ to their attempts and counts all retries in token, charge and elapsed totals.
 It reports gross reservations across attempts separately from actual charges.
 The policy key is the runner assignment digest. The default support threshold
 is ten complete work trajectories; the report never promotes a model or
-modifies a graph. Authenticate both input files before use. Ordinary per-turn
-orders without matching attempt IDs cannot establish task success.
+modifies a graph. Authenticate both input files before use. The database
+reader selects one mesh and principal in read-only mode. A shared ledger
+may include unrelated orders; these count as incomplete and prevent a
+positive support result. Use a dedicated authority for controlled trials.
+
+The coordinator persists `mesh_requests` in dispatch order before launching
+each worker turn. The project runner includes the IDs in independent test
+evidence. Replay counts a worker attempt once even when it used several
+invocations, including tool recovery or context handover. A request ID can
+belong to only one attempt. Older pilot records without IDs use the attempt
+ID as their request key. Interactive turns without independent verification
+remain unqualified. No prompt or transcript is needed to replay the run.
 
 `ozagia agent-service mesh_usage` reports settled and unresolved requests,
 settled input/output tokens, summed elapsed milliseconds, actual microUSD and

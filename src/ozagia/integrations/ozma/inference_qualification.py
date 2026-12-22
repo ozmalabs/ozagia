@@ -125,7 +125,11 @@ def qualify(rows, outcomes, *, min_samples=10):
             "verified_final": verified,
             "blocked": blocked,
             "unknown": unknown,
-            "attempts": sum(map(len, (a for _, a in trajectories))),
+            "attempts": sum(
+                len({(outcome or {}).get("attempt", row["request"]) for row, outcome in attempts})
+                for _, attempts in trajectories
+            ),
+            "invocations": sum(len(attempts) for _, attempts in trajectories),
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
             "actual_micro_usd": actual,
@@ -142,11 +146,12 @@ def qualify(rows, outcomes, *, min_samples=10):
     }
 
 
-def replay(usage, journal, *, principal, min_samples=10):
-    """Join trusted split-runner exports where request IDs are attempt IDs.
+def replay(usage, journal, *, principal, min_samples=10, mesh=None):
+    """Join trusted project-runner exports or a read-only mesh ledger.
 
     The caller authenticates both files. Journal integrity alone is not proof of
-    origin. Use an isolated run and one principal; no live database is opened.
+    origin. Use an isolated run and one principal. Supplying mesh selects an
+    existing SQLite database instead of an exported JSON array.
     """
     from ozagia.core.outcomes.store import _scan_journal
     from ozagia.integrations.ozma._delta.inference_routing import _unique
@@ -154,17 +159,40 @@ def replay(usage, journal, *, principal, min_samples=10):
     scan = _scan_journal(Path(journal))
     if scan.state != "current" or not principal:
         raise ValueError("Expected a complete journal and principal")
-    rows = json.loads(Path(usage).read_bytes(), object_pairs_hook=_unique)
+    if mesh is None:
+        rows = json.loads(Path(usage).read_bytes(), object_pairs_hook=_unique)
+    else:
+        import sqlite3
+        from contextlib import closing
+
+        uri = Path(usage).resolve(strict=True).as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            rows = [
+                dict(
+                    principal=principal,
+                    request=req,
+                    reserved=reserved,
+                    actual=actual,
+                    receipt=json.loads(receipt, object_pairs_hook=_unique) if receipt else None,
+                )
+                for req, reserved, actual, receipt in db.execute(
+                    "SELECT request,reserved,actual,receipt FROM inference_orders WHERE mesh=? AND principal=?",
+                    (mesh, principal),
+                )
+            ]
     if not isinstance(rows, list) or not rows or any(row["principal"] != principal for row in rows):
         raise ValueError("Expected a single-principal usage export")
     evidence, outcomes, starts = {}, {}, {}
+    finished = set()
     for record in scan.records:
         p = record.payload
         if record.event == "attempt.started":
+            if p["attempt_id"] in starts:
+                raise ValueError("Duplicate attempt start")
             starts[p["attempt_id"]] = record
         if (
             record.event == "evidence.recorded"
-            and p["method"] == "parked-verification"
+            and p["method"] in ("parked-verification", "independent-test-exit")
             and p["source"] == "local-project-runner"
         ):
             evidence[record.record_id] = record
@@ -179,11 +207,21 @@ def replay(usage, journal, *, principal, min_samples=10):
         if not matches:
             continue
         request = p["attempt_id"]
-        if len(matches) != 1 or request in outcomes:
+        if len(matches) != 1 or request in finished:
             raise ValueError("Ambiguous attempt evidence")
+        finished.add(request)
         item = matches[0]
         detail = json.loads(item.payload["detail"], object_pairs_hook=_unique)
         passed = p["outcome"] == "succeeded"
+        if item.payload["method"] == "independent-test-exit":
+            if (
+                detail.get("attempt_id") != request
+                or detail.get("work_id") != p["work_id"]
+                or detail.get("passed") is not passed
+            ):
+                raise ValueError("Independent test evidence does not match attempt")
+        elif detail.get("status") != ("passed" if passed else "failed"):
+            raise ValueError("Verification evidence does not match attempt")
         start = starts.get(request)
         if (
             not start
@@ -197,18 +235,32 @@ def replay(usage, journal, *, principal, min_samples=10):
             or item.payload["revision_hash"] != p["revision_hash"]
             or list(item.payload["refs"]) != [request, p["work_id"]]
             or p["outcome"] not in ("succeeded", "failed")
-            or detail["status"] != ("passed" if passed else "failed")
             or type(detail["exit_code"]) is not int
             or (detail["exit_code"] == 0) != passed
         ):
             raise ValueError("Verification evidence does not match attempt")
-        outcomes[request] = dict(
-            policy=detail["policy"],
-            trajectory=f"{record.intent_id}:{p['revision_hash']}:{p['work_id']}",
-            sequence=record.seq,
-            verified=passed,
-            evidence=item.record_id,
-        )
+        telemetry = detail.get("worker_telemetry")
+        if telemetry is not None and not isinstance(telemetry, dict):
+            raise ValueError("Invalid worker telemetry")
+        ids = (telemetry or {}).get("mesh_requests", [request])
+        if telemetry and "mesh_requests" in telemetry:
+            from ozagia.harness.project_runner import mesh_requests
+
+            if mesh_requests(ids) is None:
+                raise ValueError("Invalid worker request IDs")
+            if not ids:
+                ids = [request]
+        for ident in ids:
+            if ident in outcomes:
+                raise ValueError("Duplicate worker request")
+            outcomes[ident] = dict(
+                policy=detail["policy"],
+                attempt=request,
+                trajectory=f"{record.intent_id}:{p['revision_hash']}:{p['work_id']}",
+                sequence=len(outcomes),
+                verified=passed,
+                evidence=item.record_id,
+            )
     return qualify(rows, outcomes, min_samples=min_samples)
 
 
@@ -216,10 +268,17 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="Summarize a trusted isolated split-runner export."
+        description="Summarize a trusted project-runner journal and mesh usage."
     )
     parser.add_argument("usage")
     parser.add_argument("journal")
     parser.add_argument("--principal", required=True)
+    parser.add_argument(
+        "--mesh", help="Read this mesh from an existing SQLite ledger instead of a JSON export"
+    )
     args = parser.parse_args()
-    print(json.dumps(replay(args.usage, args.journal, principal=args.principal), indent=2))
+    print(
+        json.dumps(
+            replay(args.usage, args.journal, principal=args.principal, mesh=args.mesh), indent=2
+        )
+    )
