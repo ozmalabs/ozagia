@@ -137,6 +137,14 @@ def inspect_rehearsal(
         sdk_followups=snapshot in enrollment.FOLLOWUP_SNAPSHOTS,
         media=snapshot in media_delivery.REVIEWED_SNAPSHOTS,
     )
+    _require(
+        enrollment.inspect_enrollment(state, after, complete=True) == enrollment_report
+        and followup_history.audit(state, snapshot, _read_json(state / 'latest.json')) == history
+        and _canonical(_read_json(state / 'review.json')) == _canonical(review)
+        and _canonical(project(after)) == _canonical(queue)
+        and not destination.exists() and not destination.is_symlink(),
+        'changed rehearsal',
+    )
     now = clock()
     _require(
         json.dumps(load(stage / "portfolio.json")) == json.dumps(imported)

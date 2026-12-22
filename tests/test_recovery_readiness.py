@@ -102,3 +102,11 @@ def test_unrelated_edit_rejected(tmp_path, monkeypatch):
     (tmp_path / ".receipt-one-stage/graph.json").write_text(json.dumps(imported))
     with pytest.raises(ValueError, match="graph delta"):
         inspect()
+
+
+def test_history_changes_during_review(tmp_path, monkeypatch):
+    inspect, _, _ = rehearsal(tmp_path, monkeypatch)
+    history = iter(['first', 'changed'])
+    monkeypatch.setattr(rr.followup_history, 'audit', lambda *args: next(history))
+    with pytest.raises(ValueError, match='changed rehearsal'):
+        inspect()
