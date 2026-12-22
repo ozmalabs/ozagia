@@ -24,3 +24,5 @@ export * from './director.js';
 export * from './dependencies.js';
 export * from './workspace.js';
 export * from './picking.js';
+export * from './choreography.js';
+export * from './world.js';

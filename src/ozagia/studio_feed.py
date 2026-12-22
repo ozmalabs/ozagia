@@ -18,14 +18,23 @@ from ozagia.core.outcomes.project_workspace import project_workspace
 from ozagia.core.project_registry import active_registrations
 
 
-def _graph(root: Path, project: str) -> dict:
+def _registration(root: Path, project: str):
     matches = [r for r in active_registrations(root) if r.project_id == project]
     if len(matches) != 1:
         raise ValueError('project is not actively registered')
-    row, = project_workspace(matches, project_id=project)['projects']
+    return matches[0]
+
+
+def _graph(root: Path, project: str, registration=None) -> dict:
+    current = _registration(root, project)
+    if registration is not None and current != registration:
+        raise ValueError('project registration changed')
+    row, = project_workspace((current,), project_id=project)['projects']
     if (row.get('error') or row.get('stale_snapshot') or not row.get('snapshot_consistent')
             or row['source']['journal_state'] == 'unavailable'):
         raise ValueError('project is unavailable or snapshot is stale')
+    if _registration(root, project) != current:
+        raise ValueError('project registration changed')
     nodes, edges, workers = {}, [], {}
 
     def node(kind, key, state, seq=None):
@@ -91,6 +100,7 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
         raise ValueError('refusing symlinked publisher directory')
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = folder / f'{project_id}.json'
+    history = target.with_name(target.name + '.history')
     counter = folder / f'.{project_id}.revision'
     fd = os.open(folder / f'.{project_id}.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'r+b') as lock:
@@ -100,11 +110,14 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
             raise RuntimeError('publisher already running') from exc
         keep = False
         try:
+            history.unlink(missing_ok=True)
             revision = int(counter.read_text()) if counter.exists() else 0
             generation = revision + 1
             previous = None
+            snapshots = []
+            registration = _registration(root, project_id)
             while True:
-                graph = _graph(root, project_id)
+                graph = _graph(root, project_id, registration)
                 if graph != previous:
                     revision += 1
                     if not 0 < revision < 2**53:
@@ -116,6 +129,12 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
                     raw = json.dumps(data, allow_nan=False, separators=(',', ':')).encode()
                     if len(raw) > 10 * 1024 * 1024:
                         raise ValueError('snapshot exceeds Studio size limit')
+                    if not once:
+                        snapshots.append(raw)
+                        snapshots = snapshots[-32:]
+                        while sum(map(len, snapshots)) + max(0, len(snapshots) - 1) > 10 * 1024 * 1024:
+                            snapshots.pop(0)
+                        _replace(history, b'\n'.join(snapshots))
                     _replace(counter, str(revision).encode())
                     _replace(target, raw)
                     previous = graph
@@ -129,6 +148,7 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
         finally:
             if not keep:
                 target.unlink(missing_ok=True)
+                history.unlink(missing_ok=True)
 
 
 def main(argv=None) -> int:

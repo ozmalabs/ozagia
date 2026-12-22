@@ -21,6 +21,7 @@ def test_once_publishes_registered_local_snapshot(tmp_path: Path) -> None:
     assert data["aperture"]["id"] == "project:demo"
     assert isinstance(data["revision"], int)
     assert data["graph"] == {"nodes": [], "edges": []}
+    assert not path.with_name(path.name + '.history').exists()
 
 
 def test_missing_registration_fails_closed(tmp_path: Path) -> None:
@@ -59,6 +60,7 @@ def test_live_projection_lock_updates_and_revocation(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='actively registered'):
         publish(tmp_path, 'demo')
     assert not path.exists()
+    assert not path.with_name(path.name + '.history').exists()
     assert records[0] == records[1]
     assert records[2]['revision'] == records[0]['revision'] + 1
     assert len(records[0]['graph']['nodes']) == 4
@@ -80,3 +82,50 @@ def test_revision_survives_cleanup_and_bad_reads_clear_output(tmp_path, monkeypa
     with pytest.raises(ValueError, match='stale'):
         publish(tmp_path, 'demo', once=True)
     assert not target.exists()
+    assert not target.with_name(target.name + '.history').exists()
+
+
+def test_history_has_raw_snapshot_lines_and_is_removed_on_revoke(tmp_path, monkeypatch):
+    project = tmp_path / 'project'
+    project.mkdir()
+    add_project(tmp_path, 'demo', 'Demo', project)
+    path = tmp_path / '.ozagia/studio/demo.json'
+    history = path.with_name(path.name + '.history')
+
+    def revoke(_):
+        lines = history.read_bytes().splitlines()
+        assert lines[-1] == path.read_bytes()
+        assert all(json.loads(line)['source'] == 'ozagia.local' for line in lines)
+        archive_project(tmp_path, 'demo')
+
+    monkeypatch.setattr(studio_feed.time, 'sleep', revoke)
+    with pytest.raises(ValueError, match='actively registered'):
+        publish(tmp_path, 'demo')
+    assert not path.exists()
+    assert not history.exists()
+
+
+def test_history_rolls_over_and_once_removes_abandoned_history(tmp_path, monkeypatch):
+    project = tmp_path / 'project'
+    project.mkdir()
+    add_project(tmp_path, 'demo', 'Demo', project)
+    path = tmp_path / '.ozagia/studio/demo.json'
+    history = path.with_suffix('.json.history')
+    revisions = iter(range(35))
+    monkeypatch.setattr(studio_feed, '_graph', lambda *_: {
+        'nodes': [{'id': 'x', 'label': 'X', 'kind': 'work', 'seq': next(revisions)}], 'edges': []})
+
+    def observe(_):
+        if json.loads(path.read_bytes())['revision'] == 34:
+            rows = [json.loads(line) for line in history.read_bytes().splitlines()]
+            assert [row['revision'] for row in rows] == list(range(3, 35))
+            assert len({row['aperture']['generation'] for row in rows}) == 1
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(studio_feed.time, 'sleep', observe)
+    with pytest.raises(KeyboardInterrupt):
+        publish(tmp_path, 'demo')
+    assert not history.exists()
+    history.write_text('abandoned')
+    publish(tmp_path, 'demo', once=True)
+    assert not history.exists()

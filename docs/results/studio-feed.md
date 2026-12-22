@@ -33,8 +33,7 @@ Only linked intents, current work, current attempts, dependencies and worker
 references are included. The project ID and state values are visible. Node
 identities are pseudonymous, not anonymous. Descriptions, names, prompts,
 evidence, journal paths and repository paths are not forwarded. Missing
-registration or an unavailable/inconsistent
-workspace fails closed (the running publisher removes the snapshot).
+registration or an unavailable/inconsistent workspace fails closed.
 
 Run `python -m pytest -q tests/test_studio_feed.py` for disposable project,
 contention, restart, stale-source and revocation checks. A Firefox check with
@@ -42,3 +41,18 @@ a disposable registration observed four records, three links, a running to
 idle transition, then a cleared view after archive. This is a sampled local
 projection. Omitted counts are unknown, and worker states describe visible
 attempts rather than independent process health. It is not an OIDC service.
+
+## Resuming sampled observations
+
+The local Studio feed publisher writes its current admitted snapshot to
+`.ozagia/studio/<project>.json`. Continuous publishers also maintain
+`<project>.json.history`, a newline-delimited sequence of complete snapshots.
+The history is updated atomically before the current snapshot, contains only
+changed graphs, and is bounded to 32 snapshots and 10 MiB. Each snapshot keeps
+the publisher generation, so clients can resume history without confusing
+snapshots from different publisher runs. One-shot publication intentionally
+does not create history. History and current output are removed when a
+continuous publisher exits, fails, or loses the project registration.
+
+The publisher checks registration identity on each poll so a rebind cannot
+continue exposing data from the previously registered project.
