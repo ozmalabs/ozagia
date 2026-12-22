@@ -103,7 +103,7 @@ def _open_mesh(path, mesh):
         authorize=lambda u, i, op: (
             u == principal
             and i == "inference:" + mesh
-            and op in {"settings", "preferences", "resolve", "capabilities", "read"}
+            and op in {"settings", "preferences", "resolve", "capabilities", "read", "usage"}
         ),
         permitted=lambda u, m, k, o: graph["offers"].get(k) == o,
         admit=lambda *_: False,
@@ -114,13 +114,18 @@ def _open_mesh(path, mesh):
 
 
 def routed_turn(host, transport, state, exe, options, prompt, emit, *, task, **kwargs):
-    """Reserve a pinned local invocation. Preserve the original process and edit grant."""
+    """Reserve the pinned model. Only a provisioned host may vary its deployment.
+
+    The launcher must bind the selected account/system and enforce demand ceilings.
+    A continued session requires a shared OpenCode session store across launchers.
+    """
     model = options[1] if options[0] == "--model" else None
-    if model not in LOCAL:
-        raise PermissionError("No bound local inference offer")
+    provisioned = host.launcher is not None
+    if not model or (not provisioned and model not in LOCAL):
+        raise PermissionError("No bound inference offer")
     cancellation = kwargs["cancellation"]
     ident = uuid4().hex
-    graph = local_graph(host.mesh)
+    graph = None if provisioned else local_graph(host.mesh)
     start = time.monotonic_ns()
 
     def dispatch(actor, mesh, key, offer, demand):
@@ -141,9 +146,10 @@ def routed_turn(host, transport, state, exe, options, prompt, emit, *, task, **k
                 failed = True
             emit(event, value)
 
-        if cancellation.requested:
+        launch = host.launcher(actor, mesh, key, offer, demand) if provisioned else exe
+        if not launch or cancellation.requested:
             raise PermissionError("Cancelled before launch")
-        code = transport(state, exe, options, prompt, collect, **kwargs)
+        code = transport(state, str(launch), options, prompt, collect, **kwargs)
         if code or failed or not counts or cancellation.requested:
             raise ValueError("Incomplete local usage")
         return dict(
@@ -155,29 +161,46 @@ def routed_turn(host, transport, state, exe, options, prompt, emit, *, task, **k
             result="",
         )
 
+    def permitted(actor, mesh, key, offer):
+        if offer["model"] != model:
+            return False
+        if provisioned:
+            return host.permitted(actor, mesh, key, offer) is True
+        return key == model and offer == graph["offers"][model]
+
+    def admit(actor, mesh, key, demand, selection):
+        if cancellation.requested or demand["id"] != ident:
+            return False
+        if provisioned:
+            return host.admit(actor, mesh, key, demand, selection) is True
+        return key == model
+
     resolver = host.owner.bind(
         host.principal,
-        authorize=lambda u, i, op: (
+        authorize=host.authorize
+        if provisioned
+        else lambda u, i, op: (
             u == host.principal
             and i == "inference:" + host.mesh
             and op in {"resolve", "capabilities", "propose"}
         ),
-        permitted=lambda u, m, k, o: k == model and o == graph["offers"][model],
-        admit=lambda u, m, k, d, s: not cancellation.requested and d["id"] == ident and k == model,
+        permitted=permitted,
+        admit=admit,
         classify_request=lambda *_: task,
         dispatch=dispatch,
-        local_only=True,
-        disclosure="full",
+        local_only=host.local_only if provisioned else True,
+        locks=host.locks,
+        disclosure=host.disclosure,
     )
     try:
         resource = resolver.resolve("inference:" + host.mesh, host.principal)
         request(
             resource,
-            ModelSettings(local_only=True),
+            ModelSettings(local_only=host.local_only if provisioned else True),
             "",
             request_id=ident,
             task=task,
-            expected_revision=graph["revision"],
+            expected_revision=None if provisioned else graph["revision"],
             input_limit=55296,
             output_limit=10240,
             deadline_ms=host.owner.clock() + 86400000,
@@ -187,5 +210,6 @@ def routed_turn(host, transport, state, exe, options, prompt, emit, *, task, **k
         )
     except (LookupError, ValueError, RuntimeError, sqlite3.Error, PermissionError) as exc:
         # An OSError bypasses the planner's malformed-JSON retry and escalation logic.
-        raise OSError(f"Local inference stopped ({ident}): {exc}") from exc
+        label = "Provisioned" if provisioned else "Local"
+        raise OSError(f"{label} inference stopped ({ident}): {exc}") from exc
     return 0

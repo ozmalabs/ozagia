@@ -5,11 +5,11 @@ usage: ozagia agent-service [-h] [--root ROOT] [--session SESSION]
                             [--mesh-settings MESH_SETTINGS]
                             [--mesh-name MESH_NAME] [--manage-opencode-model]
                             [--timeout-seconds TIMEOUT_SECONDS]
-                            {serve,status,drain,resume,stop,submit,session,cancel,mesh,tui,list,inference_preferences,set_inference_preferences,inference_route_preview}
+                            {serve,status,drain,resume,stop,submit,session,cancel,mesh,mesh_usage,tui,list,inference_preferences,set_inference_preferences,inference_route_preview}
                             [text]
 
 positional arguments:
-  {serve,status,drain,resume,stop,submit,session,cancel,mesh,tui,list,inference_preferences,set_inference_preferences,inference_route_preview}
+  {serve,status,drain,resume,stop,submit,session,cancel,mesh,mesh_usage,tui,list,inference_preferences,set_inference_preferences,inference_route_preview}
   text
 
 options:

@@ -4076,6 +4076,14 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 _require_system(caller)
                 self._send_json(HTTPStatus.OK, _run_call(_bridge_or_404(self.server.state).mesh_settings, 'inference_preferences'))
                 return
+            if path == '/api/system/inference/mesh/usage':
+                _only(params, set())
+                state = self.server.state
+                _require_system(caller)
+                self._send_json(HTTPStatus.OK, _run_call(
+                    _bridge_or_404(state).mesh_usage,
+                    _run_actor(caller)))
+                return
             if path == "/api/system/inference":
                 _only(params, set())
                 _require_system(caller)

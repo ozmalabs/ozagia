@@ -60,7 +60,7 @@ def worker_activity(activity):
 class AgentService:
     def __init__(self, root, exe, options, *, profiles=None, profile=None, model_path=None, inference_mesh=None):
         self.inference_mesh = inference_mesh
-        self.turn_mesh = None
+        self.turn_mesh = inference_mesh if getattr(inference_mesh, 'launcher', None) is not None else None
         self.root, self.exe, self.options = root, exe, options
         self.profiles = profiles or {}
         self.model_path = model_path
@@ -250,6 +250,10 @@ class AgentService:
         if op == 'mesh':
             from ozagia.core.ozma_bridge import flight
             return {'mesh': flight(self.root), 'remote_routing': False}
+        if op == 'mesh_usage':
+            if self.inference_mesh is None:
+                raise ValueError('No inference mesh is bound to this service.')
+            return {'usage': mesh_usage(self.inference_mesh)}
         if op == 'cancel':
             with self.lock:
                 active = self.active
@@ -511,7 +515,7 @@ def ensure_service(root, resolve_executable, *, wait=5):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='ozagia agent-service')
-    parser.add_argument('op', choices=('serve', 'status', 'drain', 'resume', 'stop', 'submit', 'session', 'cancel', 'mesh', 'tui', 'list', 'inference_preferences', 'set_inference_preferences', 'inference_route_preview'))
+    parser.add_argument('op', choices=('serve', 'status', 'drain', 'resume', 'stop', 'submit', 'session', 'cancel', 'mesh', 'mesh_usage', 'tui', 'list', 'inference_preferences', 'set_inference_preferences', 'inference_route_preview'))
     parser.add_argument('text', nargs='?')
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--session')
@@ -586,6 +590,33 @@ def main(argv=None):
 
 def service_path(root):
     return state_dir(root) / 'agent-service' / 'service.sock'
+
+
+def mesh_usage(mesh):
+    """Aggregate this bound principal's ledger, omitting all identifying and routing data."""
+    if mesh.authorize(mesh.principal, 'inference:' + mesh.mesh, 'usage') is not True:
+        raise PermissionError('Inference usage access denied')
+    rows = mesh.owner.usage(mesh.mesh)
+    total = {'settled': 0, 'unknown': 0, 'input_tokens': 0, 'output_tokens': 0,
+             'actual_micro_usd': 0, 'reserved_micro_usd': 0, 'elapsed_ms': 0}
+    for row in rows:
+        if not isinstance(row, dict) or row.get('principal') != mesh.principal:
+            continue
+        receipt = row.get('receipt')
+        if not isinstance(receipt, dict):
+            total['unknown'] += 1
+            if type(row.get('reserved')) is int and row['reserved'] >= 0:
+                total['reserved_micro_usd'] += row['reserved']
+            continue
+        total['settled'] += 1
+        for key, source in (('input_tokens', 'input'), ('output_tokens', 'output'),
+                            ('elapsed_ms', 'elapsed_ms')):
+            value = receipt.get(source)
+            if type(value) is int and value >= 0:
+                total[key] += value
+        if type(row.get('actual')) is int and row['actual'] >= 0:
+            total['actual_micro_usd'] += row['actual']
+    return total
 
 
 if __name__ == '__main__':

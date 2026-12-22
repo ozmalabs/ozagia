@@ -371,7 +371,8 @@ class Coordinator:
 
     def turn(self, task, state, exe, options, prompt, collect, **kwargs):
         from ozagia.harness.turn_mesh import LOCAL, routed_turn
-        if self.turn_mesh is not None and options[0] == '--model' and options[1] in LOCAL:
+        if self.turn_mesh is not None and (self.turn_mesh.launcher is not None or
+                                           (options[0] == '--model' and options[1] in LOCAL)):
             try:
                 return routed_turn(self.turn_mesh, run_turn, state, exe, options, prompt, collect, task=task, **kwargs)
             except OSError as exc:

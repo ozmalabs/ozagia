@@ -640,6 +640,20 @@ class RunBridge:
             raise RunError(409, 'mesh_unavailable', 'Check mesh settings, route availability and the current revision.')
         return {k: v for k, v in reply.items() if k != 'ok'}
 
+    def mesh_usage(self, actor: Actor) -> dict[str, Any]:
+        """Operator-only principal-scoped aggregate; never returns ledger rows."""
+        if not actor.grants.system_allowed:
+            raise RunError(403, 'forbidden', 'this needs system access')
+        reply = self._rpc('mesh_usage')
+        if reply.get('ok') is not True or not isinstance(reply.get('usage'), dict):
+            raise RunError(503, 'mesh_usage_unavailable', 'Mesh usage is unavailable.')
+        usage = reply['usage']
+        keys = ('settled', 'unknown', 'input_tokens', 'output_tokens', 'actual_micro_usd',
+                'reserved_micro_usd', 'elapsed_ms')
+        if any(type(usage.get(key)) is not int or usage[key] < 0 for key in keys):
+            raise RunError(503, 'mesh_usage_unavailable', 'Mesh usage is unavailable.')
+        return {'schema': 'ozagia.console.mesh_usage.v1', **{key: usage[key] for key in keys}}
+
     def opencode_inference(self) -> dict[str, Any]:
         reply = self._rpc("opencode_inference")
         if reply.get("ok") is not True:

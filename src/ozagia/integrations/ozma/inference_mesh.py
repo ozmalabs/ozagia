@@ -35,7 +35,7 @@ def local_settings(root, path, mesh):
         return (
             actor == principal
             and identity == "inference:" + mesh
-            and operation in {"resolve", "capabilities", "read", "settings", "preferences"}
+            and operation in {"resolve", "capabilities", "read", "settings", "preferences", "usage"}
         )
 
     return WorkerMesh(

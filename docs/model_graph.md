@@ -50,6 +50,32 @@ acceptance. Missing usage leaves a reservation for reconciliation.
 
 ### Local agent service controls
 
+`ozagia agent-service mesh_usage` reports settled and unresolved requests,
+settled input/output tokens, summed elapsed milliseconds, actual microUSD and
+microUSD held by unresolved orders for the service principal. System operators
+can also read `GET /api/system/inference/mesh/usage`. The host must allow the
+`usage` operation. Neither surface exposes individual routes or request data.
+
+### Provisioned deployments and signed allowances
+
+Embedding hosts can inject an execution-capable `WorkerMesh` into
+`AgentService(..., inference_mesh=host)` or `AgentWorkflow(..., turn_mesh=host)`.
+The SDK selects among eligible offers for the **same pinned model**. The host
+must authorize each operation, admit the reservation, restrict permitted offers,
+and supply a launcher that enforces the precise account, system, session store
+and token ceilings. No direct fallback occurs when admission fails. The CLI
+settings-only database cannot grant these permissions.
+
+Use `ozagia.integrations.ozma.inference_accounts.ingest` with the current
+snapshot, revision, pinned signer key and required per-account ceilings.
+The signed usage must exclude this authority's own orders; the SDK adds its
+settled and outstanding orders separately. A provider reporting gross totals
+needs reconciliation upstream before signing. Updates narrow ceilings and
+shorten graph validity. Renew the topology and refresh allowances together
+before expiry. A signed observation cannot change the accounting window.
+
+### Service configuration
+
 The service exposes its default local mesh automatically. To inspect a
 separate settings-only mesh, use `--mesh-settings /private/owner.db --mesh-name lab`
 to attach a pre-provisioned private database outside the workspace. This
