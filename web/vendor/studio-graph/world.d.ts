@@ -4,6 +4,11 @@ type Angle = {
     yaw: number;
     pitch: number;
 };
+export type WorldAnchors = ReadonlyMap<string, {
+    x: number;
+    y: number;
+    z: number;
+}>;
 export type Environment = {
     background: string;
     light: number;
@@ -20,7 +25,7 @@ export declare function setWorldAnchor(id: string, position: {
     y: number;
     z: number;
 } | null): void;
-export declare function projectWorld(scene: Scene, width: number, height: number, camera: Camera, angle: Angle, environment?: Environment): Mark[];
+export declare function projectWorld(scene: Scene, width: number, height: number, camera: Camera, angle: Angle, environment?: Environment, anchors?: WorldAnchors): Mark[];
 export declare function releaseWorld(canvas: HTMLCanvasElement): void;
-export declare function paintWorld(canvas: HTMLCanvasElement, scene: Scene, options: Paint, angle: Angle, environment?: Environment): Mark[] | null;
+export declare function paintWorld(canvas: HTMLCanvasElement, scene: Scene, options: Paint, angle: Angle, environment?: Environment, anchors?: WorldAnchors): Mark[] | null;
 export {};

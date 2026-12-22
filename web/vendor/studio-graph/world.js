@@ -27,54 +27,72 @@ export function setWorldAnchor(id, position) {
         throw Error('position');
     authored.set(id, { ...position });
 }
-function project(scene, width, height, camera, angle) {
+function project(scene, width, height, camera, angle, anchors) {
     if (width <= 0 || height <= 0 || scene.width <= 0 || scene.height <= 0)
         return [];
     const sy = Math.sin(angle.yaw), cy = Math.cos(angle.yaw), sp = Math.sin(angle.pitch), cp = Math.cos(angle.pitch);
     const f = Math.min(width, height) * 1.32 * camera.zoom;
     const sorted = [...scene.marks].sort((a, b) => a.node.id < b.node.id ? -1 : a.node.id > b.node.id ? 1 : 0);
     return sorted.map(m => {
-        const { x, y, z } = authored.get(m.node.id) ?? worldAnchor(m.node.id), rz = cy * z - sy * x;
+        const { x, y, z } = anchors?.get(m.node.id) ?? authored.get(m.node.id) ?? worldAnchor(m.node.id), rz = cy * z - sy * x;
         const depth = 3 + sp * y + cp * rz;
         return { node: m.node, depth, x: width / 2 + camera.x + (cy * x + sy * z) * f / depth,
             y: height / 2 + camera.y - (cp * y - sp * rz) * f / depth,
             r: Math.max(2, Math.min(22, m.r * f / depth / 180)) };
     }).sort((a, b) => b.depth - a.depth);
 }
-export function projectWorld(scene, width, height, camera, angle, environment) {
+export function projectWorld(scene, width, height, camera, angle, environment, anchors) {
     if (environment !== undefined)
         parseEnvironment(environment);
-    return project(scene, width, height, camera, angle).filter(m => m.x >= -m.r && m.y >= -m.r && m.x <= width + m.r && m.y <= height + m.r);
+    return project(scene, width, height, camera, angle, anchors).filter(m => m.x >= -m.r && m.y >= -m.r && m.x <= width + m.r && m.y <= height + m.r);
 }
 const vertex = `#version 300 es
-layout(location=0) in vec3 p;
-layout(location=1) in vec3 tint;
-layout(location=2) in float diameter;
+layout(location=0) in vec2 corner;
+layout(location=1) in vec3 center;
+layout(location=2) in vec3 tint;
+layout(location=3) in float radius;
+layout(location=4) in float depth;
+layout(location=5) in float emission;
+uniform vec2 viewport;
 out vec3 color;
-out float radius;
-void main(){gl_Position=vec4(p,1.);gl_PointSize=diameter;color=tint;radius=diameter*.5;}`;
+out vec2 sphereXY;
+out float sphereRadius;
+out float sphereDepth;
+out float rimEmission;
+void main(){vec2 xy=corner*radius;gl_Position=vec4(center.xy+xy/viewport*2.,center.z,1.);color=tint;sphereXY=corner;sphereRadius=radius;sphereDepth=depth;rimEmission=emission;}`;
 const fragment = `#version 300 es
 precision highp float;
-uniform bool sphere;
 uniform float focal;
 uniform float lightLevel;
 uniform float haze;
 uniform vec3 background;
 in vec3 color;
-in float radius;
+in vec2 sphereXY;
+in float sphereRadius;
+in float sphereDepth;
+in float rimEmission;
 out vec4 pixel;
 void main(){
-  gl_FragDepth=gl_FragCoord.z;
-  if(!sphere){pixel=vec4(color*.48,1.);return;}
-  vec2 xy=gl_PointCoord*2.-1.;xy.y=-xy.y;
+  vec2 xy=sphereXY;
   float z2=1.-dot(xy,xy);if(z2<0.)discard;
   vec3 n=vec3(xy,sqrt(z2));
-  gl_FragDepth=max(0.,gl_FragCoord.z*(1.-radius*n.z/focal));
+  gl_FragDepth=clamp(sphereDepth*(1.-sphereRadius*n.z/focal),0.,1.);
   vec3 light=normalize(vec3(-.5,.8,.85));
   float highlight=pow(max(dot(n,normalize(light+vec3(0.,0.,1.))),0.),24.);
-  vec3 lit=color*(.25+.85*max(dot(n,light),0.))*lightLevel+vec3(.55*highlight);
+  float rim=pow(1.-max(n.z,0.),3.);
+  vec3 lit=color*(.25+.85*max(dot(n,light),0.))*lightLevel+vec3(.55*highlight)+color*rim*rimEmission;
   pixel=vec4(mix(lit,background,clamp(haze*gl_FragCoord.z,0.,1.)),1.);
 }`;
+const edgeVertex = `#version 300 es
+layout(location=0) in vec3 p;
+layout(location=1) in vec3 tint;
+out vec3 edgeColor;
+void main(){gl_Position=vec4(p,1.);edgeColor=tint;}`;
+const edgeFragment = `#version 300 es
+precision highp float;
+in vec3 edgeColor;
+out vec4 pixel;
+void main(){pixel=vec4(edgeColor*.48,1.);}`;
 const screen = `#version 300 es
 out vec2 uv;
 void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}`;
@@ -111,11 +129,16 @@ function initialize(canvas) {
                 throw Error('link');
             return p;
         };
-        const main = program(vertex, fragment), finish = program(screen, post);
-        const buffer = gl.createBuffer(), texture = gl.createTexture(), fb = gl.createFramebuffer(), depth = gl.createRenderbuffer();
-        cleanup.push(() => { gl.deleteBuffer(buffer); gl.deleteTexture(texture); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(depth); });
-        if (!buffer || !texture || !fb || !depth)
+        const main = program(vertex, fragment), edges = program(edgeVertex, edgeFragment), finish = program(screen, post);
+        const buffer = gl.createBuffer(), quad = gl.createBuffer(), texture = gl.createTexture(), fb = gl.createFramebuffer(), depth = gl.createRenderbuffer(), vao = gl.createVertexArray();
+        cleanup.push(() => { gl.deleteBuffer(buffer); gl.deleteBuffer(quad); gl.deleteVertexArray(vao); gl.deleteTexture(texture); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(depth); });
+        if (!buffer || !quad || !texture || !fb || !depth || !vao)
             throw Error('allocation');
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -125,7 +148,7 @@ function initialize(canvas) {
         const lost = (e) => { e.preventDefault(); releaseWorld(canvas); };
         canvas.addEventListener('webglcontextlost', lost);
         cleanup.push(() => canvas.removeEventListener('webglcontextlost', lost));
-        return { gl, main, finish, buffer, texture, fb, depth, dispose, w: 0, h: 0 };
+        return { gl, main, edges, finish, buffer, quad, vao, texture, fb, depth, dispose, w: 0, h: 0 };
     }
     catch {
         dispose();
@@ -134,7 +157,7 @@ function initialize(canvas) {
 }
 const layers = new WeakMap();
 export function releaseWorld(canvas) { layers.get(canvas)?.dispose(); layers.delete(canvas); }
-export function paintWorld(canvas, scene, options, angle, environment) {
+export function paintWorld(canvas, scene, options, angle, environment, anchors) {
     const env = parseEnvironment(environment);
     const { width, height } = canvas.getBoundingClientRect();
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2), w = Math.round(width * ratio), h = Math.round(height * ratio);
@@ -145,7 +168,7 @@ export function paintWorld(canvas, scene, options, angle, environment) {
         if (!layer)
             return null;
         layers.set(canvas, layer);
-        const { gl, main, finish, texture, fb, buffer, depth } = layer;
+        const { gl, main, edges, finish, texture, fb, buffer, depth, vao } = layer;
         if (gl.isContextLost())
             return null;
         gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
@@ -161,9 +184,9 @@ export function paintWorld(canvas, scene, options, angle, environment) {
             layer.w = w;
             layer.h = h;
         }
-        const marks = project(scene, width, height, options.camera, angle);
+        const marks = project(scene, width, height, options.camera, angle, anchors);
         const byId = new Map(marks.map(m => [m.node.id, m]));
-        const data = new Float32Array((marks.length + scene.links.length * 2) * 7);
+        const data = new Float32Array((marks.length + scene.links.length * 2) * 9);
         let i = 0;
         function emit(m, tint) {
             if (!/^#[\da-f]{6}$/i.test(tint))
@@ -175,7 +198,9 @@ export function paintWorld(canvas, scene, options, angle, environment) {
             data[i++] = (rgb >> 16) / 255;
             data[i++] = ((rgb >> 8) & 255) / 255;
             data[i++] = (rgb & 255) / 255;
-            data[i++] = 2 * m.r * ratio;
+            data[i++] = m.r * ratio;
+            data[i++] = m.depth / 6;
+            data[i++] = m.node.id === options.selected ? 1 : Math.min(1, (m.node.metrics?.running ?? 0) * .16 + (m.node.metrics?.queued ?? 0) * .06);
         }
         for (const m of marks)
             emit(m, m.node.id === options.selected || options.highlight?.has(m.node.id) ? '#ffffff' : options.color(m.node));
@@ -192,20 +217,31 @@ export function paintWorld(canvas, scene, options, angle, environment) {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST);
         gl.useProgram(main);
+        gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-        for (let j = 0; j < 3; j++) {
+        for (const [j, size, offset] of [[1, 3, 0], [2, 3, 12], [3, 1, 24], [4, 1, 28], [5, 1, 32]]) {
             gl.enableVertexAttribArray(j);
-            gl.vertexAttribPointer(j, j === 2 ? 1 : 3, gl.FLOAT, false, 28, j * 12);
+            gl.vertexAttribPointer(j, size, gl.FLOAT, false, 36, offset);
+            gl.vertexAttribDivisor(j, 1);
         }
+        gl.uniform2f(gl.getUniformLocation(main, 'viewport'), w, h);
         gl.uniform1f(gl.getUniformLocation(main, 'focal'), Math.min(w, h) * 1.32 * options.camera.zoom);
         gl.uniform1f(gl.getUniformLocation(main, 'lightLevel'), env.light);
         gl.uniform1f(gl.getUniformLocation(main, 'haze'), env.haze);
         gl.uniform3f(gl.getUniformLocation(main, 'background'), (rgb >> 16) / 255, ((rgb >> 8) & 255) / 255, (rgb & 255) / 255);
-        gl.uniform1i(gl.getUniformLocation(main, 'sphere'), 1);
-        gl.drawArrays(gl.POINTS, 0, marks.length);
-        gl.uniform1i(gl.getUniformLocation(main, 'sphere'), 0);
-        gl.drawArrays(gl.LINES, marks.length, i / 7 - marks.length);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, marks.length);
+        gl.bindVertexArray(null);
+        if (i > marks.length * 9) {
+            gl.useProgram(edges);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
+            gl.drawArrays(gl.LINES, marks.length, i / 9 - marks.length);
+            gl.disableVertexAttribArray(0);
+            gl.disableVertexAttribArray(1);
+        }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.disable(gl.DEPTH_TEST);
         gl.useProgram(finish);

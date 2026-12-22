@@ -32,3 +32,5 @@ export * from './universe.js';
 export * from './workload-contract.js';
 export * from './particles.js';
 export * from './regions.js';
+export * from './trends.js';
+export * from './behaviors.js';

@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/ozmalabs/ozmastudio",
-  "commit": "32fc1eff9c45e222ef2414922604c1a902118de7",
+  "commit": "bce55be33a6c9245aa815437df4321741253e566",
   "files": {
     "adaptive.d.ts": "1f9ff24213e6c9bb5ad0a6a0d9eb4e74a28ffc62dff0b30b12bb3984c1fc6d56",
     "adaptive.js": "a8a167e29a300dfc34ee1d2ed57c2cd0c88925d3b4de4d56c24535b5423b3199",
@@ -10,6 +10,8 @@
     "aperture.js": "e21dba51139159a340460c5092d006ba888dbd42dab7115cd34e01712cefe48d",
     "audio.d.ts": "8774a31c3f683c750c54df8270f50a1da903b2da30722d6c7774d8352ea7a48f",
     "audio.js": "95758fde031a44ebf71c4e221076b01e337190fde6a79152f9e74157ff567a9a",
+    "behaviors.d.ts": "2b1832648897d447f6557de246762639dfd19f5fb7f21416dd0da53b6a369a3b",
+    "behaviors.js": "d153d79790b6aff216cfa05d1fc4c8adac6443b1589143423c547e890764ac31",
     "canvas.d.ts": "44459feebf88acb5db14340b7e91e53cd7b0ffeae2eda9c911ef524646662077",
     "canvas.js": "5f5e53ac6520cd18a92ee0fadb23e77231ed742a58439d4b50c2cecf95e640fb",
     "choreography.d.ts": "743f22f2b21f731301bde5186b95559759d556def92a4d2146555fbd15828e24",
@@ -30,8 +32,8 @@
     "gpu.js": "5a2aa726c79d2ad52132b26d166e7d5311ee7b9841a23aff049ac637199927f2",
     "history.d.ts": "2e92accafe8855525076fb610be583bee843e39ef4b1cbc468b3329fc2aa5f66",
     "history.js": "811af7cf90da97c7817cba7f82aa97ef1e77470450a9deb91b4ede4b2ca9302c",
-    "index.d.ts": "bcb69dabd75c1428e4d04b0b8a2d2ed0e62ffebf49113c778663ca9f9d34cf22",
-    "index.js": "129d4392e0acedc4ce77a5ac8f676aea9d5e4ed5a5ca5423003525c4fb1ef079",
+    "index.d.ts": "12abc2be53171863f999fbe484b84b864077df002b5d1abd3aa17f1840845360",
+    "index.js": "6a56c95668092bddda008fb5f2b3fef2bc30fcb8b21ddb0f040718a9c1621997",
     "layout.d.ts": "6000c4aa603d45be116d97cb6e7235620157bbdbd60b38878e092f6bc67e320e",
     "layout.js": "0f4c77f8b7ebfa6cd930b030a08bcadd641e4af11184c8bcebe75aa72f30d13b",
     "material.d.ts": "3d5d7d08dd564c46bc974d0fd3942a020eb3a7bd4abe71190d08bd9d3f405718",
@@ -64,13 +66,15 @@
     "telemetry.js": "f6e39d608632ef62b74f6b31731275a5305eee75f75c154c4ad7ee4980a2dce1",
     "transitions.d.ts": "7366fbbaec68f4a2d1f7fbe8b7e42d918049a194ee34a1731fd372db777a72a3",
     "transitions.js": "1786118614a9ef685b2fe3332cebfe404e6b3a8ca9845f36a34abad5dec598d8",
+    "trends.d.ts": "bfbf83751c1e85cd5e17d2e77b5bc4fe4e5fe54f8677d2e5239c796ceb3524a4",
+    "trends.js": "0a9252696da239dab6882b3fe0397fb6fabaee2a2f3fca09cb5619f0446937c5",
     "universe.d.ts": "3adae3558ba3f22a14f29e21855eaf5e3bae58cf265344472258c86eecde3994",
     "universe.js": "9d48113fe768e7127b168dc468c740af81b4cd862571c74f2fa9d36dcc77ba5a",
     "workload-contract.d.ts": "a28562dc632cf60c41715026c081e9a28cd71126d780b0f329aa367ec4188fc8",
     "workload-contract.js": "9651e36d5d37bebb2f522fdfcc4fec044ec88c5edbd44c69e5cb70a98b860ffe",
-    "workspace.d.ts": "598348421a64391412d0fb762ad2e3dbeadf00b0a5583e9167f5288ce6688724",
-    "workspace.js": "64eee7bf99ce07892b52b4079dbc2a5400719fad53359cc31b0eb41e582a9e15",
-    "world.d.ts": "02629dd5754e8cfe5b4c972f8c4d686b58f364610856991432c7c5bac1cdd64e",
-    "world.js": "da9f5782d34e165996136b2607455892451228ecfe092649e386f88db9c1e2af"
+    "workspace.d.ts": "810be5b9b56b91106d167bcca0fa9b63b7ea257dea3e87985283547fffcbf99e",
+    "workspace.js": "cad96496512d3a32597e932f2ff47d0d4a46c6782daade4e32e8cb475f028b9a",
+    "world.d.ts": "ae3e09c59141e0fe304631a0b48aa21d0edf5458d32c0673bcb3bcef5adb4acb",
+    "world.js": "5d8202d5a1cfc855f62561f0c0bbb5effd617dff8b66931c2d19551a64107231"
   }
 }
