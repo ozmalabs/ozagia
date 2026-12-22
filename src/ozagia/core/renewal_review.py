@@ -26,11 +26,45 @@ def _read(root, name):
 def inspect_bundle(record, folder, root, *, snapshot, batch, verifier, pins, artifacts, repos, now,
                    check_results=None):
     """Call with trusted local paths and a reviewed inventory, never paths supplied by a manifest."""
+    return _inspect(record, folder, root, snapshot=snapshot, batch=batch, verifier=verifier,
+                    pins=pins, artifacts=artifacts, repos=repos, now=now, check_results=check_results,
+                    recovery=False)
+
+
+def inspect_expired_bundle(record, folder, root, *, snapshot, batch, verifier, pins, artifacts,
+                           repos, now, check_results, record_sha256):
+    """Recheck a pinned post-expiry observation. Never produce a renewal_diff proof."""
+    record = Path(record)
+    if (batch.get('phase') != 'expired' or not callable(check_results)
+            or record.suffix != '.json' or record.parent.resolve() != record.parent):
+        raise ValueError('expected a post-expiry evidence bundle')
+
+    def check_pair():
+        raw = _read(record.parent, record.name)
+        scope = json.loads(raw, object_pairs_hook=_unique)['scope']
+        if (sha256(raw).hexdigest() != record_sha256
+                or _read(record.parent, record.with_suffix('.finished').name) != raw
+                or json.loads(_read(record.parent, record.with_suffix('.started').name),
+                              object_pairs_hook=_unique) != scope):
+            raise ValueError('changed post-expiry reservation or result')
+        return raw
+
+    pinned = check_pair()
+    result = _inspect(record, folder, root, snapshot=snapshot, batch=batch, verifier=verifier,
+                      pins=pins, artifacts=artifacts, repos=repos, now=now, check_results=check_results,
+                      recovery=True, raw_record=pinned)
+    check_pair()
+    return dict(result, status='post_expiry_checked', record_sha256=record_sha256)
+
+
+def _inspect(record, folder, root, *, snapshot, batch, verifier, pins, artifacts, repos, now,
+             check_results, recovery, raw_record=None):
     record, folder, root = map(Path, (record, folder, root))
     if folder.is_symlink() or not folder.is_dir():
         raise ValueError('invalid evidence folder')
     folder, root = folder.resolve(), root.resolve()
-    row = json.loads(_read(record.parent.resolve(),record.name),object_pairs_hook=_unique)
+    row = json.loads(raw_record if recovery else _read(record.parent.resolve(),record.name),
+                     object_pairs_hook=_unique)
     tasks = batch['tasks']
     scope = dict(snapshot=snapshot, revision=batch['revision'], tasks=tasks,
                  verifier=verifier, expires_at=batch['expires_at'])
@@ -40,7 +74,10 @@ def inspect_bundle(record, folder, root, *, snapshot, batch, verifier, pins, art
         raise ValueError('unexpected scope or authority')
     start, end, expiry = map(datetime.fromisoformat,
                              (row['started_at'],row['finished_at'],batch['expires_at']))
-    if not expiry-timedelta(hours=2) <= start <= end <= now < expiry:
+    if recovery:
+        if not expiry <= start <= end <= now or end <= expiry:
+            raise ValueError('expected fresh post-expiry checks')
+    elif not expiry-timedelta(hours=2) <= start <= end <= now < expiry:
         raise ValueError('outside review window')
     raw = _read(folder,'manifest.json')
     digest = sha256(raw).hexdigest()

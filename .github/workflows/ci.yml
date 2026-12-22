@@ -47,6 +47,8 @@ jobs:
         run: |
           .venv/bin/ruff check src tests scripts
           bash -n install scripts/release/smoke.sh
+      - name: Prepare locked portfolio client for offline integration tests
+        run: cargo build --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
       - name: Test
         env:
           OZAGIA_TEST_SHARD: ${{ matrix.shard }}

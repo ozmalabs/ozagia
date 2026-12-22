@@ -269,6 +269,10 @@ Reference: [ozagia-hooks](cli/ozagia-hooks.md).
 
 Delegates every argument to `python -m ozagia.federation_cli` (its own `--help` shows the flags).
 
+## `ozagia portfolio`
+
+Delegates every argument to `python -m ozagia.portfolio_cli` (its own `--help` shows the flags).
+
 ## `ozagia profile`
 
 Delegates every argument to `python -m ozagia.profile_cli` (its own `--help` shows the flags).

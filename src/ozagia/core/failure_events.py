@@ -177,7 +177,7 @@ def handle(root, project, event, *, repair=False, verify=False, recheck=None):
                 raise ValueError('stale failure event')
 
         def finish(result):
-            if not verify or result['status'] not in ('restored_pending_tests', 'verified_restoration'):
+            if result['status'] not in ('restored_pending_tests', 'verified_restoration'):
                 return result
 
             def guard():
@@ -190,7 +190,7 @@ def handle(root, project, event, *, repair=False, verify=False, recheck=None):
                     raise ValueError('changed restoration evidence')
 
             guard()
-            if result['status'] == 'verified_restoration':
+            if not verify or result['status'] == 'verified_restoration':
                 return result
             tests = verify_sdk(root, _source(root, path), guard)
             guard()
@@ -201,11 +201,15 @@ def handle(root, project, event, *, repair=False, verify=False, recheck=None):
 
         prior = db.execute('SELECT binding,result FROM events WHERE id=?', (identity,)).fetchone()
         if prior:
-            if recheck is not None:
-                recheck()
+            current()
             if prior[0] != binding:
                 raise ValueError('changed event retry')
-            return finish(json.loads(prior[1]))
+            cached = json.loads(prior[1])
+            if cached['status'] == 'preview' and (
+                    _source(root, path).sha256 != bad or audit.git._git_required(
+                        root, ['diff', '--cached', '--name-only', '--no-ext-diff', head, '--', path])):
+                raise ValueError('changed preview evidence')
+            return finish(cached)
         current()
         packet = audit.review(root, project, head + '..' + head)
         result = dict(event=identity, packet=packet, status='hold', approval=None, dispatch_authorized=False)

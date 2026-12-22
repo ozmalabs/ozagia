@@ -4,7 +4,7 @@
 
 Generated from the code by `scripts/docs/generate_docs.py`: the command inventory from `[project.scripts]`, the command pages from each module's argparse tree, the MCP pages from the server's tool lists, and the configuration page from the settings registry. Regenerate after changing any of them.
 
-## Commands (40)
+## Commands (42)
 
 | command | what it does | reference |
 |---|---|---|
@@ -34,6 +34,7 @@ Generated from the code by `scripts/docs/generate_docs.py`: the command inventor
 | `ozagia-languages` | per-language support packages, detection and installs | [cli/ozagia-languages.md](cli/ozagia-languages.md) |
 | `ozagia-supply-chain` | offline supply-chain attack detection (never fetches, installs or executes project code) | [cli/ozagia-supply-chain.md](cli/ozagia-supply-chain.md) |
 | `ozagia-review` | deterministic, graph-aware review of a BASE..HEAD diff | [cli/ozagia-review.md](cli/ozagia-review.md) |
+| `ozagia-incident-review` | Review a pinned incident criterion. Exit 0 pass, 1 defect, 2 incomplete/error. | [cli/ozagia-incident-review.md](cli/ozagia-incident-review.md) |
 | `ozagia-ocelot` | resolve, install and verify a separate Ocelot checkout; Ocelot is not bundled and is never downloaded implicitly | [cli/ozagia-ocelot.md](cli/ozagia-ocelot.md) |
 | `ozagia-ocelot-workspace` | query an indexed Ocelot checkout: seed impact, a scoped test plan, agent context, the Rust/Python/seed bridge, research links, validation, preview-first seed/boot editing, and a read-only engine/worktree doctor | [cli/ozagia-ocelot-workspace.md](cli/ozagia-ocelot-workspace.md) |
 | `ozagia-worktree` | read-only worktree, branch, drift and policy checks | [cli/ozagia-worktree.md](cli/ozagia-worktree.md) |
@@ -48,6 +49,7 @@ Generated from the code by `scripts/docs/generate_docs.py`: the command inventor
 | `ozagia-eval-benchmarks` | Hugging Face benchmark ingestion and retrieval verification. | [cli/ozagia-eval-benchmarks.md](cli/ozagia-eval-benchmarks.md) |
 | `ozagia-bench` | ozagia.eval.bench — timing bench for the warm repo index. | [cli/ozagia-bench.md](cli/ozagia-bench.md) |
 | `ozagia-profile` | Join profiler/telemetry artifacts to the repository graph | [cli/ozagia-profile.md](cli/ozagia-profile.md) |
+| `ozagia-recipe` | Convert DeepSeek API requests and render V4/V4.1 prompts. | [cli/ozagia-recipe.md](cli/ozagia-recipe.md) |
 
 ## MCP tools
 

@@ -86,11 +86,18 @@ def regression(text, proposal):
                any(ast.unparse(b)=='unittest.TestCase' for b in n.bases)]
     if len(classes)!=1 or any(not proposal[k].isidentifier() for k in ('alias','function')):
         raise ValueError('ambiguous test target')
+    # The accelerated decoder's stack limit varies by platform. Exercise the
+    # standard library's recursive Python scanner with real nested JSON.
     method = ast.parse('''def test_excessive_json_depth_is_a_validation_error(self):
-    with self.assertRaises(ValueError):
-        module.parser('[' * 25000 + ']' * 25000)
+    import json as _depth_json
+    from unittest.mock import patch as _depth_patch
+    _decoder = _depth_json.JSONDecoder()
+    _decoder.scan_once = _depth_json.scanner.py_make_scanner(_decoder)
+    with _depth_patch.object(_depth_json, '_default_decoder', _decoder), _depth_patch.object(_depth_json.scanner, 'make_scanner', _depth_json.scanner.py_make_scanner):
+        with self.assertRaises(ValueError):
+            module.parser('[' * 25000 + ']' * 25000)
 ''').body[0]
-    call = method.body[0].body[0].value.func
+    call = method.body[-1].body[0].body[0].value.func
     call.value.id, call.attr = proposal['alias'], proposal['function']
     lines = text.splitlines(keepends=True)
     newline = '\r\n' if '\r\n' in text else '\n'
