@@ -123,6 +123,14 @@ node replay.mjs /path/to/recording.json examples/orbit.json 0 > first.svg
 
 The frame index starts at zero. Replay reads local data without calling Ozagia.
 
+**Save delta capture** exports the same project scope as JSONL: one initial
+snapshot and then a patch per subsequent observation. The observations are
+still sampled; missing intermediate mutations cannot be recovered. In the
+[Studio checkout](https://github.com/ozmalabs/ozmastudio/tree/main/graph), run
+`npm --prefix graph ci --ignore-scripts` and `npm --prefix graph run studio`,
+then open either export in the loopback workspace. The workspace accepts local
+files up to 10 MiB. Enable **Sound** to hear changes during playback.
+
 **System → Code relationships** offers the same layouts on indexed code.
 See [graph programs](src/lib/graph-programs/README.md) for standalone builds,
 data contracts and other rendering targets.

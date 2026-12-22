@@ -60,6 +60,15 @@ test('group workers, drill down and export one project recording', async ({page}
   const recording = JSON.parse(await readFile(await (await download).path(),'utf8'));
   expect(recording.schema).toBe('ozma.graph-recording/v1');
   expect(recording.frames).toHaveLength(2);
+  page.once('dialog',dialog=>dialog.accept());
+  const compact=page.waitForEvent('download');
+  await deck.getByRole('button',{name:'Save delta capture'}).click();
+  const capture=await compact;
+  expect(capture.suggestedFilename()).toMatch(/\.jsonl$/);
+  const lines=(await readFile(await capture.path(),'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+  expect(lines).toHaveLength(2);
+  expect(lines[0].snapshot).toEqual(recording.frames[0].snapshot);
+  expect(lines[1].delta).toMatchObject({scope:'project:fixture',baseRevision:lines[0].snapshot.revision});
   for(const {snapshot} of recording.frames) {
     expect(snapshot.aperture.scope).toBe('project:fixture');
     expect(snapshot.graph.nodes.length).toBeGreaterThan(0);

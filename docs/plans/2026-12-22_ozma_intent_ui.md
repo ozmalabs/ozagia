@@ -134,6 +134,8 @@ Studio G10–G12 provide graph aggregation with membership and link counts, obse
 
 G13–G15 add perspective projection, semantic zoom and local preset authoring. A display preset can change geometry and colors without changing the active mode's record types or granting access. Recording and preset exports remain separate. The embedded editor is a first host for the Studio format; it does not provide a general-purpose Studio project editor.
 
+G16–G19 introduce Studio's revision-bound graph patch reader, opt-in audio cues, bounded file adapter and standalone loopback workspace. **Save delta capture** serializes the selected project's existing samples as a JSONL base and patches. It adds no live subscription and requires no new backend permission. A disposable Firefox round trip exported two observations from the Ozagia fixture and opened both in Studio, with 12 nodes and 11 links at the second observation. Coverage counts remained unknown as reported by the source.
+
 These changes leave U4 blocked. Keep live routing and new browser writes disabled pending owner integration and qualification.
 
 ## Integrated migration order

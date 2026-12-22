@@ -1,7 +1,7 @@
 <script lang="ts">
   import GraphViewport from '../components/GraphViewport.svelte';
   import ExperienceEditor from '../components/ExperienceEditor.svelte';
-  import { semanticLevel, semanticGraph, type SemanticLevel, type Preset } from '../lib/graph-programs';
+  import { encodeCapture, semanticLevel, semanticGraph, type SemanticLevel, type Preset } from '../lib/graph-programs';
   import { getJson } from '../lib/api';
   import { session } from '../lib/session.svelte';
   import { href } from '../lib/routes';
@@ -29,14 +29,19 @@
     pitch=Math.min(1.56,Math.max(-1.56,pitch-dy));
   }
   function inspect(id:string) { grouping=''; center=''; selected=id; limit=40; }
-  function download() {
+  let captureError = $state('');
+  function download(compact=false) {
+    captureError='';
     if (!scope || !frames.length || busy) return;
     if (!window.confirm(`Save ${frames.length} observations for ${scope}? This includes all visible project labels, IDs and links, regardless of the current filter. The local file remains readable after access changes.`)) return;
-    const text = encodeRecording(frames.map(({at,snapshot}) => ({at,snapshot:{...snapshot,
-      aperture:{...snapshot.aperture,scope:`project:${scope}`},graph:subset(snapshot.graph,n=>n.group===scope)}})));
+    const observations=frames.map(({at,snapshot}) => ({at,snapshot:{...snapshot,
+      aperture:{...snapshot.aperture,scope:`project:${scope}`},graph:subset(snapshot.graph,n=>n.group===scope)}}));
+    let text: string;
+    try { text = compact ? encodeCapture(observations) : encodeRecording(observations); }
+    catch { captureError='This sample window exceeds the capture limits. Try a shorter recording.'; return; }
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([text],{type:'application/json'}));
-    link.download = `studio-observations-${Date.now()}.json`;
+    link.href = URL.createObjectURL(new Blob([text],{type:compact?'application/x-ndjson':'application/json'}));
+    link.download = `studio-observations-${Date.now()}.${compact?'jsonl':'json'}`;
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
@@ -180,7 +185,11 @@
       <input aria-label="Observation" type="range" min="0" max={frames.length-1} value={current} oninput={e=>seek(e.currentTarget.valueAsNumber)}/>
       <span>{current+1} / {frames.length}</span>
       <button disabled={pausedAt===null} onclick={()=>seek(-1)}>Latest</button>
-      {#if scope}<button disabled={busy} onclick={download}>Save project recording</button>{/if}
+      {#if scope}
+        <button disabled={busy} onclick={()=>download()}>Save project recording</button>
+        <button disabled={busy} onclick={()=>download(true)}>Save delta capture</button>
+        {#if captureError}<span role="alert">{captureError}</span>{/if}
+      {/if}
     </div>
   {/if}
   {#if neighborhood}

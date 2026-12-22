@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildGraph } from '../src/lib/operations-graph';
 import { operationsSource, views } from '../src/lib/studio-source';
-import { compose } from '../src/lib/graph-programs';
+import { compose, cues, encodeCapture, readDocument } from '../src/lib/graph-programs';
 import type { ProjectsPayload } from '../src/lib/types';
 
 const payload: ProjectsPayload = {
@@ -20,6 +20,24 @@ const payload: ProjectsPayload = {
 };
 
 describe('buildGraph', () => {
+  it('replays sampled worker transitions through Studio without exposing private details', () => {
+    const source = operationsSource();
+    const data = structuredClone(payload);
+    const work = data.projects[0].linked_intents[0].current_revision_work![0];
+    work.attempts = [{attempt_id:'job',worker_ref:'operator',state:'queued',last_seq:5}];
+    source.read(data,1000);
+    work.attempts[0].state='running';
+    work.attempts[0].last_seq=6;
+    source.read(data,6000);
+    const capture=encodeCapture(source.frames());
+    expect(capture).not.toContain('"detail"');
+    const [first,second]=readDocument(capture);
+    expect(second.at-first.at).toBe(5000);
+    const worker=second.snapshot.graph.nodes.find(n=>n.kind==='worker')!;
+    expect(worker.state).toBe('running');
+    expect(cues(first.snapshot,second.snapshot)).toContainEqual(expect.objectContaining({id:worker.id,kind:'state'}));
+    expect(cues(second.snapshot,first.snapshot)).toEqual([]);
+  });
   it('retains only bounded, fresh, authorized history without owner details', () => {
     const source = operationsSource();
     const data = structuredClone(payload);

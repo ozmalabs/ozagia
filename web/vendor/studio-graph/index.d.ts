@@ -14,3 +14,6 @@ export * from './recording.js';
 export * from './preset.js';
 export * from './semantic.js';
 export { spatial, type Camera as SpatialCamera } from './spatial.js';
+export * from './document.js';
+export * from './stream.js';
+export * from './audio.js';
