@@ -7,6 +7,7 @@ export type Camera = {
 export type Paint = {
     /** Another rendering layer supplies the node fills. Keep labels, rings and links. */
     overlayOnly?: boolean;
+    linksPainted?: boolean;
     color: (node: Node) => string;
     linkColor?: (kind: string, destination: Node) => string;
     style: 'stars' | 'tiles' | 'paths';

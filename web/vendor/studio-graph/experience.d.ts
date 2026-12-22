@@ -3,7 +3,7 @@ import type { Graph, Options, Scene } from './model.js';
 /** Portable, serializable instructions for composing a graph view. */
 export type Experience = {
     schema: 'ozma.experience/v1';
-    layout: 'orbit' | 'layers' | 'matrix' | 'spatial';
+    layout: 'orbit' | 'layers' | 'matrix' | 'spatial' | 'dependencies';
     nodeKinds?: string[];
     style: 'stars' | 'tiles' | 'paths';
     grouping?: 'group' | 'kind' | 'state' | 'none';

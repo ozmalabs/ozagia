@@ -1,14 +1,15 @@
 import { orbit, layers, matrix } from './layout.js';
 import { spatial } from './spatial.js';
+import { dependencies } from './dependencies.js';
 import { validate } from './model.js';
-const layouts = { orbit, layers, matrix, spatial };
+const layouts = { orbit, layers, matrix, spatial, dependencies };
 const styles = new Set(['stars', 'tiles', 'paths']);
 const groupings = new Set(['group', 'kind', 'state', 'none']);
 function check(experience) {
     if (!experience || typeof experience !== 'object' || experience.schema !== 'ozma.experience/v1')
         throw new Error('Unsupported experience schema');
-    if (!Object.hasOwn(layouts, experience.layout))
-        throw new Error(`Unsupported experience layout: ${experience.layout}`);
+    if (typeof experience.layout !== 'string' || !Object.hasOwn(layouts, experience.layout))
+        throw new Error('Unsupported experience layout');
     if (Object.keys(experience).some(key => !['schema', 'layout', 'nodeKinds', 'style', 'grouping', 'palette'].includes(key)))
         throw new Error('Unsupported experience field');
     if (!styles.has(experience.style))

@@ -21,3 +21,6 @@ export * from './comparison.js';
 export * from './gpu.js';
 export * from './material.js';
 export * from './director.js';
+export * from './dependencies.js';
+export * from './workspace.js';
+export * from './picking.js';

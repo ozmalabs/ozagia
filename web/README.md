@@ -82,6 +82,11 @@ the displayed neighborhood. **Clear focus** restores the wider network.
 
 ### Fleet overview and offline replay
 
+The **Dependencies** view now orders each column by adjacent prerequisites
+and dependents to reduce crossed links. Choose **Layers** under **Edit
+experience** for the prior ordering. The embedded monitor imports presets;
+multi-view workspace files belong to standalone Studio.
+
 Studio presets can include ordered mark rules. Under **Edit experience**,
 import a preset with `materials` to style matching records by exact kind and
 state. The first match overrides the palette. The legend lists the rules in

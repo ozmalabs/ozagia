@@ -4,7 +4,7 @@ import type { ProjectsPayload } from './types';
 
 export const views = {
   Network: {schema:'ozma.experience/v1', layout:'orbit', style:'stars', grouping:'group'},
-  Dependencies: {schema:'ozma.experience/v1', layout:'layers', style:'paths', nodeKinds:['work']},
+  Dependencies: {schema:'ozma.experience/v1', layout:'dependencies', style:'paths', nodeKinds:['work']},
   Workers: {schema:'ozma.experience/v1', layout:'matrix', style:'tiles', nodeKinds:['worker']},
 } satisfies Record<string, Experience>;
 

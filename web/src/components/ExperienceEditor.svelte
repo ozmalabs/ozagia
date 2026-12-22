@@ -8,7 +8,7 @@
   } = $props();
 
   const choices = {
-    layout: ['orbit', 'layers', 'matrix', 'spatial'],
+    layout: ['orbit', 'layers', 'matrix', 'spatial', 'dependencies'],
     style: ['stars', 'paths', 'tiles'],
     grouping: ['group', 'kind', 'state', 'none']
   } as const;

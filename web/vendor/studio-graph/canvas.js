@@ -30,23 +30,25 @@ export function paint(canvas, scene, options) {
                 near.add(a.node.id);
                 near.add(b.node.id);
             }
-            c.globalAlpha = focus ? 1 : selected ? .09 : style === 'stars' ? .36 : .65;
-            c.strokeStyle = focus ? '#efffff' : options.linkColor?.(edge.kind, b.node) ?? color(b.node);
-            c.lineWidth = focus ? 1.8 : .85;
-            c.beginPath();
-            c.moveTo(a.x, a.y);
-            if (style === 'stars') {
-                c.quadraticCurveTo((a.x + b.x) / 2 + (b.y - a.y) * .16, (a.y + b.y) / 2 - (b.x - a.x) * .16, b.x, b.y);
+            if (!options.linksPainted) {
+                c.globalAlpha = focus ? 1 : selected ? .09 : style === 'stars' ? .36 : .65;
+                c.strokeStyle = focus ? '#efffff' : options.linkColor?.(edge.kind, b.node) ?? color(b.node);
+                c.lineWidth = focus ? 1.8 : .85;
+                c.beginPath();
+                c.moveTo(a.x, a.y);
+                if (style === 'stars') {
+                    c.quadraticCurveTo((a.x + b.x) / 2 + (b.y - a.y) * .16, (a.y + b.y) / 2 - (b.x - a.x) * .16, b.x, b.y);
+                }
+                else {
+                    const mid = (a.x + b.x) / 2;
+                    c.bezierCurveTo(mid, a.y, mid, b.y, b.x, b.y);
+                    const sign = Math.sign(b.x - a.x) || 1;
+                    c.moveTo(b.x - sign * (b.r + 6), b.y - 3);
+                    c.lineTo(b.x - sign * b.r, b.y);
+                    c.lineTo(b.x - sign * (b.r + 6), b.y + 3);
+                }
+                c.stroke();
             }
-            else {
-                const mid = (a.x + b.x) / 2;
-                c.bezierCurveTo(mid, a.y, mid, b.y, b.x, b.y);
-                const sign = Math.sign(b.x - a.x) || 1;
-                c.moveTo(b.x - sign * (b.r + 6), b.y - 3);
-                c.lineTo(b.x - sign * b.r, b.y);
-                c.lineTo(b.x - sign * (b.r + 6), b.y + 3);
-            }
-            c.stroke();
             if (pulse > 0 && newLinks?.has(JSON.stringify([edge.source, edge.target, edge.kind]))) {
                 const t = 1 - Math.max(0, Math.min(1, pulse));
                 const point = style === 'stars'

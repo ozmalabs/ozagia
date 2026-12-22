@@ -47,6 +47,10 @@ test('author, rotate and round-trip a spatial preset without requesting new data
   await deck.getByRole('button',{name:'Zoom in'}).click();
   await expect(deck.getByText(/Detail level: .*1.5×/)).toBeVisible();
   expect(reads).toBe(initial);
+  await deck.getByRole('button',{name:'Dependencies',exact:true}).click();
+  await deck.locator('summary').filter({hasText:'Edit experience'}).click();
+  await expect(deck.getByLabel('layout',{exact:false})).toHaveValue('dependencies');
+  await expect(canvas).toBeVisible();
 });
 test('group workers, drill down and export one project recording', async ({page}) => {
   await page.goto('/projects/activity');

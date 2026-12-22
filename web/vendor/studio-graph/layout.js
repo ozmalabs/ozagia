@@ -129,7 +129,7 @@ export const layers = (graph, options) => {
     const columns = [];
     for (let i = 0; i < nodes.length; i++)
         (columns[rank[comp[i]]] ??= []).push(i);
-    const maxRank = Math.max(0, columns.length - 1), maxCount = Math.max(1, ...columns.map((c) => c?.length ?? 0));
+    const maxRank = Math.max(0, columns.length - 1), maxCount = columns.reduce((n, c) => Math.max(n, c.length), 1);
     const logicalWidth = Math.max(width, (maxRank + 1) * 180), logicalHeight = Math.max(height, maxCount * 64);
     const marks = new Array(nodes.length);
     columns.forEach((column, col) => column?.forEach((idx, row) => { marks[idx] = { node: nodes[idx], x: maxRank ? 85 + col * ((logicalWidth - 170) / maxRank) : logicalWidth / 2, y: (row + .5) * logicalHeight / column.length, r: 8 }; }));

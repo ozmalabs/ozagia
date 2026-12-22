@@ -11,6 +11,14 @@ export declare function gpuGeometry(canvas: HTMLCanvasElement, scene: Scene, opt
     color: string;
     alpha: number;
 }[];
+/** Batched line vertices in CSS-pixel coordinates; tiles intentionally have no edges. */
+export declare function gpuEdgeGeometry(canvas: HTMLCanvasElement, scene: Scene, options: Paint, packed?: Float32Array): {
+    x: number;
+    y: number;
+    color: string;
+    alpha: number;
+    width: number;
+}[];
 /** Returns visible marks, or null to request a complete Canvas redraw. */
-export declare function paintGpu(canvas: HTMLCanvasElement, scene: Scene, options: Paint): Mark[] | null;
+export declare function paintGpu(canvas: HTMLCanvasElement, scene: Scene, options: Paint, edges?: boolean): Mark[] | null;
 export declare function releaseGpu(canvas: HTMLCanvasElement): void;
