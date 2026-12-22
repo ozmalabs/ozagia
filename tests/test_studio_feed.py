@@ -21,6 +21,16 @@ def test_once_publishes_registered_local_snapshot(tmp_path: Path) -> None:
     assert data["aperture"]["id"] == "project:demo"
     assert isinstance(data["revision"], int)
     assert data["graph"] == {"nodes": [], "edges": []}
+
+
+def test_resource_report_separate_from_observation(tmp_path, capsys):
+    project = tmp_path / 'project'
+    project.mkdir()
+    add_project(tmp_path, 'demo', 'Demo', project)
+    path = publish(tmp_path, 'demo', once=True, resources=True)
+    report = json.loads(capsys.readouterr().err)
+    assert report['elapsed_ns'] > 0 and report['process_cpu_ns'] >= 0
+    assert 'process_cpu_ns' not in path.read_text()
     assert not path.with_name(path.name + '.history').exists()
 
 
@@ -64,6 +74,11 @@ def test_live_projection_lock_updates_and_revocation(tmp_path, monkeypatch):
     assert records[0] == records[1]
     assert records[2]['revision'] == records[0]['revision'] + 1
     assert len(records[0]['graph']['nodes']) == 4
+    contract = studio_feed.workload_contract(records[0])
+    assert contract['revision'] == records[0]['revision']
+    worker, = contract['records']
+    assert worker['running'] == worker['attempts'] == 1 and worker['queued'] == 0
+    assert studio_feed.workload_contract(records[-1])['records'][0]['running'] == 0
     assert [n['state'] for r in records for n in r['graph']['nodes'] if n['kind'] == 'worker'] == [
         'running', 'running', 'idle']
 

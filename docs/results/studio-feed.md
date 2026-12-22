@@ -1,5 +1,22 @@
 # Local Studio feed publisher
 
+Add `--watch` for Linux journal wakeups. The publisher watches the registered
+OutcomeStore journal directory for changes, then rechecks registration and
+projects the current view. The configured interval still bounds idle checks;
+unsupported or missing watches use polling. Several appends can coalesce into
+one observation. The Studio reader continues sampling the output file.
+
+Worker metrics are counts of visible current-revision attempts assigned to the
+worker: `running`, `queued` and `attempts` (including terminal attempts).
+`--resources` emits projection wall time, publisher CPU time and Linux process
+peak RSS as JSON on stderr. These describe the publisher process only. No
+worker memory or CPU utilization is inferred from attempt counts.
+
+`--once --workload` also prints a separate revision-bound workload envelope
+on stdout for Studio's **Bind workload**. Use the snapshot created by the same
+invocation. The [SDK candidate](https://github.com/ozmalabs/ozma-sdk/blob/f664ec63640a4b32f43ba156f35b524a441fd8c3/docs/graph-workload-v1.md)
+caps envelopes at 4,096 records; SDK registry qualification remains open.
+
 Run in an installed Ozagia environment on a trusted, single-user POSIX host:
 
 ```sh

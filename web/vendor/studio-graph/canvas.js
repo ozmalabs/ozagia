@@ -5,7 +5,7 @@ export function paint(canvas, scene, options) {
     if (!c)
         return [];
     const { width, height } = canvas.getBoundingClientRect();
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(window.devicePixelRatio || 1, options.quality === 'economy' ? 1 : 2);
     if (canvas.width !== Math.round(width * ratio))
         canvas.width = Math.round(width * ratio);
     if (canvas.height !== Math.round(height * ratio))
@@ -76,7 +76,7 @@ export function paint(canvas, scene, options) {
         if (!options.overlayOnly) {
             c.fillStyle = color(node);
             c.shadowColor = color(node);
-            c.shadowBlur = style === 'stars' && marks.length < 1500 ? 10 : 0;
+            c.shadowBlur = style === 'stars' && marks.length < 1500 && (!options.quality || options.quality === 'full') ? 10 : 0;
             if (style === 'tiles')
                 c.fillRect(x - r, y - r, 2 * r, 2 * r);
             else {
@@ -85,6 +85,16 @@ export function paint(canvas, scene, options) {
                 c.fill();
             }
             c.shadowBlur = 0;
+        }
+        const count = options.particles?.get(node.id) ?? 0;
+        if (count && options.quality !== 'economy') {
+            c.fillStyle = color(node);
+            for (let i = 0; i < count; i++) {
+                const angle = i * Math.PI / 3 - Math.PI / 2;
+                c.beginPath();
+                c.arc(x + Math.cos(angle) * (r + 7), y + Math.sin(angle) * (r + 7), 1.6, 0, 2 * Math.PI);
+                c.fill();
+            }
         }
         if (active || match || (changed?.has(node.id) && pulse > 0)) {
             c.strokeStyle = active || match ? '#fff' : color(node);
@@ -95,7 +105,7 @@ export function paint(canvas, scene, options) {
             c.arc(x, y, r + 4 + (active || match ? 0 : 18 * (1 - pulse)), 0, Math.PI * 2);
             c.stroke();
         }
-        if (active || (style !== 'tiles' && (marks.length < 22 || near.has(node.id) ||
+        if (active || (style !== 'tiles' && options.quality !== 'economy' && (marks.length < 22 || near.has(node.id) ||
             (style === 'paths' && scale > .72) || (match && highlight && highlight.size <= 12))))
             labels.push(m);
     }

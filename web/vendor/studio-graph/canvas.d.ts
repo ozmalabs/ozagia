@@ -5,6 +5,8 @@ export type Camera = {
     y: number;
 };
 export type Paint = {
+    quality?: 'full' | 'balanced' | 'economy';
+    particles?: ReadonlyMap<string, number>;
     /** Another rendering layer supplies the node fills. Keep labels, rings and links. */
     overlayOnly?: boolean;
     linksPainted?: boolean;

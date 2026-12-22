@@ -7,6 +7,11 @@ export type Node = {
     group?: string;
     seq?: number;
     detail?: string;
+    metrics?: {
+        running: number;
+        queued: number;
+        attempts: number;
+    };
 };
 export type Edge = {
     source: string;

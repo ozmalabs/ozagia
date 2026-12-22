@@ -10,12 +10,15 @@ import os
 from pathlib import Path
 import re
 import signal
+import sys
 import tempfile
 import time
 
 from ozagia.config import state_path
 from ozagia.core.outcomes.project_workspace import project_workspace
 from ozagia.core.project_registry import active_registrations
+from ozagia.core.outcomes import OutcomeStore
+from ozagia.studio_watch import JournalWatch
 
 
 def _registration(root: Path, project: str):
@@ -71,10 +74,30 @@ def _graph(root: Path, project: str, registration=None) -> dict:
         states = {nodes[aid]['state'] for aid in attempts}
         state = 'running' if 'running' in states else 'queued' if 'queued' in states else 'idle'
         key = node('worker', worker, state, max(nodes[aid]['seq'] for aid in attempts))
+        nodes[key]['metrics'] = {
+            'running': sum(nodes[aid]['state'] == 'running' for aid in attempts),
+            'queued': sum(nodes[aid]['state'] == 'queued' for aid in attempts),
+            'attempts': len(attempts),
+        }
         for aid in attempts:
             edge(key, aid, 'assigned')
     return {'nodes': sorted(nodes.values(), key=lambda n: n['id']),
             'edges': sorted(edges, key=lambda e: (e['source'], e['target'], e['kind']))}
+
+
+def workload_contract(snapshot: dict) -> dict:
+    """Bind counts from an owner projection to its exact SDK candidate identity."""
+    aperture = snapshot['aperture']
+    if aperture['stale'] is not False:
+        raise ValueError('unavailable workload')
+    if sum('metrics' in node for node in snapshot['graph']['nodes']) > 4096:
+        raise ValueError('too many workload records')
+    return {'schema': 'ozma.graph-workload/v1', 'source': snapshot['source'],
+            'apertureId': aperture['id'], 'scope': aperture['scope'],
+            'generation': aperture['generation'], 'revision': snapshot['revision'],
+            'required': ['workload-counts/v1'],
+            'records': [{'id': node['id'], **node['metrics']} for node in snapshot['graph']['nodes']
+                        if 'metrics' in node]}
 
 
 def _replace(path: Path, content: bytes) -> None:
@@ -89,7 +112,7 @@ def _replace(path: Path, content: bytes) -> None:
         Path(name).unlink(missing_ok=True)
 
 
-def publish(owner: str | Path, project_id: str, *, once: bool = False, interval: float = 2.0) -> Path:
+def publish(owner: str | Path, project_id: str, *, once: bool = False, interval: float = 2.0, watch: bool = False, resources: bool = False) -> Path:
     root = Path(owner).expanduser().resolve(strict=True)
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}', project_id):
         raise ValueError('invalid project ID')
@@ -109,6 +132,7 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
         except BlockingIOError as exc:
             raise RuntimeError('publisher already running') from exc
         keep = False
+        watcher = None
         try:
             history.unlink(missing_ok=True)
             revision = int(counter.read_text()) if counter.exists() else 0
@@ -116,8 +140,22 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
             previous = None
             snapshots = []
             registration = _registration(root, project_id)
+            if watch and not once:
+                watcher = JournalWatch(OutcomeStore(registration.root, state_dir=registration.state_dir).journal,
+                                       poll_interval=min(interval, 0.25))
             while True:
+                if resources:
+                    started = time.monotonic_ns()
+                    cpu = time.process_time_ns()
                 graph = _graph(root, project_id, registration)
+                if resources:
+                    import resource
+                    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                    print(json.dumps({'measurement': 'publisher-projection',
+                                      'elapsed_ns': time.monotonic_ns() - started,
+                                      'process_cpu_ns': time.process_time_ns() - cpu,
+                                      'publisher_peak_rss_bytes': peak * 1024 if sys.platform.startswith('linux') else None}),
+                          file=sys.stderr, flush=True)
                 if graph != previous:
                     revision += 1
                     if not 0 < revision < 2**53:
@@ -144,11 +182,20 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
                 if once:
                     keep = True
                     return target
-                time.sleep(interval)
+                if watcher is None:
+                    time.sleep(interval)
+                else:
+                    try:
+                        watcher.wait(interval)
+                    finally:
+                        if _registration(root, project_id) != registration:
+                            raise ValueError('project registration changed')
         finally:
             if not keep:
                 target.unlink(missing_ok=True)
                 history.unlink(missing_ok=True)
+            if watch and watcher is not None:
+                watcher.close()
 
 
 def main(argv=None) -> int:
@@ -157,12 +204,19 @@ def main(argv=None) -> int:
     parser.add_argument('--project', required=True)
     parser.add_argument('--interval', type=float, default=2.0)
     parser.add_argument('--once', action='store_true')
+    parser.add_argument('--resources', action='store_true', help='report publisher CPU, projection time and Linux peak RSS on stderr')
+    parser.add_argument('--workload', action='store_true', help='print the revision-bound workload contract with --once')
+    parser.add_argument('--watch', action='store_true', help='wake on OutcomeStore journal changes (with bounded polling fallback)')
     args = parser.parse_args(argv)
+    if args.workload and not args.once:
+        parser.error('--workload requires --once')
     def shutdown(*_):
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, shutdown)
     try:
-        publish(args.root, args.project, once=args.once, interval=args.interval)
+        path = publish(args.root, args.project, once=args.once, interval=args.interval, watch=args.watch, resources=args.resources)
+        if args.workload:
+            print(json.dumps(workload_contract(json.loads(path.read_bytes()))))
     except KeyboardInterrupt:
         return 0
     except (ValueError, OSError, RuntimeError) as exc:

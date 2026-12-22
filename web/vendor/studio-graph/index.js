@@ -26,3 +26,7 @@ export * from './workspace.js';
 export * from './picking.js';
 export * from './choreography.js';
 export * from './world.js';
+export * from './adaptive.js';
+export * from './telemetry.js';
+export * from './universe.js';
+export * from './workload-contract.js';

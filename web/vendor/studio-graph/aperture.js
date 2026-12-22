@@ -3,7 +3,7 @@ const safeCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const text = (value) => typeof value === 'string' && value.length > 0;
 const hasOnly = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
 function safeNode(value) {
-    if (!record(value) || !hasOnly(value, ['id', 'label', 'kind', 'state', 'group', 'seq', 'detail']) ||
+    if (!record(value) || !hasOnly(value, ['id', 'label', 'kind', 'state', 'group', 'seq', 'detail', 'metrics']) ||
         !text(value.id) || typeof value.label !== 'string' || typeof value.kind !== 'string' ||
         (value.state !== undefined && typeof value.state !== 'string') ||
         (value.group !== undefined && typeof value.group !== 'string') ||
@@ -18,6 +18,13 @@ function safeNode(value) {
         result.group = value.group;
     if (value.seq !== undefined)
         result.seq = value.seq;
+    if (value.metrics !== undefined) {
+        if (!record(value.metrics) || !hasOnly(value.metrics, ['running', 'queued', 'attempts']) ||
+            !safeCount(value.metrics.running) || !safeCount(value.metrics.queued) || !safeCount(value.metrics.attempts) ||
+            value.metrics.running + value.metrics.queued > value.metrics.attempts)
+            throw new Error('Invalid aperture graph metrics');
+        result.metrics = { running: value.metrics.running, queued: value.metrics.queued, attempts: value.metrics.attempts };
+    }
     return result;
 }
 function safeEdge(value) {
