@@ -17,6 +17,9 @@ export interface SiteSummary {
 }
 
 export interface WorkRow {
+  depends_on?: string[];
+  attempts_truncated?: boolean;
+  attempts?: { attempt_id: string; state: string; outcome?: string | null; worker_ref?: string | null; last_seq?: number; revision_current?: boolean }[];
   work_id: string;
   title: string;
   state: string;
@@ -34,6 +37,7 @@ export interface IntentRow {
   updated_at: number;
   work?: WorkRow[];
   current_revision_work?: WorkRow[];
+  current_revision_work_omitted?: number;
   work_summary?: { by_state: Record<string, number>; queued_ready: number; queued_blocked: number };
   criteria_summary?: { total: number; satisfied: number; pending: number };
   pending_decision?: unknown;

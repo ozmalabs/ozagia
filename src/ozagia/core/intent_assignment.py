@@ -104,15 +104,13 @@ class LocalAssignmentOwner:
         # remains unknown and is never replayed automatically.
         try:
             output = self.driver(route.deployment, authority.task_id)
-        except BaseException:
-            with self._db() as db:
-                db.execute("UPDATE assignments SET state='unknown' WHERE id=?", (ident,))
-                db.execute("UPDATE budget_reservations SET state='unknown' WHERE id=?", (ident,))
-            return AssignmentResult("unknown", ident, reason="dispatch outcome unknown; reconcile, do not retry")
+        except Exception:
+            output = None
         if not isinstance(output, dict) or output.get("read_only") is not True:
             with self._db() as db:
-                db.execute("UPDATE assignments SET state='unknown' WHERE id=?", (ident,))
-                db.execute("UPDATE budget_reservations SET state='unknown' WHERE id=?", (ident,))
+                changed = db.execute("UPDATE assignments SET state='unknown' WHERE id=? AND state='reserved'", (ident,))
+                if changed.rowcount:
+                    db.execute("UPDATE budget_reservations SET state='unknown' WHERE id=?", (ident,))
             return AssignmentResult("unknown", ident, reason="driver did not prove read-only completion")
         receipt = {"assignment_id": ident, "task_id": authority.task_id, "principal": authority.principal,
                    "policy_revision": authority.policy_revision, "deployment": route.deployment,
@@ -132,9 +130,71 @@ class LocalAssignmentOwner:
             cur = db.execute("UPDATE assignments SET state='revoked' WHERE id=? AND state='reserved'", (assignment_id,))
             return cur.rowcount == 1
 
-    def recover(self) -> list[dict]:
-        """Expose persisted receipts and unresolved reservations; never redispatch."""
+    def reconcile(self, assignment_id: str, *, owner_lookup: Callable[[str], dict | None]) -> AssignmentResult:
+        """Resolve a persisted uncertain reservation using trusted readback only.
+
+        ``owner_lookup`` is an explicit host-supplied lookup by assignment id. A
+        returned receipt must bind the id and persisted task/principal/policy;
+        absence and malformed/uncertain responses retain the reservation. This
+        method never calls the driver and consequently cannot replay work.
+        """
         with self._db() as db:
-            rows = db.execute("SELECT id, task, state, reserved, expires, receipt FROM assignments ORDER BY reserved").fetchall()
+            row = db.execute("SELECT a.task,a.state,a.receipt,b.principal,b.policy_revision,b.state,b.amount "
+                             "FROM assignments a JOIN budget_reservations b ON b.id=a.id WHERE a.id=?",
+                             (assignment_id,)).fetchone()
+        if row is None:
+            return AssignmentResult("blocked", assignment_id, reason="assignment not found")
+        task, state, encoded, principal, revision, budget_state, amount = row
+        if budget_state == "completed" and encoded:
+            return AssignmentResult(state, assignment_id, json.loads(encoded) if state == "completed" else None)
+        if state not in ("reserved", "unknown", "revoked"):
+            return AssignmentResult("blocked", assignment_id, reason="assignment is not reconcilable")
+        try:
+            evidence = owner_lookup(assignment_id)
+        except Exception:
+            return AssignmentResult("unknown", assignment_id, reason="trusted owner lookup uncertain; budget remains held")
+        if evidence is None:
+            return AssignmentResult("unknown", assignment_id, reason="owner has no receipt; budget remains held")
+        if not isinstance(evidence, dict) or evidence.get("read_only") is not True:
+            return AssignmentResult("unknown", assignment_id, reason="owner receipt is not validated; budget remains held")
+        # Check every identity field we issued, plus a finite actual spend no
+        # greater than the reserved amount. No response is trusted on presence alone.
+        try:
+            actual = Decimal(str(evidence["actual_spend"]))
+            reserved = Decimal(amount)
+            valid = (evidence.get("assignment_id") == assignment_id and evidence.get("task_id") == task
+                     and evidence.get("principal") == principal and evidence.get("policy_revision") == revision
+                     and actual.is_finite() and Decimal(0) <= actual <= reserved)
+        except (KeyError, InvalidOperation, TypeError, ValueError):
+            valid = False
+            actual = Decimal(0)
+        if not valid:
+            return AssignmentResult("unknown", assignment_id, reason="owner receipt binding/spend invalid; budget remains held")
+        receipt = dict(evidence)
+        receipt["actual_spend"] = str(actual)
+        encoded = json.dumps(receipt, sort_keys=True)
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            current = db.execute("SELECT state FROM assignments WHERE id=?", (assignment_id,)).fetchone()
+            if current is None or current[0] != state:
+                return AssignmentResult("unknown", assignment_id, reason="assignment changed during reconciliation")
+            changed = db.execute("UPDATE budget_reservations SET amount=?,state='completed' "
+                                 "WHERE id=? AND state IN ('reserved','unknown')", (str(actual), assignment_id))
+            if not changed.rowcount:
+                return AssignmentResult("unknown", assignment_id, reason="budget already reconciled")
+            if state == "revoked":
+                # Settle the charge without restoring access to a revoked result.
+                db.execute("UPDATE assignments SET receipt=? WHERE id=?",
+                           (json.dumps({"actual_spend": str(actual)}), assignment_id))
+                return AssignmentResult("revoked", assignment_id)
+            db.execute("UPDATE assignments SET state='completed',receipt=? WHERE id=?", (encoded, assignment_id))
+        return AssignmentResult("completed", assignment_id, receipt)
+
+    def recover(self) -> list[dict]:
+        """Durable readback of assignments and their held/actual budget amounts."""
+        with self._db() as db:
+            rows = db.execute("SELECT a.id,a.task,a.state,a.reserved,a.expires,a.receipt,b.amount,b.state "
+                              "FROM assignments a JOIN budget_reservations b ON b.id=a.id ORDER BY a.reserved").fetchall()
         return [{"id": r[0], "task": r[1], "state": r[2], "reserved": r[3], "expires": r[4],
-                 "receipt": json.loads(r[5]) if r[5] else None} for r in rows]
+                 "receipt": json.loads(r[5]) if r[5] else None, "budget_amount": r[6],
+                 "budget_state": r[7]} for r in rows]

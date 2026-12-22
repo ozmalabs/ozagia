@@ -119,7 +119,10 @@ Focused verification: `PYTHONPATH=.:src:tests .venv/bin/python -m pytest -q test
 - [Host parity](../results/intent-host-contract.md): Python and a headless Rust Ratatui renderer consume the same project decision fixture in four admission cases. This does not qualify an interactive writer.
 - [Local backlog CLI](../results/intent-backlog-cli.md): inspect registered work, assignments, priorities and blockers without inference. The CLI is read-only.
 
-These changes leave U4 blocked. Keep live routing and browser writes disabled pending owner integration and qualification.
+- [Reviewed project changes](../results/intent-work-owner.md) recheck membership and use a journal cursor to reject intervening edits. [Budget recovery](../results/intent-budget-recovery.md) accepts trusted readback for unsettled spend.
+- [Decision snapshots](../results/intent-host-contract.md) use the same project gate in local HTML and interactive terminal inspection. [Graph programs](../../web/src/lib/graph-programs/README.md) power both code exploration and the worker activity monitor.
+
+These changes leave U4 blocked. Keep live routing and new browser writes disabled pending owner integration and qualification.
 
 ## Integrated migration order
 

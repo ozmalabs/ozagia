@@ -19,6 +19,7 @@ def change_project_work(
     root: str | Path, *, intent_id: str, work_id: str,
     expected_revision_hash: str, actor: str, operation: str,
     value: Any, idempotency_key: str, state_dir: str | Path | None = None,
+    expected_cursor: int | None = None,
 ) -> dict[str, Any]:
     """Append a typed human work change to the canonical outcome journal.
 
@@ -62,10 +63,20 @@ def change_project_work(
     else:
         raise ValueError("unsupported human project work operation")
     payload["revision_hash"] = expected_revision_hash
+    def current_guard(current: Any) -> None:
+        if expected_cursor is not None and current.cursor != expected_cursor:
+            raise OutcomeStaleError("project work preview is based on a stale journal cursor")
+        current_intent = current.intent(intent_id)
+        current_work = current.work.get(work_id)
+        if current_intent.revision_hash != expected_revision_hash:
+            raise OutcomeStaleError("work change is based on a stale intent revision")
+        if current_work is None or current_work.intent_id != intent_id or current_work.revision_hash != expected_revision_hash:
+            raise OutcomeStaleError("work item is not current in the selected intent")
     return store.append_event(
         intent_id, event_type, payload, actor=actor,
         expected_revision_hash=expected_revision_hash,
         idempotency_key=idempotency_key,
+        precondition=current_guard,
     )
 
 

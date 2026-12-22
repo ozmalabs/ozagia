@@ -53,3 +53,17 @@ commit `src/ozagia/console_web/` with the source change.
   (Ctrl/⌘ K). Use TUI command names where the TUI has the command.
 - **Node is a development dependency only.** It is pinned in `.nvmrc` and
   `engines`. `e2e/` is CommonJS so Playwright loads on Node 20.5.
+
+## Worker activity and reusable graph programs
+
+Open **Projects → Worker activity graph** (`/projects/activity`). Start **Monitor**
+to read `/api/projects` about five seconds after each response while visible.
+Network clusters records by project. Dependencies follows prerequisite links.
+Workers shows one tile per worker reference per project; running takes precedence
+over queued, and idle means no visible active attempt. These are journal records,
+not heartbeat or process telemetry. Inspect counts and coverage before drawing
+conclusions. Hover, select, search, pan, zoom, or inspect the keyboard-accessible list.
+
+**System → Code relationships** offers the same layouts on indexed code.
+See [graph programs](src/lib/graph-programs/README.md) for standalone builds,
+data contracts and other rendering targets.

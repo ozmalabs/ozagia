@@ -29,6 +29,7 @@
 
 <header class="head">
   <h1 tabindex="-1">Projects</h1>
+  <a class="button" href={href.operations()}>Worker activity graph</a>
   {#if canWrite() && registry.managed}
     <button type="button" class="button" onclick={() => admin('add')}>Add a project</button>
   {/if}

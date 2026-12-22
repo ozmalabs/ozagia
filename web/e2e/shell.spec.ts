@@ -5,6 +5,23 @@ const TOKEN = 'e2e-fixture-token';
 const THEMES = ['dark', 'light'] as const;
 const LINKED = 'Show the release status on the new site';
 const STANDALONE = 'Draft a standalone idea';
+test('worker activity graph follows real attempts and handles lost access', async ({page}) => {
+  const errors = watchForErrors(page);
+  await page.goto('/projects');
+  await page.getByRole('link',{name:'Worker activity graph'}).click();
+  const deck = page.getByRole('region',{name:'Project operations monitor'});
+  await expect(deck.locator('canvas')).toBeVisible();
+  await deck.getByRole('button',{name:'Workers',exact:true}).click();
+  await deck.getByRole('button',{name:/fixture-worker/}).click();
+  await expect(deck.getByRole('button',{name:/attempt-e2e-run/})).toBeVisible();
+  await deck.getByRole('button',{name:'Dependencies',exact:true}).click();
+  await expect(deck.locator('canvas')).toBeVisible();
+  await page.route('**/api/projects*', route=>route.fulfill({status:403,json:{error:'denied'}}));
+  await deck.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(deck.getByRole('alert')).toBeVisible();
+  await expect(deck.locator('canvas')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
 const PAGES = [
   '/',
   '/projects',

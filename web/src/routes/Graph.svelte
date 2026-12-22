@@ -2,6 +2,8 @@
   import { tick } from 'svelte';
   import Alert from '../components/Alert.svelte';
   import GraphScene from '../components/GraphScene.svelte';
+  import GraphViewport from '../components/GraphViewport.svelte';
+  import { layers, orbit, matrix } from '../lib/graph-programs';
   import { ApiError, describeError, getJson } from '../lib/api';
   import { href } from '../lib/routes';
   import { session } from '../lib/session.svelte';
@@ -28,6 +30,16 @@
   const access = $derived(!!session.value && (session.value.mode !== 'oidc' || session.value.system));
   const nodes = $derived(new Map(view?.nodes.map((node) => [node.id, node])));
   const selected = $derived(nodes.get(selectedId));
+  let layout = $state('Focus');
+  const quiet = new Set<string>();
+  const codeScene = $derived.by(() => {
+    if (!view || layout === 'Focus') return null;
+    const program = layout === 'Orbit' ? orbit : layout === 'Layers' ? layers : matrix;
+    return program({
+      nodes: view.nodes.map(n => ({id:n.id, label:n.label, kind:n.type, group:n.type})),
+      edges: view.edges.map(e => ({source:e.src, target:e.tgt, kind:e.type}))
+    },{width:920,height:620});
+  });
   const matches = $derived((view?.nodes ?? []).filter((node) => {
     const filter = query.trim().toLowerCase();
     return `${node.label} ${node.key} ${node.raw_type}`.toLowerCase().includes(filter);
@@ -112,7 +124,19 @@
       <p class="muted">Outside this view: {view.omitted.nodes} nodes and {view.omitted.edges} relationships ({view.omitted.reason}).</p>
     {/if}
     {#if view.nodes.length}
-      <GraphScene nodes={view.nodes} edges={view.edges} {selectedId} onselect={select} />
+      <label>Graph layout <select bind:value={layout}>
+        {#each ['Focus','Orbit','Layers','Matrix'] as option}<option>{option}</option>{/each}
+      </select></label>
+      {#if codeScene}
+        {#key layout}
+          <div style="height: 30rem">
+            <GraphViewport scene={codeScene} selected={selectedId} onselect={select} changed={quiet}
+              color={n=>n.id===selectedId?'#fff':'#64e8da'} style={layout==='Orbit'?'stars':layout==='Layers'?'paths':'tiles'}/>
+          </div>
+        {/key}
+      {:else}
+        <GraphScene nodes={view.nodes} edges={view.edges} {selectedId} onselect={select} />
+      {/if}
     {/if}
     <div class="explorer">
       <section aria-labelledby="find-node">
