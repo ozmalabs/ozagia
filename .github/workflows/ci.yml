@@ -95,6 +95,22 @@ jobs:
       - name: Test standalone manifest
         run: cargo test --manifest-path '${{ matrix.manifest }}' --locked
 
+  intent-host-parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@1.89.0
+      - run: python -m pip install pytest
+      - run: cargo build --locked --manifest-path rust/noncore/intent-host/Cargo.toml --target-dir target/intent-host
+      - name: Compare Python and Ratatui project decision views
+        env:
+          PYTHONPATH: src
+          OZAGIA_INTENT_HOST: target/intent-host/debug/ozagia-intent-host
+        run: python -m pytest -q tests/test_intent_host_contract.py
+
   fixture-parity:
     runs-on: ubuntu-latest
     steps:

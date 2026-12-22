@@ -5,9 +5,20 @@
 project registry at the selected root (`--root`, or the current repository
 root), and does not infer membership from directories or create grants.
 
-Use `--project ID` to limit scope, `--group-by state|kind` to choose grouping,
-and `--state`, `--kind`, or `--query TEXT` for presentation-only filters.
-`--json` emits the full projection; default text output includes current work,
+Use `--project ID` to limit scope and `--group-by state|kind|assignee|priority|blocked`
+to choose grouping. Combine `--state`, `--kind`, `--query TEXT`, `--assignee`,
+`--priority` and `--blocked` or `--no-blocked`. A recorded human blocker or an
+unmet dependency counts as blocked. Absence of either does not imply approval.
+
+```sh
+python -m ozagia.project_backlog --blocked --group-by assignee
+python -m ozagia.project_backlog --assignee person:ava --priority urgent --json
+```
+
+`--json` includes matching groups and coverage metadata, omitting the raw
+unfiltered intent lists. An empty assignee group key means unassigned. A
+journal change between reads withholds that project's rows until refresh.
+Default text output includes current work,
 descriptions, and existing human fields (assignee, priority, blocker, evidence
 references). Missing fields remain missing/null as supplied by the projection.
 Terminal control and format characters are escaped in both output formats.

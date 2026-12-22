@@ -114,7 +114,9 @@ Focused verification: `PYTHONPATH=.:src:tests .venv/bin/python -m pytest -q test
 ### Follow-up implementation
 
 - [Policy limits and scenario CLI](../results/intent-policy-limits.md): intersect allowed destinations, require bounded costs under mandatory caps and replay the standing instruction across all six cases.
-- [Decision recovery](../results/intent-bridge-recovery.md): persist uncertain outcomes across restart and reconcile before retry. A malformed receipt also leaves the operation uncertain. Cross-process writer exclusion remains open.
+- [Decision recovery](../results/intent-bridge-recovery.md): persist uncertain outcomes across restart and reconcile before retry. A malformed receipt also leaves the operation uncertain. [Local process locking](../results/intent-bridge-concurrency.md) serializes cooperating writers sharing a state file. Cross-host exclusion remains open.
+- [Shared budget](../results/intent-shared-budget.md): reserve bounded deployment costs in one SQLite ledger by principal and policy revision. Unknown and revoked work stays charged pending owner reconciliation.
+- [Host parity](../results/intent-host-contract.md): Python and a headless Rust Ratatui renderer consume the same project decision fixture in four admission cases. This does not qualify an interactive writer.
 - [Local backlog CLI](../results/intent-backlog-cli.md): inspect registered work, assignments, priorities and blockers without inference. The CLI is read-only.
 
 These changes leave U4 blocked. Keep live routing and browser writes disabled pending owner integration and qualification.

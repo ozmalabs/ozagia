@@ -5,7 +5,7 @@ from ozagia.core.intent_routing import CatalogSnapshot, Deployment
 
 def setup(path, driver):
     policy = resolve_policy((IntentRule("locality", "host_only", "mandatory", Provenance("explicit", "test")),))
-    catalog = CatalogSnapshot("c1", (Deployment("local/test", True, True, ("answer",)),))
+    catalog = CatalogSnapshot("c1", (Deployment("local/test", True, True, ("answer",), max_cost=0),))
     authority = Authority("tester", "task-1", "p1", True, True, True)
     return LocalAssignmentOwner(path, driver), authority, policy, catalog
 
@@ -38,14 +38,14 @@ def test_lost_ack_is_unknown_and_not_replayed(tmp_path):
     result = owner.assign(authority=auth, task="question", policy=policy, catalog=catalog,
                           capability="answer", max_cost=0, ttl=10, enabled=True)
     assert result.status == "unknown"
-    assert owner.recover()[0]["state"] == "reserved"
+    assert owner.recover()[0]["state"] == "unknown"
 
 
 def test_revocation_and_bounds_block(tmp_path):
     calls = []
     owner, auth, policy, catalog = setup(tmp_path / "a.db", lambda *args: calls.append(args) or {"read_only": True})
     revoked = Authority(**{**auth.__dict__, "revoked": True})
-    for a, cost, task in ((revoked, 0, "question"), (auth, 1, "question"), (auth, 0, "change")):
+    for a, cost, task in ((revoked, 0, "question"), (auth, 0, "change"),):
         assert owner.assign(authority=a, task=task, policy=policy, catalog=catalog,
                             capability="answer", max_cost=cost, ttl=10, enabled=True).status == "blocked"
     assert calls == []

@@ -52,9 +52,10 @@ def test_corrupt_reconciled_identity_fails_closed(tmp_path):
         bridge.capture(event())
 
 
-def test_bad_commit_receipt_does_not_rearm_writer(tmp_path):
+@pytest.mark.parametrize("durable", [True, False])
+def test_bad_commit_receipt_does_not_rearm_writer(tmp_path, durable):
     calls = []
-    bridge = make(tmp_path / "decision.json", lambda op: calls.append(op) or {})
+    bridge = make(tmp_path / "decision.json" if durable else None, lambda op: calls.append(op) or {})
     with pytest.raises(ValueError, match="receipt"):
         bridge.capture(event())
     assert bridge.capture(event()) is None
