@@ -1,4 +1,4 @@
-"""Offline CI evidence for one independently captured SDK tracking observation."""
+"""Offline CI evidence for independently captured SDK tracking observations."""
 
 from pathlib import Path
 from ozagia.core import consumer_intake, delivery_ci, sdk_tip, sdk_tracking
@@ -25,15 +25,35 @@ WORKFLOWS = {
 }
 
 
+SUCCESSOR = 'f314f0926f0150aeaf2ea7ad0910d1ff6b3cf18c'
+SUCCESSOR_CAPTURE = '1fdf6c4d39b271c94d3355f9c4a0603f47fb00df2c1f53e420c4cc0c92d3382b'
+SUCCESSOR_RUNS = {
+    'Controller HTTP snapshot': 51190337845,
+    'Protocol compatibility': 51190337852,
+    'Core draft conformance': 51190337969,
+    'Live projections': 51190338120,
+}
+
+def reviewed(tracking):
+    if tracking == REVISION:
+        return CAPTURE, WORKFLOWS
+    if tracking == SUCCESSOR:
+        return SUCCESSOR_CAPTURE, {
+            name: (workflow, SUCCESSOR_RUNS[name], jobs)
+            for name, (workflow, _, jobs) in WORKFLOWS.items()
+        }
+    raise ValueError('unreviewed SDK tracking scope')
+
 def inspect(rows, *, tracking):
     """Bind ordered step identities and results to the reviewed main push."""
-    if tracking != REVISION or type(rows) is not list or len(rows) != len(WORKFLOWS):
+    capture, workflows = reviewed(tracking)
+    if type(rows) is not list or len(rows) != len(workflows):
         raise ValueError("unreviewed SDK tracking scope")
     try:
         checksum = digest(sorted(rows, key=lambda row: row["databaseId"]))
-        if checksum != CAPTURE:
+        if checksum != capture:
             raise ValueError("changed SDK tracking capture")
-        result = delivery_ci.inspect_commit(rows, REVISION, WORKFLOWS)
+        result = delivery_ci.inspect_commit(rows, tracking, workflows)
     except (KeyError, TypeError) as exc:
         raise ValueError("invalid SDK capture") from exc
     if not result["verified"]:
@@ -67,8 +87,10 @@ def reconcile(state, capture):
         if queue["snapshot"] != V79:
             raise ValueError("unverified portfolio packet")
         tracking = queue["sdk_tip"]
-        if tracking["tracking"] != REVISION or digest(tracking) != digest(
-            dict(sdk_tracking.report(REVISION), record=tracking["record"])
+        revision = tracking['tracking']
+        reviewed(revision)
+        if digest(tracking) != digest(
+            dict(sdk_tracking.report(revision), record=tracking["record"])
         ):
             raise ValueError("changed SDK tracking claim")
 
@@ -85,11 +107,11 @@ def reconcile(state, capture):
         raw = consumer_intake.load(capture)
         if raw is None:
             raise ValueError("missing SDK capture")
-        return digest([queue, review]), tracking["record"], raw
+        return digest([queue, review]), tracking["record"], raw, revision
 
     before = inputs()
-    report = inspect(consumer_intake.parse(before[2]), tracking=REVISION)
-    if before != inputs() or sdk_tip.observe(sdk_tip.tracking(state)) != REVISION:
+    report = inspect(consumer_intake.parse(before[2]), tracking=before[3])
+    if before != inputs() or sdk_tip.observe(sdk_tip.tracking(state)) != before[3]:
         raise consumer_intake.InputChanged("changed SDK tracking evidence")
     return dict(report, snapshot=V79, record=before[1], portfolio_packet=before[0])
 
