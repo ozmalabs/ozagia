@@ -7,6 +7,17 @@ import pytest
 from ozagia.core import recovery_readiness as rr
 
 
+def project(graph):
+    return dict(
+        snapshot_digest=graph["snapshot_digest"],
+        candidates=[dict(id="p:t")],
+        blocked=[],
+        unknown=[],
+        ambiguous=[],
+        verified_done=[],
+    )
+
+
 def rehearsal(tmp_path, monkeypatch):
     old, stage, state, live = [
         tmp_path / name
@@ -34,14 +45,16 @@ def rehearsal(tmp_path, monkeypatch):
             manifest=str(folder / "portfolio.json"),
             manifest_digest=sha256(raw).hexdigest(),
             ci_evidence={"p:t": ci},
-            tasks=[dict(id="p:t", ci=ci)],
-            members=[dict(id="p", revision="r", observed=dict(state="clean", head="r"))],
+            counts={},
+            tasks=[dict(id="p:t", ci=ci, source_revision_state="current")],
+            members=[
+                dict(id="p", revision="r", observed=dict(state="clean", head="r"), omissions=[])
+            ],
         )
         graphs.append(graph)
         (folder / "graph.json").write_text(json.dumps(graph, sort_keys=True))
-        (folder / "queue.json").write_text(
-            json.dumps(dict(snapshot_digest=graph["snapshot_digest"]))
-        )
+        (folder / "queue.json").write_text(json.dumps(project(graph)))
+    (stage / "review.json").write_text(json.dumps(rr._review(graph, project(graph))))
     (state / "latest.json").write_text("{}")
     (state / "review.json").write_text(
         json.dumps(
@@ -62,7 +75,7 @@ def rehearsal(tmp_path, monkeypatch):
     def inspect(**kwargs):
         params = dict(
             load=lambda path: graphs[1],
-            project=lambda g: dict(snapshot_digest=g["snapshot_digest"]),
+            project=project,
             clock=lambda: now,
         )
         return rr.inspect_rehearsal(old, stage, state, **(params | kwargs))
@@ -110,6 +123,53 @@ def test_history_changes_during_review(tmp_path, monkeypatch):
     monkeypatch.setattr(rr.followup_history, "audit", lambda *args: next(history))
     with pytest.raises(ValueError, match="changed rehearsal"):
         inspect()
+
+
+@pytest.mark.parametrize("fault", ["extra", "mode", "replacement", "substitution", "destination"])
+def test_stage_integrity_during_import(tmp_path, monkeypatch, fault):
+    inspect, imported, _ = rehearsal(tmp_path, monkeypatch)
+    stage = tmp_path / ".receipt-one-stage"
+    review = stage / "review.json"
+    if fault == "extra":
+        (stage / "other").touch()
+    if fault == "mode":
+        review.write_text(json.dumps(dict(json.loads(review.read_bytes()), mode="admit")))
+
+    def changed(path):
+        if fault == "replacement" and stage.exists() and not (tmp_path / "old").exists():
+            import shutil
+
+            stage.rename(tmp_path / "old")
+            shutil.copytree(tmp_path / "old", stage)
+        elif fault == "substitution":
+            review.write_bytes(review.read_bytes() + b" ")
+        elif fault == "destination":
+            (tmp_path / "portfolio-v79").mkdir(exist_ok=True)
+        return imported
+
+    with pytest.raises(ValueError):
+        inspect(load=changed)
+
+
+@pytest.mark.parametrize('fault', ['permissions', 'restored', 'link'])
+def test_member_changes(tmp_path, monkeypatch, fault):
+    inspect, imported, _ = rehearsal(tmp_path, monkeypatch)
+    stage = tmp_path / '.receipt-one-stage'
+    review = stage / 'review.json'
+
+    def change(_):
+        if fault == 'permissions':
+            stage.chmod(0o755)
+        elif fault == 'restored':
+            content = review.read_bytes()
+            review.write_bytes(b'{}')
+            review.write_bytes(content)
+        elif not (tmp_path / 'second').exists():
+            (tmp_path / 'second').hardlink_to(review)
+        return imported
+
+    with pytest.raises(ValueError):
+        inspect(load=change)
 
 
 def test_link_post_expiry_observations_to_exact_candidate(tmp_path, monkeypatch):
