@@ -4,7 +4,7 @@ import { subset } from './model.js';
 export function regions(graph, kinds, mode, zoom, previous, entered) {
     const allowed = kinds && new Set(kinds);
     const visible = allowed ? subset(graph, n => allowed.has(n.kind)) : graph;
-    const level = mode === 'auto' ? semanticLevel(visible.nodes.length, zoom, previous) : mode === 'regions' ? 'overview' : 'detail';
+    const level = mode === 'auto' ? (entered && previous ? previous : semanticLevel(visible.nodes.length, zoom, previous)) : mode === 'regions' ? 'overview' : 'detail';
     const result = semanticGraph(visible, level);
     if (!result)
         return { graph: visible, level, members: undefined, entered: undefined };

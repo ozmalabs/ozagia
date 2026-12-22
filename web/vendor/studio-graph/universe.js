@@ -12,6 +12,8 @@ export function composeSources(inputs) {
         if (snapshot.aperture.stale)
             throw new Error('Universe sources must be fresh');
         const identity = JSON.stringify([snapshot.source, snapshot.aperture.id, snapshot.aperture.scope, snapshot.aperture.generation]);
+        if (identity.length > 1024)
+            throw Error('Source identity too long for composition');
         if (identities.has(identity))
             throw new Error('Duplicate universe source identity');
         identities.add(identity);
