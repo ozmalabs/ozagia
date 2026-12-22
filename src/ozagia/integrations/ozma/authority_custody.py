@@ -71,7 +71,18 @@ def _key(directory, role, accounts, *, create=False):
 
 
 def sign_inventory(
-    directory, role, accounts, request, *, delegation, parent, clock, reviewed_digest
+    directory,
+    role,
+    accounts,
+    request,
+    *,
+    delegation,
+    parent,
+    clock,
+    reviewed_digest,
+    vault=None,
+    graph_pin=None,
+    unlock=None,
 ):
     """Run in the custodian process after independently reviewing the exact request."""
     from copy import deepcopy
@@ -120,6 +131,25 @@ def sign_inventory(
         and record["ref"]["decision"]
         == ("designate" if role == "designation" else "accept_inventory")
     )
+    if vault is not None:
+        require(directory is None and accounts is None and grant["enrollment"] == graph_pin())
+        from .role_vault import resolve
+
+        document = vault.public_graph()
+        require(
+            digest(document) == grant["enrollment"]
+            and resolve(document, policy["scope"])[role] == who
+        )
+
+        def confirm():
+            password = unlock()
+            require(now <= clock() < min(policy["expires_at"], ref["issued_at"] + grant["ttl"]))
+            return password
+
+        return vault.sign(
+            role, record, reviewed_digest=digest(record), graph_pin=graph_pin, unlock=confirm
+        )
+    require(graph_pin is None and unlock is None)
     key = _key(directory, role, accounts)
     require(key.public_key().public_bytes_raw().hex() == who["key"])
     return delta_events.envelope(record, signer=who["principal"], private_key=key)

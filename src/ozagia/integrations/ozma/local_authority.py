@@ -215,6 +215,18 @@ class LocalAuthority:
         from . import authority_custody as custody
 
         roles = deepcopy(self.enrollment())
+        if type(roles) is dict and set(roles) == {"nodes", "edges"}:
+            from .role_vault import resolve
+
+            require(digest(roles) == grant["enrollment"])
+            current = resolve(roles, self.scope)
+            policy = grant["policy"]
+            require(
+                current["operator"] == dict(principal=self.issuer, key=self.root_key)
+                and current["writer"]["principal"] == policy["writer"]
+                and all(current[role] == policy[role] for role in inventory.ROLES)
+            )
+            return
         require(
             type(roles) is dict
             and set(roles) == set(custody.ROLES)

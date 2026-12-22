@@ -93,7 +93,45 @@ checks the bundled MIT sources at the inventory verifier's SDK revision.
 Set `OZAGIA_AUTHORITY_TEST_SDK` to an absolute SDK Git repository containing
 that revision to run the isolated signature round-trip in `test_local_authority.py`.
 
-### Operator root and separate Unix custodians
+### Graph roles and audited vault custody
+
+For shared-host enrollment use `ozagia.integrations.ozma.role_vault` with
+the signing extra. No separate Unix accounts are required. In a trusted
+installation, use a new private directory outside the checkout, mode 0700:
+
+```
+python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE initialize
+python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE enroll ROLE PRINCIPAL
+python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE graph
+python -IB -m ozagia.integrations.ozma.role_vault DIRECTORY SCOPE audit
+```
+
+Each custodian enrolls its own `operator`, `designation`, `review` or `writer`
+role using a separate high-entropy passphrase (minimum 20 bytes) entered at
+the terminal. No key export or password argument is provided. The principal
+label alone does not authenticate a person. Independently verify the public
+graph and pin its digest and operator public key outside the vault. The graph
+links each principal to a scoped role, one permitted record kind and a public
+verification key. Changing these relationships requires fresh review.
+
+Use `prepare(..., accounts=None, role_graph=vault.public_graph())` with the
+configuration below minus `principals` and `records`. Use `issue_vault` for
+operator signing; `sign_inventory` accepts `vault`, `graph_pin`, and `unlock`
+with no account map or key directory. Supply `vault.public_graph` as the
+provider enrollment callback. The host authenticates the principal, checks
+STOP/PAUSE, supplies a fresh intentional unlock and an independently reviewed
+digest per use. Never compute approval from the incoming request alone.
+
+Private keys are stored as password-encrypted PKCS8. Each enrollment or signing
+attempt commits a request before asking for a secret, then records completion
+or denial with actor, role, target digest, time and request ID. Investigate
+unpaired requests before retry. Public graph and audit reads need no unlock.
+This local log covers API operations. Someone with filesystem access can copy
+ciphertext or alter a local log. Retain independent audit copies and protect
+the unlock path; this backend cannot guarantee logging of direct file access.
+No enrollment, operational grant or automatic activation occurs on import.
+
+### Alternative: operator root and separate Unix custodians
 
 Prepare an operator-controlled, authenticated JSON map from `operator`,
 `designation`, `review` and `writer` to four distinct nonzero numeric UIDs.
