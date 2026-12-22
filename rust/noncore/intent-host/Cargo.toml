@@ -1,0 +1,17 @@
+[package]
+name = "ozagia-intent-host"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[workspace]
+
+[dependencies]
+ratatui = "=0.29.0"
+serde_json = "=1.0.145"
+crossterm = "=0.28.1"
+
+[[bin]]
+name = "ozagia-intent-host"
+path = "src/main.rs"

@@ -1174,6 +1174,27 @@ class RunBridge:
                 "session": plan.session or "new", "timeout_seconds": plan.timeout,
                 "instruction": plan.instruction, "inference": plan.binding.get("inference")}
 
+    def lookup(self, actor: Actor, projects: tuple[ProjectRegistration, ...], payload: Any, *,
+               now_ms: int | None = None) -> dict[str, Any]:
+        """Read-only check for an accepted idempotent start; never starts or records a run."""
+        plan = self.plan_start(actor, projects, payload, now=now_ms)
+        project = self._scope(actor, projects)
+        now = _now_ms() if now_ms is None else now_ms
+        result = {"schema": "ozagia.console.run_lookup.v1", "accepted": False}
+        data = self.map.read()
+        replay = _find_replay(data["sessions"], actor, plan.key_sha, now)
+        if replay is None:
+            return result
+        session, turn = replay
+        entry = data["sessions"].get(session)
+        if (not isinstance(entry, dict) or entry.get("project_id") != project.project_id
+                or turn.get("sha256") != plan.text_sha or turn.get("requested") != plan.session):
+            return result
+        if self._turn_accepted(session, turn, plan.text_sha, _features(plan.link.status)):
+            return {"schema": "ozagia.console.run_lookup.v1", "accepted": True,
+                    "session": session, "acceptedAtMs": turn["at"]}
+        return result
+
     def submit(self, actor: Actor, projects: tuple[ProjectRegistration, ...], payload: Any,
                facts: dict[str, Any], *, now_ms: int | None = None,
                assured_digest: str | None = None) -> dict[str, Any]:

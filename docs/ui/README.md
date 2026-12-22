@@ -16,6 +16,8 @@
 
 This is a proposed design standard, dated 16 December 2026. It builds on the [owner decisions and attention model](../plans/2026-12-10_web_console_redesign.md), [operator settings](../plans/2026-12-15_operator_settings_ux.md) and [web settings](../plans/2026-12-15_web_settings.md). Those contracts govern authority and ranking. These screens specify presentation. Examples use a fictional project, **Relay**, at different moments. They do not promise new routes, permissions, verification, steering, queueing or telemetry.
 
+**[Intent-defined AI and Ozma UI migration plan](../plans/2026-12-22_ozma_intent_ui.md)** — resolve standing instructions, settings and inference routes into governed work, then present the same decisions and outcomes across hosts.
+
 ## Assessment
 
 Heuristic review of the local working tree, including in-progress UI edits, not a production benchmark or a user study. Firefox, 1280 × 800, bundled console served by `web/e2e/serve_run_fixture.py` (scripted worker); tmux at 80 × 24 and 52 × 16 with an unregistered directory, no model request. The run capture is full-page: the horizontal goal bar was fixed to the bottom of the initial viewport. Different goal and request text come from the fixture, not evidence of a routing bug.

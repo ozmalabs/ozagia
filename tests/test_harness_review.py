@@ -104,6 +104,20 @@ class _Graph:
 # --------------------------------------------------------------------------- #
 # matrix: ordering, independence, normalization
 # --------------------------------------------------------------------------- #
+def test_matrix_metrics_are_optional_and_cannot_reissue_calls():
+    rows = []
+
+    def sink(row):
+        rows.append(row)
+        raise OSError('sink unavailable')
+
+    result = review.run_review_matrix(PLAN, PACKET, model_runner=FakeRunner(), max_workers=2,
+                                      validator=_valid, metrics_sink=sink)
+    assert result['count'] == len(rows) == 4
+    assert sum(row['input_tokens'] == 100 and row['output_tokens'] == 20 for row in rows) == 2
+    assert all(row['thread_cpu_ns'] >= 0 and row['gpu_memory_bytes'] is None for row in rows)
+    assert all('prompt' not in row and 'output' not in row for row in rows)
+
 def test_two_roles_two_models_are_ordered_and_independent():
     runner = FakeRunner()
     result = review.run_review_matrix(

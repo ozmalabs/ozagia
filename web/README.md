@@ -53,3 +53,96 @@ commit `src/ozagia/console_web/` with the source change.
   (Ctrl/⌘ K). Use TUI command names where the TUI has the command.
 - **Node is a development dependency only.** It is pinned in `.nvmrc` and
   `engines`. `e2e/` is CommonJS so Playwright loads on Node 20.5.
+
+## Worker activity and reusable graph programs
+
+Open **Projects → Worker activity graph** (`/projects/activity`). Start **Monitor**
+to read `/api/projects` about five seconds after each response while visible.
+Network clusters records by project. Dependencies follows prerequisite links.
+Workers shows one tile per worker reference per project; running takes precedence
+over queued, and idle means no visible active attempt. These are journal records,
+not heartbeat or process telemetry. Inspect counts and coverage before drawing
+conclusions. Hover, select, search, pan, zoom, or inspect the keyboard-accessible list.
+
+After two successful reads, drag **Observation** or press **Play observations**.
+Playback advances by one sample per second regardless of the interval between
+reads. **Latest** returns to the newest observation. Monitor keeps sampling
+while you inspect history, so an expired selection returns to the latest read.
+The buffer retains up to 24 observations in memory. Leaving the page, hiding
+the tab, a failed or partial read, or a change of session or visible project
+set clears it. The project filter only narrows the current authorized view.
+Owner-only details stay outside the replay buffer.
+
+**Observed changes** lists up to 40 changed records. Compare states and
+sequence advances between successive reads. Appearance means a record was
+newly observed; it need not have been newly created. Select **Focus connections**
+to inspect one to four hops in both directions, up to 250 nodes. Worker and
+running-attempt totals describe the project scope; node and link counts reflect
+the displayed neighborhood. **Clear focus** restores the wider network.
+
+### Fleet overview and offline replay
+
+The **Dependencies** view now orders each column by adjacent prerequisites
+and dependents to reduce crossed links. Choose **Layers** under **Edit
+experience** for the prior ordering. The embedded monitor imports presets;
+multi-view workspace files belong to standalone Studio.
+
+Studio presets can include ordered mark rules. Under **Edit experience**,
+import a preset with `materials` to style matching records by exact kind and
+state. The first match overrides the palette. The legend lists the rules in
+order. Use Studio to author rules; Ozagia preserves them when editing and
+re-exporting a preset. Reset restores the default for this mode. The host's
+project scope and record filters apply before styling.
+
+Open **Edit experience** to change the current mode's layout, mark style,
+grouping and state colors. Changes stay local to this page. Choose **spatial**
+to project records onto a sphere, drag to rotate, Shift-drag to pan, or use
+the arrow buttons. **Reset camera** restores the orientation. Position and
+depth are layout choices; they do not encode geography or measured distance.
+
+**Export JSON** saves presentation settings and a name separately from the
+recording. **Import JSON** previews a validated preset in the current mode;
+the mode keeps its own record types and the host keeps its project scope.
+Preset names are user-entered, so avoid private information. **Reset** restores
+the current mode's default. Both Studio file hosts also accept preset files.
+
+Select **Semantic zoom** under **Group records** to switch automatically
+between projects, project/type groups and individual records. The initial
+thresholds are 40 and 160 records at 1×, with a 10% margin when changing
+levels. Zoom changes presentation only; no new data is requested. Manual
+grouping remains available. The camera can move the selected node outside
+the viewport; use **Fit** to recenter it.
+
+Use **Group records** to collapse the current view by project, project and
+type, or project and state. Select a group to see the state breakdown, internal
+link count and directed connection counts. Choose a member to inspect its
+individual connections. While viewing individual records, a moving point on a
+link marks the first observation of that relationship between two samples.
+This does not measure network traffic. Reduced motion suppresses animation.
+
+To save a recording, collect at least two complete samples, select a single
+project and choose **Save project recording**. Confirm only if you may retain
+the data. The JSON contains the selected project's full sampled graph across
+the retained window, including identifiers and labels. Search, grouping and
+focus do not restrict the export. Owner detail fields are omitted. Access
+changes cannot retract a downloaded file.
+
+Render a saved observation in a built Studio checkout (`graph/` directory):
+
+```sh
+node replay.mjs /path/to/recording.json examples/orbit.json 0 > first.svg
+```
+
+The frame index starts at zero. Replay reads local data without calling Ozagia.
+
+**Save delta capture** exports the same project scope as JSONL: one initial
+snapshot and then a patch per subsequent observation. The observations are
+still sampled; missing intermediate mutations cannot be recovered. In the
+[Studio checkout](https://github.com/ozmalabs/ozmastudio/tree/main/graph), run
+`npm --prefix graph ci --ignore-scripts` and `npm --prefix graph run studio`,
+then open either export in the loopback workspace. The workspace accepts local
+files up to 10 MiB. Enable **Sound** to hear changes during playback.
+
+**System → Code relationships** offers the same layouts on indexed code.
+See [graph programs](src/lib/graph-programs/README.md) for standalone builds,
+data contracts and other rendering targets.

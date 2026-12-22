@@ -4300,6 +4300,7 @@ class OutcomeStore:
             causation_id: str | None = None, actor: Any = None,
             expected_revision_hash: str | None = None,
             idempotency_key: str | None = None,
+            precondition: Callable[[S.OutcomeState], None] | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
         kind = R.event_name(event_type, "event_type")
@@ -4339,6 +4340,11 @@ class OutcomeStore:
                     != expected_revision):
                 raise OutcomeStaleError(
                     "event pin revision is no longer current")
+            if (kind.startswith("project_work.")
+                    and data.get("revision_hash")
+                    != materialized.current_revision.revision_hash):
+                raise OutcomeStaleError(
+                    "project work event pin revision is no longer current")
             if kind == "grant.revoked":
                 revocation = data.get("epoch", 1)
                 targets = data.get("targets") or []
@@ -4390,6 +4396,7 @@ class OutcomeStore:
 
         result = self._execute(
             build, idempotency_key=key, request_hash=fingerprint,
+            precondition=precondition,
             now_ms=now_ms)
         record = result.records[0]
         return {

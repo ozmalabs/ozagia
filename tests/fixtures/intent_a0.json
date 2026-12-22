@@ -1,0 +1,41 @@
+{
+  "schema": "ozagia.intent_a0.v1",
+  "redaction": "synthetic identifiers only; no prompts, paths, credentials, or provider endpoints",
+  "standing_instruction": {
+    "revision": 1,
+    "scope": "project",
+    "source": "user",
+    "text": "Keep code and all inference on this machine. Prefer fast answers for questions. For changes require tests and an independent review. Ask before applying edits.",
+    "resolved": {
+      "locality": {"value": "host_only", "kind": "mandatory", "provenance": "explicit"},
+      "question_route": {"value": "prefer_low_latency", "kind": "preference", "provenance": "explicit"},
+      "change_tests": {"value": "required", "kind": "mandatory", "provenance": "explicit"},
+      "independent_review": {"value": "required", "kind": "mandatory", "provenance": "explicit"},
+      "apply": {"value": "fresh_user_approval", "kind": "mandatory", "provenance": "explicit"}
+    }
+  },
+  "settings": {
+    "precedence": ["builtin", "user", "repository", "environment", "explicit_override"],
+    "base": {"models.default": "", "models.fallback": "", "models.local_only": false},
+    "proposed": {"models.local_only": true},
+    "expected_diff": [{"key": "models.local_only", "before": false, "after": true, "owner": "settings registry/host", "activation": "after authorized apply and read-back"}]
+  },
+  "catalog": {
+    "revision": "catalog-synthetic-7",
+    "deployments": [
+      {"id": "local/quick", "local": true, "available": true, "capabilities": ["answer"], "latency_ms": 120},
+      {"id": "local/change", "local": true, "available": true, "capabilities": ["code", "tools"], "latency_ms": 900},
+      {"id": "local/reviewer", "local": false, "available": false, "capabilities": ["independent_review"], "latency_ms": null},
+      {"id": "remote/team", "local": false, "available": true, "capabilities": ["code", "tools"], "latency_ms": 250}
+    ]
+  },
+  "scenarios": [
+    {"id": "fresh-evidence-question", "task": "question", "evidence": {"fresh": true, "sufficient": true}, "expected": {"route": "reuse_evidence", "model_calls": 0, "owner_effects": [], "evidence": ["fresh local test receipt"]}},
+    {"id": "bounded-change", "task": "change", "evidence": {"fresh": false, "sufficient": false}, "expected": {"route": "local_inference_candidate", "deployment": "local/change", "model_calls": 1, "owner_effects": ["isolated candidate", "tests", "independent review"], "apply": "requires fresh approval", "outcome": "candidate only until review and approval"}},
+    {"id": "reviewer-unavailable", "task": "change_review", "evidence": {"fresh": false, "sufficient": false}, "expected": {"route": "blocked", "reason": "required independent local reviewer unavailable", "model_calls": 0, "owner_effects": ["preserve candidate", "record blocker"], "fallback": "remote/team forbidden"}},
+    {"id": "manual-pin", "task": "question", "pin": "local/quick", "expected": {"route": "pinned", "deployment": "local/quick", "pin_is_mandatory": true, "model_calls": 1}},
+    {"id": "empty-catalog", "task": "question", "catalog": {"deployments": []}, "expected": {"route": "blocked_or_evidence_only", "model_calls": 0, "do_not_invent_deployment": true}},
+    {"id": "conflicting-instruction", "task": "change", "additional_rule": {"source": "project_owner", "key": "locality", "value": "remote_allowed", "kind": "mandatory"}, "expected": {"route": "blocked_pending_authorized_resolution", "model_calls": 0, "do_not_weaken_host_only": true}}
+  ],
+  "outcome_evidence": ["intent revision", "effective rules with provenance", "catalog revision", "attempts and actual route", "call count and known spend", "candidate/artifact references", "test and independent-review receipts", "approval state", "unmet obligations"]
+}

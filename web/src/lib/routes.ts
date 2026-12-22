@@ -8,6 +8,7 @@ export type InvestigationView = (typeof INVESTIGATION_VIEWS)[number];
 export type Route =
   | { name: 'home' }
   | { name: 'projects' }
+  | { name: 'operations' }
   | { name: 'project'; projectId: string }
   | { name: 'goal'; projectId: string; intentId: string; lens: Lens; investigationId?: string; view?: InvestigationView }
   /** The Runs composer. With `goal`, a run started here is for that goal and sends its instruction map. */
@@ -29,6 +30,7 @@ const VIEWS = INVESTIGATION_VIEWS.join('|');
 const TABLE: [RegExp, (m: RegExpMatchArray) => Route][] = [
   [/^\/$/, () => ({ name: 'home' })],
   [/^\/projects\/?$/, () => ({ name: 'projects' })],
+  [/^\/projects\/activity\/?$/, () => ({ name: 'operations' })],
   [new RegExp(`^/p/${SEGMENT}/?$`), (m) => ({ name: 'project', projectId: decode(m[1]) })],
   [
     new RegExp(`^/p/${SEGMENT}/g/${SEGMENT}(?:/(plan|history))?/?$`),
@@ -97,6 +99,7 @@ function encode(value: string): string {
 export const href = {
   home: () => '/',
   projects: () => '/projects',
+  operations: () => '/projects/activity',
   project: (projectId: string) => `/p/${encode(projectId)}`,
   goal: (projectId: string, intentId: string, lens: Lens = 'overview') =>
     `/p/${encode(projectId)}/g/${encode(intentId)}${lens === 'overview' ? '' : `/${lens}`}`,

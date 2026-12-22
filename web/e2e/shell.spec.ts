@@ -1,10 +1,152 @@
 import AxeBuilder from '@axe-core/playwright';
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const TOKEN = 'e2e-fixture-token';
 const THEMES = ['dark', 'light'] as const;
 const LINKED = 'Show the release status on the new site';
 const STANDALONE = 'Draft a standalone idea';
+test('author, rotate and round-trip a spatial preset without requesting new data', async ({page})=>{
+  let reads=0;
+  page.on('request',req=>{if(new URL(req.url()).pathname==='/api/projects') reads++;});
+  await page.goto('/projects/activity');
+  const deck=page.getByRole('region',{name:'Project operations monitor'});
+  const canvas=deck.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const initial=reads;
+  await deck.locator('summary').filter({hasText:'Edit experience'}).click();
+  await deck.getByLabel('Preset name').fill('Night watch');
+  await deck.getByLabel('layout',{exact:false}).selectOption('spatial');
+  const audit = await new AxeBuilder({page}).include('.deck').analyze();
+  expect(audit.violations.map(v=>v.id)).toEqual([]);
+  const pixels=()=>canvas.evaluate((el:HTMLCanvasElement)=>el.toDataURL());
+  const before=await pixels();
+  await deck.getByRole('button',{name:'Rotate right'}).click();
+  await expect.poll(async()=>await pixels()!==before).toBe(true);
+  await deck.getByRole('button',{name:'Reset camera'}).click();
+  await expect.poll(async()=>await pixels()===before).toBe(true);
+  const download=page.waitForEvent('download');
+  await deck.getByRole('button',{name:'Export JSON'}).click();
+  const file=await (await download).path();
+  const text=await readFile(file,'utf8');
+  expect(JSON.parse(text)).toMatchObject({name:'Night watch',experience:{layout:'spatial'}});
+  expect(text).not.toContain('fixture-worker');
+  await deck.getByRole('button',{name:'Reset',exact:true}).click();
+  await expect(deck.getByText('Spatial camera')).toHaveCount(0);
+  await deck.locator('input[type=file]').setInputFiles(file);
+  await expect(deck.getByText('Imported Night watch')).toBeVisible();
+  const materials=[{kind:'worker',color:'#aa22cc',scale:1.6}];
+  await deck.locator('input[type=file]').setInputFiles({name:'styled.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({...JSON.parse(text),materials}))});
+  await expect(deck.getByText('◆ worker / any state · 1.6×')).toBeVisible();
+  await expect.poll(async()=>await pixels()!==before).toBe(true);
+  const styledDownload=page.waitForEvent('download');
+  await deck.getByRole('button',{name:'Export JSON'}).click();
+  expect(JSON.parse(await readFile(await (await styledDownload).path(),'utf8')).materials).toEqual(materials);
+  await deck.getByLabel('Group records').selectOption('auto');
+  await deck.getByRole('button',{name:'Zoom in'}).click();
+  await expect(deck.getByText(/Detail level: .*1.5×/)).toBeVisible();
+  expect(reads).toBe(initial);
+  await deck.getByRole('button',{name:'Dependencies',exact:true}).click();
+  await deck.locator('summary').filter({hasText:'Edit experience'}).click();
+  await expect(deck.getByLabel('layout',{exact:false})).toHaveValue('dependencies');
+  await expect(canvas).toBeVisible();
+});
+test('group workers, drill down and export one project recording', async ({page}) => {
+  await page.goto('/projects/activity');
+  const deck = page.getByRole('region',{name:'Project operations monitor'});
+  await expect(deck.locator('canvas')).toBeVisible();
+  await deck.getByRole('button',{name:'Workers',exact:true}).click();
+  await deck.getByLabel('Group records').selectOption('group-state');
+  await deck.getByRole('button',{name:/fixture \/ running/}).click();
+  await expect(deck.getByText('Inspect a member')).toBeVisible();
+  await deck.getByRole('button',{name:/fixture-worker/}).click();
+  await expect(deck.getByRole('heading',{name:'fixture-worker'})).toBeVisible();
+  await deck.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(deck.getByRole('slider')).toBeVisible();
+  await expect(deck.getByText('Save project recording')).toHaveCount(0);
+  await deck.getByLabel('Project scope').selectOption('fixture');
+  page.once('dialog',dialog=>dialog.accept());
+  const download = page.waitForEvent('download');
+  await deck.getByRole('button',{name:'Save project recording'}).click();
+  const recording = JSON.parse(await readFile(await (await download).path(),'utf8'));
+  expect(recording.schema).toBe('ozma.graph-recording/v1');
+  expect(recording.frames).toHaveLength(2);
+  page.once('dialog',dialog=>dialog.accept());
+  const compact=page.waitForEvent('download');
+  await deck.getByRole('button',{name:'Save delta capture'}).click();
+  const capture=await compact;
+  expect(capture.suggestedFilename()).toMatch(/\.jsonl$/);
+  const lines=(await readFile(await capture.path(),'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+  expect(lines).toHaveLength(2);
+  expect(lines[0].snapshot).toEqual(recording.frames[0].snapshot);
+  expect(lines[1].delta).toMatchObject({scope:'project:fixture',baseRevision:lines[0].snapshot.revision});
+  for(const {snapshot} of recording.frames) {
+    expect(snapshot.aperture.scope).toBe('project:fixture');
+    expect(snapshot.graph.nodes.length).toBeGreaterThan(0);
+    for(const node of snapshot.graph.nodes) {
+      expect(node.group).toBe('fixture');
+      expect(node).not.toHaveProperty('detail');
+    }
+  }
+});
+test('graph playback compares observations without reissuing a request', async ({page}) => {
+  let reads = 0;
+  await page.route('**/api/projects', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    reads++;
+    const intent = data.projects.find((p: {project:{project_id:string}})=>p.project.project_id==='fixture')
+      .linked_intents.find((i:{intent_id:string})=>i.intent_id==='intent-e2e-running');
+    const attempt = intent.current_revision_work[0].attempts[0];
+    attempt.state = reads === 1 ? 'queued' : 'running';
+    await route.fulfill({response,json:data});
+  });
+  await page.goto('/projects/activity');
+  const deck = page.getByRole('region',{name:'Project operations monitor'});
+  await deck.getByRole('button',{name:'Workers',exact:true}).click();
+  const worker = deck.getByRole('button',{name:/fixture-worker/});
+  await expect(worker).toContainText('queued');
+  await deck.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(worker).toContainText('running');
+  await deck.getByText('Observed changes',{exact:true}).click();
+  await expect(deck.getByText('queued → running',{exact:true}).first()).toBeVisible();
+  await deck.getByRole('slider').press('Home');
+  await expect(worker).toContainText('queued');
+  await deck.getByRole('button',{name:'Latest'}).click();
+  await expect(deck.getByRole('button',{name:/fixture-worker/}).last()).toContainText('running');
+  expect(reads).toBe(2);
+});
+test('worker activity graph follows real attempts and handles lost access', async ({page}) => {
+  const errors = watchForErrors(page);
+  await page.goto('/projects');
+  await page.getByRole('link',{name:'Worker activity graph'}).click();
+  const deck = page.getByRole('region',{name:'Project operations monitor'});
+  await expect(deck.locator('canvas')).toBeVisible();
+  await deck.getByRole('button',{name:'Workers',exact:true}).click();
+  await deck.getByRole('button',{name:/fixture-worker/}).click();
+  await expect(deck.getByRole('button',{name:/attempt-e2e-run/})).toBeVisible();
+  await deck.getByRole('button',{name:'Focus connections'}).click();
+  await expect(deck.getByLabel('Focus depth')).toBeVisible();
+  await deck.getByLabel('Focus depth').selectOption({label:'2 hops'});
+  await deck.getByRole('button',{name:'Clear focus'}).click();
+  await deck.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(deck.getByRole('slider',{name:'Observation'})).toBeVisible();
+  await deck.getByRole('slider',{name:'Observation'}).press('Home');
+  await expect(deck.getByText(/Replay ·/)).toBeVisible();
+  await deck.getByRole('button',{name:'Play observations'}).click();
+  await expect(deck.getByRole('slider',{name:'Observation'})).toHaveValue('1');
+  await deck.getByRole('button',{name:'Latest'}).click();
+  await expect(deck.getByText(/Replay ·/)).toHaveCount(0);
+  await deck.getByRole('button',{name:'Dependencies',exact:true}).click();
+  await expect(deck.locator('canvas')).toBeVisible();
+  await page.route('**/api/projects*', route=>route.fulfill({status:403,json:{error:'denied'}}));
+  await deck.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(deck.getByRole('alert')).toBeVisible();
+  await expect(deck.getByRole('slider',{name:'Observation'})).toHaveCount(0);
+  await expect(deck.locator('canvas')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
 const PAGES = [
   '/',
   '/projects',
@@ -145,6 +287,11 @@ test('the graph explorer follows relationships and reloads around a node', async
   await page.getByRole('link', { name: 'Explore code relationships' }).first().click();
   await expect(page.getByText('Snapshot freshness: stale', { exact: false })).toBeVisible();
   await expect(page.getByText('Outside this view:', { exact: false })).toBeVisible();
+  for (const layout of ['Orbit','Layers','Matrix']) {
+    await page.getByLabel('Graph layout').selectOption(layout);
+    await expect(page.getByRole('button', { name:'Zoom in', exact:true })).toBeVisible();
+    await expect(page.locator('canvas[aria-label^="Graph of 2 nodes"]')).toBeVisible();
+  }
   await page.getByLabel('Filter by name, key, or type').fill('release.py');
   await page.getByRole('button', { name: 'Release plan File' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Release plan' })).toBeFocused();

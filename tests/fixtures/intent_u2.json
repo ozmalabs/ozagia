@@ -1,0 +1,5 @@
+{
+  "schema": "ozagia.intent_u2.test.v1",
+  "cases": ["lost_reply_before_commit", "lost_reply_after_commit", "stale_event", "revocation", "duplicate_confirm"],
+  "boundary": "Disposable local journal; direct Python owner function; synthetic event stream. No production route or deployment."
+}

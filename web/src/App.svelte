@@ -24,6 +24,7 @@
   import NotFound from './routes/NotFound.svelte';
   import Project from './routes/Project.svelte';
   import Projects from './routes/Projects.svelte';
+  import Operations from './routes/Operations.svelte';
   import Research from './routes/Research.svelte';
   import Run from './routes/Run.svelte';
   import Runs from './routes/Runs.svelte';
@@ -56,6 +57,7 @@
     const list: Command[] = [
       { id: 'home', label: 'Go to Needs you', hint: 'Home', run: () => navigate(href.home()) },
       { id: 'projects', label: 'Go to Projects', run: () => navigate(href.projects()) },
+      { id: 'operations', label: 'Open worker activity graph', run: () => navigate(href.operations()) },
       { id: 'runs', label: 'Go to Runs', hint: 'Agent', run: () => navigate(href.runs()) },
       { id: 'research', label: 'Go to Research', run: () => navigate(href.research()) },
       { id: 'system', label: 'Go to System', run: () => navigate(href.system()) },
@@ -113,6 +115,8 @@
         return null;
       case 'projects':
         return 'Projects';
+      case 'operations':
+        return 'Worker activity';
       case 'project':
         return projectName ?? 'Project';
       case 'goal':
@@ -308,6 +312,8 @@
           <Home composer={goalComposer} />
         {:else if current.name === 'projects'}
           <Projects />
+        {:else if current.name === 'operations'}
+          <Operations />
         {:else if current.name === 'project'}
           <Project projectId={current.projectId} oncompose={focusComposer} />
         {:else if current.name === 'goal'}
