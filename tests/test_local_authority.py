@@ -276,6 +276,39 @@ def test_custody_drift_fences_writer(tmp_path, monkeypatch, field):
         x.provider().acquire(x.point, "inspect")
 
 
+def test_legacy_signed_grant_requires_reissue(tmp_path):
+    x = setup_provider(tmp_path)
+    grant = deepcopy(x.event["record"]["ref"])
+    del grant["enrollment"]
+    grant["policy"]["epoch"] = 2
+    ledger = a.Ledger(tmp_path / "legacy.sqlite")
+    point = ledger.append("lab", "org.ozagia.local-delegation/1", grant)
+    event = a.delta_events.envelope(ledger.feed()[0], signer="root", private_key=x.keys["root"][0])
+    x.state.checkpoint = (2, point)
+    with pytest.raises(PermissionError):
+        x.provider().install(event)
+    assert len(x.host.notifications()) == 1
+
+
+def test_registry_change_at_final_checkpoint(tmp_path, monkeypatch):
+    x = setup_provider(tmp_path)
+    authorize(x, monkeypatch)
+    lease = x.host.acquire(x.point, "inspect")
+    calls = []
+
+    def rotate():
+        calls.append(1)
+        if len(calls) == 2:
+            x.roles["review"]["uid"] += 20
+        return x.state.checkpoint
+
+    x.host.checkpoint = rotate
+    with pytest.raises(PermissionError):
+        x.host.fenced(lease, x.point, "inspect", pytest.fail)
+    assert len(calls) == 2
+    x.host.release(lease)
+
+
 def test_revoke_active_lease(tmp_path, monkeypatch):
     x = setup_provider(tmp_path)
     authorize(x, monkeypatch)
