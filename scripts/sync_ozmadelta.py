@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 
 REVISION = '68336e90804a32133e2fe85641c70af9825edd1a'
-ROUTING_REVISION = '8cad2381d659c99cf08c263ab222d29519d8a194'
+ROUTING_REVISION = '5ff77c912030667b16132ac6990fc1b3951af4e6'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('sdk', type=Path)
 parser.add_argument('--check', action='store_true')
