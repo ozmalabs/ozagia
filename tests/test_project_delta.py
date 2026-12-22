@@ -83,6 +83,13 @@ def test_serial_restart_and_integrity(tmp_path):
     next(runner.artifacts.glob('*.log')).write_text('changed')
     with pytest.raises(ValueError, match='artifact'):
         sync(runner)
+    with pytest.raises(ValueError, match='artifact'):
+        sync(runner)
+    from ozagia.integrations.ozma._delta.delta_ledger import Ledger
+    ledger = Ledger(store.directory / 'ozmadelta.sqlite3')
+    event, = [r for r in ledger.feed(limit=1000) if r['kind'] == 'maintenance/1']
+    assert event['ref']['passed'] is False
+    assert ledger.impact(event['point'])
 
 
 def test_failed_verification_and_policy_change(tmp_path):
@@ -99,6 +106,9 @@ def test_failed_verification_and_policy_change(tmp_path):
     assert runner.tick() == 'advanced'
     report = sync(runner)
     assert report['attempts'] and not report['results'] and not report['ready']
+    incident, = report['incidents'].values()
+    assert incident['status'] == 'violated' and incident['requeue'] is None
+    assert sync(runner)['incidents'] == report['incidents']
     assert report['states'][first] == 'failed' and report['states'][second] == 'queued'
 
 

@@ -104,6 +104,67 @@ def test_split_repairs_only_explicit_candidate_failures(tmp_path, monkeypatch, c
             attempts = [a for a in store.inspect(intent)['attempts'] if a['work_id'] == first]
             assert sorted(a['lease_generation'] for a in attempts) == [1, 2]
         assert (dependent in {a['work_id'] for a in store.inspect(intent)['attempts']}) == repair_passes
+        from ozagia.integrations.ozma.project_delta import sync
+        incident = sync(runner)['incidents'][key]
+        assert incident['status'] == ('healthy' if repair_passes else 'violated')
+        assert incident['requeue'] == ('finished' if code == 20 else None)
+        assert incident['verified'] is (True if code == 20 else None)
+        if code == 20:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+            from ozagia.integrations.ozma.incidents import signed_failure
+            from ozagia.integrations.ozma._delta.delta_events import failure_notification
+            notice, = incident['notifications']
+            private = Ed25519PrivateKey.generate()
+            envelope = signed_failure(store.directory, notice, signer='test', private_key=private)
+            scope = f'attempt:{intent}:{runner.revision}:test-policy:{first}:{key}'
+            verified = failure_notification(envelope, scope=scope, project=intent,
+                                            signer='test', public_key=private.public_key())
+            assert verified['exit'] == code and verified['signal'] == first
+        else:
+            assert not incident['notifications']
+    finally:
+        runner.close()
+
+
+@pytest.mark.parametrize('expired', [False, True])
+def test_interrupted_requeue_requires_readback(tmp_path, monkeypatch, expired):
+    from ozagia.integrations.ozma import incidents, project_delta
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+    policy.update(inference_slots=1, verifier_slots=1, repair_exit_code=20)
+    jobs = Jobs()
+
+    def execute(row, config, paused, checkout):
+        (checkout / source.name).write_text('candidate\n')
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: len(jobs.launches) == 1)
+        aid = jobs.launches[0][0]
+        jobs.finish(aid, 'failed')
+        jobs.receipts[aid]['exit_code'] = 20
+        if expired:
+            from types import SimpleNamespace
+            monkeypatch.setattr(incidents, 'time', SimpleNamespace(time_ns=lambda: time.time_ns() + 86_401 * 10**9))
+            with pytest.raises(ValueError, match='current failure'):
+                runner.tick()
+            assert store.materialize().work[first].state == 'failed'
+            assert len(store.inspect(intent)['attempts']) == 1
+            return
+        retry = store.retry_work
+
+        def interrupted(*args, **kwargs):
+            retry(*args, **kwargs)
+            raise OSError('lost acknowledgement')
+
+        monkeypatch.setattr(store, 'retry_work', interrupted)
+        with pytest.raises(OSError, match='acknowledgement'):
+            runner.tick()
+        report = project_delta.sync(runner)
+        assert report['incidents'][aid]['requeue'] == 'uncertain'
+        assert not report['ready'] and report['states'][first] == 'queued'
+        assert incidents.reconcile(runner, aid)['verified'] is True
+        assert project_delta.sync(runner)['ready'] == [first]
+        assert len(store.inspect(intent)['attempts']) == 1
     finally:
         runner.close()
 

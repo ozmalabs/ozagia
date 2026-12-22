@@ -2129,6 +2129,21 @@ _BUILTIN_DEFINITIONS: tuple[dict[str, Any], ...] = (
     ),
     # outcomes -------------------------------------------------------------
     _def(
+        id="cap:actions.pack_work",
+        domain="actions",
+        purpose="Project an OzmaPack source generation and optionally run the native agent.",
+        owner="ozagia.integrations.ozma.pack",
+        side_effect="execute",
+        exposure=["cli"],
+        impl=["impl:ozagia.integrations.ozma.pack.main"],
+        surfaces=["cli:ozagia.work"],
+        prerequisites=["an OzmaPack source generation"],
+        limits=["agent execution requires an explicit request"],
+        authorization=_EXEC,
+        tests=["test:tests/test_ozmapack.py"],
+        docs=["doc:docs/ozmapack.md"],
+    ),
+    _def(
         id="cap:outcomes.view",
         domain="outcomes",
         purpose=("Project durable intent revisions, work, attempts, decisions, "

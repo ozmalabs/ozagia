@@ -35,6 +35,89 @@ exclusive controller lock as `run` and may write derived state.
 against the pinned Git revision. Refresh it by updating the revision and running
 the same command without `--check`. Change the shared modules upstream.
 
+## Incident recovery
+
+`delta` includes an `incidents` map keyed by failed attempt ID. OzmaDelta
+`Operations` records failures in `incidents.sqlite3` beside the outcomes
+journal. Preserve this database and its sidecars across restarts: unlike
+the project projection, it holds the original repair history. A fresh
+failure is `violated`; observations older than 24 hours become `unknown`
+and require review. Only a later independently verified completion under
+the same policy clears that attempt's failure. The `verified` field on a
+requeue describes the queue transition alone.
+
+For an eligible reserved-exit failure the existing operator-approved split
+policy authorizes one requeue. The SDK binds the plan to the failed attempt,
+verifier artifact, task configuration and policy, checks an exclusive local
+lease and reads back the queue state. The policy decision is recorded under
+`reserved-exit-policy:<policy ID>`; it records no human review. The native
+runner still owns quota reservation, worker admission and independent tests.
+Serial failures and failures without qualifying evidence require operator
+reconciliation. No worker or verifier output can authorize a retry.
+
+For eligible split failures on a 40-character Git baseline, `notifications`
+lists SDK failure points. `incidents.signed_failure` exports one point with
+a caller-supplied signing key. The project field is the intent ID, the signal
+is the work ID, and `head` identifies the base commit of the failed candidate.
+The incident links to the verifier evidence for the actual candidate. The
+runner does not provision keys or send messages to an external service.
+
+### Delivery and independent replay
+
+Run these one-shot commands from the trusted installation, using separate
+operator-managed accounts and configuration files outside the target repo:
+
+```sh
+python -m ozagia.integrations.ozma.incident_exchange deliver /secure/sender.json
+python -m ozagia.integrations.ozma.incident_exchange review /secure/reviewer.json
+```
+
+Both JSON files must be owned by the invoking account and protected from
+group and other writes. Install the `cryptography` dependency. The sender
+specifies `state` (runner outcomes directory), `point` (notification ID),
+`signer`, `private_key` (path to 32 raw Ed25519 bytes, mode 0600), and
+`inbox` (existing shared directory with setgid and reviewer group access).
+Delivery publishes `<point>.json` atomically with mode 0440; identical retries
+are harmless. Conflicting content fails. Delivery confirms publication only.
+
+The receiver specifies `event` (file path), `public_key` (hex), `signer`,
+`scope` (`attempt:<intent>:<revision>:<policy>:<work>:<attempt>`), `project`
+(intent ID), `signal` (work ID), `root` (trusted Git mirror), `state` (private
+0700 directory outside the mirror), `reviewer` (`uid:<numeric UID>`), `author`
+(independently established author UID in the same format), `head` (full
+descendant commit ID), and `criterion`. Pin identities and keys independently
+of incoming messages. The criterion has string fields `id`, `dimension`,
+`incident` (notification ID), `path`, `question`, `condition`, `bad` and
+`good` (known regression and fix commits), plus positive integer `version`.
+Use this criterion only for exact whole-file regressions. The receiver
+compares the signed base and selected commit against those two Git blobs;
+an unfamiliar file yields `hold`. Line 1 anchors the whole file. The SDK
+replays the comparison and stores an observation in `reviews.sqlite3`.
+It does not verify an uncommitted candidate, approve a change or start work.
+
+An interrupted requeue blocks new claims. After confirming the old executor
+has stopped, inspect `delta`, then read back the native state under the
+controller lock:
+
+```sh
+python -m ozagia.harness.project_runner reconcile-requeue --root ROOT --policy POLICY --attempt ATTEMPT_ID
+```
+
+This records the observed state without repeating the operation. If work
+remains failed, use the existing operator retry procedure after reconciling
+the checkout. Preserve old baselines: the governed projection uses a new
+`ozagia:governed:1:` namespace with pinned receipt contracts. When a previously
+credited receipt fails revalidation, `delta_maintenance.monitor` opens a
+corrective project (`@restore:<work ID>`) in the projection and the original
+check still blocks dispatch. This check detects evidence drift; it does not
+rerun tests periodically or automatically apply any restoration.
+
+The coordinator first attempts deterministic tool recovery. A repeated
+malformed call after a recovered read, repeated failed tools or a stalled
+worker needing review produces a separate worker incident in the worker
+directory. The worker JSON links to its observation. These observations
+contain identifiers and a reason code, with no file data or prompts.
+
 ## Operation
 
 `python -m ozagia.harness.project_runner` runs a bounded batch of pre-approved

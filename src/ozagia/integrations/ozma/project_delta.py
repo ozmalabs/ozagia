@@ -111,7 +111,9 @@ def sync(runner):
 def _sync(runner):
     from ._delta.delta_changes import Changes
     from ._delta.delta_ledger import Ledger
-    from ._delta.delta_projects import Projects
+    from ._delta.delta_governed import Governed
+    from ._delta.delta_maintenance import monitor
+    from .incidents import project_failures
     from ._delta.delta_project import schedule
     from ._delta.delta_relations import anchor
     from ._delta.delta_intent import trace
@@ -139,6 +141,33 @@ def _sync(runner):
     evidence = {e['record_id']: e for e in detail['evidence']}
     parked = {p['attempt_id']: p for p in runner.events('parked')}
     completed = {}
+    # A new namespace preserves legacy baselines and their unpinned requests.
+    ledger = Ledger(runner.store.directory / 'ozmadelta.sqlite3')
+    scope = 'ozagia:governed:1:' + pin
+
+    def allow(actor, action, _scope, _key):
+        return actor in {'ozagia-runner', 'ozagia-verifier'} and (
+            action in {'read', 'reference'}
+            or action in ({'create', 'realize', 'capability', 'monitor'} if actor == 'ozagia-runner' else {'verify'})
+        )
+
+    changes = Changes(ledger, scope, authorize=allow, admit=lambda a, k, t, old, v: old is None)
+    trusted = set()
+    projects = Governed(changes, '@team', verify=lambda request, a, e: (request['point'], a, e) in trusted)
+
+    def record_drift(key):
+        try:
+            baseline = changes.read('ozagia-runner', '@project')['point']
+        except KeyError:
+            return
+        if key not in projects.view('ozagia-runner', '@project')['results']:
+            return
+        incident = '@restore:' + key
+        try:
+            changes.read('ozagia-runner', incident)
+        except KeyError:
+            monitor(projects, 'ozagia-runner', '@project', baseline, key,
+                    lambda: {'receipt_valid': False}, incident=incident)
     for key in order:
         if work[key]['state'] != 'completed':
             continue
@@ -161,22 +190,13 @@ def _sync(runner):
                 raise ValueError('Milestone evidence mismatch.')
             receipt = {'verified_tasks': refs}
         else:
-            receipt = _receipt(runner, attempt, evidence, parked)
+            try:
+                receipt = _receipt(runner, attempt, evidence, parked)
+            except (ValueError, KeyError, FileNotFoundError):
+                record_drift(key)
+                raise
         completed[key] = (attempt['attempt_id'], receipt)
     accepted = runner.accepted_candidate()
-    ledger = Ledger(runner.store.directory / 'ozmadelta.sqlite3')
-    scope = 'ozagia:' + pin
-
-    def allow(actor, action, _scope, _key):
-        return actor in {'ozagia-runner', 'ozagia-verifier'} and (
-            action in {'read', 'reference'}
-            or action
-            in ({'create', 'realize', 'capability'} if actor == 'ozagia-runner' else {'verify'})
-        )
-
-    changes = Changes(ledger, scope, authorize=allow, admit=lambda a, k, t, old, v: old is None)
-    trusted = set()
-    projects = Projects(changes, verify=lambda request, a, e: (request['point'], a, e) in trusted)
 
     def ensure(key, kind, value):
         try:
@@ -191,6 +211,10 @@ def _sync(runner):
 
     # Native work identifiers cannot start with @.
     ensure('@rules', 'policy', {'reviewers': ['ozagia-verifier'], 'quorum': 1})
+    ensure('@team', 'team', {'version': 1, 'pools': {}, 'members': {
+        'ozagia-runner': {'active': True, 'capabilities': ['implementation', 'milestone']},
+        'ozagia-verifier': {'active': True, 'capabilities': ['verify']},
+    }})
     objective = ensure(
         '@objective',
         'objective',
@@ -198,12 +222,16 @@ def _sync(runner):
     )
     pins = {}
     for key in order:
+        contract = 'ozagia:' + fingerprint(spec['requests'][key])
+        gate = ensure(contract, 'contract', {'proof': None, 'checks': [
+            {'field': 'receipt_valid', 'op': 'eq', 'expected': True},
+        ]})
         pins[key] = ensure(
             key,
             'request',
             {
                 'outcome': work[key]['title'],
-                'contract': 'ozagia:' + fingerprint(spec['requests'][key]),
+                'contract': contract, 'contract_point': gate,
             },
         )
     resources = {key: changes.read('ozagia-runner', key) for key in [*order, '@objective']}
@@ -259,11 +287,14 @@ def _sync(runner):
         if key in prior:
             continue
         attempt = projects.realize('ozagia-runner', '@project', base, key, attempts[ident])
-        proof = ledger.append(scope, 'ozagia-verification/1', receipt, parents=[attempt])
+        proof = ledger.append(scope, 'ozagia-verification/1', {**receipt, 'receipt_valid': True}, parents=[attempt])
         trusted.add((pins[key], attempt, proof))
         projects.satisfy('ozagia-verifier', '@project', base, key, attempt, proof)
     view = projects.view('ozagia-runner', '@project')
     ready = [k for k in view['schedule']['ready'] if work[k]['state'] == 'queued']
+    incidents = project_failures(runner, detail, completed)
+    if any(item['requeue'] in {'started', 'uncertain'} for item in incidents.values()):
+        ready = []
     return {
         'definition': pin,
         'baseline': base,
@@ -272,6 +303,7 @@ def _sync(runner):
         'ready': ready,
         'states': {k: work[k]['state'] for k in order},
         'attempts': attempts,
+        'incidents': incidents,
         'results': view['results'],
         'schedule': view['schedule'],
         'trace': trace(changes, 'ozagia-runner', runner.policy['milestone']),

@@ -745,6 +745,7 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
     saw_cost = False
     by_name: dict[str, int] = {}
     from ozagia.harness.tools import TOOL_NAMES
+    from ozagia.harness.tool_recovery import structured_read
     stopped = "max_steps"
     for step in range(1, max_steps + 1):
         if time.monotonic() >= deadline:
@@ -817,6 +818,11 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
         for call in calls:
             fn = call.get("function") if isinstance(call, dict) else None
             fn = fn if isinstance(fn, dict) else {}
+            if 'read' in enabled_tools and isinstance(call, dict) and call.get('type') == 'function':
+                recovered = structured_read(fn.get('name'), fn.get('arguments'))
+                if recovered is not None:
+                    fn = {'name': 'read', 'arguments': recovered}
+                    entry.setdefault('recovered_reads', []).append(len(norm_calls))
             norm_calls.append({"id": str((call or {}).get("id") or
                                          f"call_{uuid.uuid4().hex[:12]}"),
                                "type": "function",

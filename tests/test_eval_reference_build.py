@@ -323,3 +323,27 @@ def test_smoke_failure_can_repair_after_shell_denial_limit(tmp_path, monkeypatch
     assert [turn['role'] for turn in report['turns']] == ['worker', 'repair']
     assert not report['timed_out']
     assert (tmp_path / 'smoke.log').read_text() == 'project-add failed'
+
+
+def test_glimmer_effort_is_recorded_for_build_and_repair(tmp_path, monkeypatch):
+    root = tmp_path / 'checkout'
+    reference_build.prepare(root, b'# Public contract')
+    monkeypatch.delenv('OZAGIA_REASONING_EFFORT', raising=False)
+    monkeypatch.setattr(reference_build.shutil, 'which', lambda _: '/stub/opencode')
+    monkeypatch.setattr(reference_build.subprocess, 'check_output', lambda *args, **kwargs: 'stub 1.0')
+    levels = []
+
+    def turn(state, exe, options, prompt, emit, *, cancellation, env):
+        config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+        levels.append(config['providers']['muse-glimmer']['models']['glimmer']['body']['reasoning_effort'])
+        state.session = 'ses_example'
+        return 0
+
+    monkeypatch.setattr(reference_build.coordinator, 'run_turn', turn)
+    monkeypatch.setattr(reference_build, 'sandbox_check', lambda *args: {
+        'stdout': '', 'stderr': 'failed', 'returncode': 1, 'timed_out': False, 'seconds': 0.1,
+    })
+    row = {'route': 'opencode', 'model': 'muse-glimmer/glimmer', 'smoke_repair': True}
+    report = reference_build.opencode_run(row, root, tmp_path, 10, '# Public contract', tmp_path / 'smoke.py')
+    assert levels == ['low', 'medium']
+    assert [turn['reasoning_effort'] for turn in report['turns']] == levels
