@@ -117,10 +117,23 @@ def peer_principal(connection, accounts, principals):
     return next(principals[role] for role in ROLES if accounts[role] == uid)
 
 
-def main():
+def pinned_accounts(path, pin):
+    from hashlib import sha256
     from ozagia.core.consumer_intake import load, parse
 
+    require(path.resolve(strict=True) == path)
+    raw = load(path)
+    require(raw and sha256(raw).hexdigest() == pin)
+    accounts = parse(raw)
+    validate_accounts(accounts)
+    return accounts
+
+
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--accounts-sha256", required=True, help="Independently authenticated operator pin"
+    )
     parser.add_argument("accounts", type=Path)
     parser.add_argument("role", choices=ROLES)
     parser.add_argument("directory", type=Path)
@@ -128,10 +141,10 @@ def main():
         "--create", action="store_true", help="Create a new key exclusively; never replace a key"
     )
     args = parser.parse_args()
-    require(args.accounts.resolve(strict=True) == args.accounts)
+    accounts = pinned_accounts(args.accounts, args.accounts_sha256)
     print(
         json.dumps(
-            prepare(args.directory, args.role, parse(load(args.accounts)), create=args.create),
+            prepare(args.directory, args.role, accounts, create=args.create),
             sort_keys=True,
         )
     )

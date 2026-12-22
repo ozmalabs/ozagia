@@ -6,6 +6,20 @@ from ozagia.integrations.ozma import authority_custody as c
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Unix custody")
 
 
+def test_account_map_pin(tmp_path):
+    import hashlib
+    import json
+
+    path = tmp_path / "roles.json"
+    accounts = {role: 2000 + i for i, role in enumerate(c.ROLES)}
+    path.write_text(json.dumps(accounts))
+    pin = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert c.pinned_accounts(path, pin) == accounts
+    path.write_text(json.dumps(dict(accounts, review=9999)))
+    with pytest.raises(PermissionError):
+        c.pinned_accounts(path, pin)
+
+
 def test_kernel_peer_identity():
     import socket
 

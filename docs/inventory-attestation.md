@@ -97,9 +97,11 @@ shared key storage or permission to impersonate each other. Keep operator
 materials outside agent access. Each custodian independently runs:
 
 ```
-python -IB -m ozagia.integrations.ozma.authority_custody /absolute/accounts.json ROLE /absolute/private-dir --create
+python -IB -m ozagia.integrations.ozma.authority_custody /absolute/accounts.json ROLE /absolute/private-dir --accounts-sha256 OPERATOR_PIN --create
 ```
 
+Obtain `OPERATOR_PIN` (SHA-256 of the exact map bytes) directly from the
+operator over an authenticated channel independent of the supplied file.
 The existing directory must be owned by that account with mode 0700. The
 command creates a raw 0600 key once. Omit `--create` to recover the public
 export. Never forward the key file. If creation is interrupted, investigate
