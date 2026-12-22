@@ -165,6 +165,54 @@ claim that passing the supplied verifier qualifies an entire project.
 
 ## Split inference and verification
 
+### Intent and independent assurance
+
+An optional task `assurance` object adds a condition on dependent claims and
+the milestone. Policies without it keep their existing behavior. Example:
+
+```json
+{
+  "why": "An interrupted change must not execute twice",
+  "level": 2,
+  "implementer": "engineering-worker-1",
+  "delegation": "project-owner:engineering",
+  "requirements": [
+    {"id":"restart","why":"Preserve completed effects","capability":"restart-test","external":false}
+  ]
+}
+```
+
+The worker receives the purpose. The runner reconstructs candidate identity
+from native verification, approved project definition, request, policy and
+revision. Run `python -m ozagia.harness.project_runner assurance --root ROOT
+--policy POLICY` to inspect graphs for completed tasks. The CLI synchronizes
+the existing local projection. Keep the output private. It never approves a
+task. A fresh distinct reviewer meets I1; I2 requires adversarial review and
+reproduction, including on the same model. I3–I5 add model and environment
+separation, operational quorum and external accountability, respectively.
+
+Set top-level `assurance_directory` to an absolute private host directory
+outside the checkout. For each subject the trusted host supplies a private
+`<subject>.json` with `subject`, `valid_from_ms`, `expires_ms`, and `facts`.
+`facts` contains exactly `delegation_current`, `capabilities`, `observations`
+and `reviews` as defined by the SDK `intent_assurance.evaluate` interface.
+An embedded runner can instead set `runner.assurance_provider` to a trusted
+read-only callback `(contract, subject) -> facts`. It must support repeated
+reads. Never let the implementer, model, or repository supply these claims.
+The host must authenticate identities, independence, evidence, delegation and
+revocations and isolate its files from workers. Local file permissions alone
+cannot establish who signed a review. Use atomic replacement and protect the
+authority through execution. The runner rechecks facts during admission;
+it does not continuously monitor the files while a worker is running.
+
+Missing facts hold affected dependents. `project.runner.assurance` journal
+events retain stable follow-up IDs, rationale and evidence hashes. Identical
+decisions are not appended again. The host can use those events to route
+verification or repair proposals, then supply fresh facts and resume the
+controller. A proposal is never a command, grant, lease or completion receipt.
+Native execution, independent verification, repair limits and pause checks
+remain mandatory. A change to the policy changes the review subject.
+
 The split controller waits for worker completion, journal changes and verifier
 receipt publication between scheduling passes. Linux file notifications are
 armed before rechecking receipt existence. A one-second maximum wait bounds

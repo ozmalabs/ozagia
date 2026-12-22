@@ -587,6 +587,8 @@ class SplitProjectRunner(ProjectRunner):
             deferred.update(k for k, hint in hints.items() if work_id in hint['affected_tasks'])
         for attempt in active.values():
             reserve_peers(attempt['work_id'])
+        from ozagia.integrations.ozma.project_assurance import AssuranceHold
+        held = None
         for row in frontier:
             if len(self.futures) >= self.policy['inference_slots']:
                 break
@@ -596,13 +598,19 @@ class SplitProjectRunner(ProjectRunner):
             if key not in self.tasks or sum(a['work_id'] == key for a in detail['attempts']) >= self.policy['max_attempts']:
                 continue
             config = self.tasks[key]
-            attempt, _ = self.claim(key, config['edit_seconds'] + config['verify_seconds'])
+            try:
+                attempt, _ = self.claim(key, config['edit_seconds'] + config['verify_seconds'])
+            except AssuranceHold as exc:
+                held = exc
+                continue
             future = self.pool.submit(self.inference, row, attempt, config, paths(config['paths']))
             self.futures[attempt['attempt_id']] = (attempt, future)
             self._notify_on_completion(future)
             reserve_peers(key)
         if active or self.futures:
             return 'waiting'
+        if held is not None:
+            return f'blocked: {held}'
         # Reload after repair/admission so the explanation describes the durable frontier.
         return self.blocked_status(self.store.inspect(self.intent))
 
