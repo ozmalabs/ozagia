@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { paint, type Mark, type Paint, type Scene } from '../lib/graph-programs';
-  let { scene, style, color, linkColor, selected, highlight, changed, links, observation, onselect }: {
+  let { scene, style, color, linkColor, selected, highlight, changed, links, observation, onselect, onzoom, onrotate }: {
+    onzoom?: (value:number) => void;
+    onrotate?: (dx:number,dy:number) => void;
     observation?: number;
     links?: Set<string>;
     linkColor?: Paint['linkColor'];
@@ -11,10 +14,12 @@
   let camera = $state({zoom:1,x:0,y:0});
   let positions: Mark[] = [];
   let drag: {x:number;y:number;dx:number;dy:number} | undefined;
+  let last = {x:0,y:0};
   let hover = $state('');
   let pulse = $state(0);
   let width = $state(0), height = $state(0);
   let lastObservation: number | undefined;
+  onMount(()=>{ onzoom?.(1); });
   $effect(() => {
     const previous = lastObservation;
     lastObservation = observation;
@@ -43,21 +48,23 @@
   function zoom(factor:number) {
     const z = Math.min(128, Math.max(1, camera.zoom*factor));
     camera = {zoom:z,x:camera.x*z/camera.zoom,y:camera.y*z/camera.zoom};
+    onzoom?.(z);
   }
 </script>
 
 <div class="surface" bind:clientWidth={width} bind:clientHeight={height}>
   <canvas bind:this={canvas} aria-label={`Graph of ${scene.marks.length} nodes. Use the records list to inspect a node.`}
-    onpointerdown={e => {canvas.setPointerCapture(e.pointerId); drag={x:e.clientX,y:e.clientY,dx:camera.x,dy:camera.y};}}
+    onpointerdown={e => {canvas.setPointerCapture(e.pointerId); last={x:e.clientX,y:e.clientY}; drag={...last,dx:camera.x,dy:camera.y};}}
     onpointermove={e => {
-      if (drag) {camera.x=drag.dx+e.clientX-drag.x; camera.y=drag.dy+e.clientY-drag.y;}
+      if (drag && onrotate && !e.shiftKey) {onrotate((e.clientX-last.x)*.009,(e.clientY-last.y)*.009);last={x:e.clientX,y:e.clientY};}
+      else if (drag) {camera.x=drag.dx+e.clientX-drag.x; camera.y=drag.dy+e.clientY-drag.y;}
       else hover=hit(e)?.label ?? '';
     }}
     onpointerup={e => {if (drag && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5) onselect(hit(e)?.id ?? ''); drag=undefined;}}
     onpointercancel={() => drag=undefined} onpointerleave={() => hover=''}></canvas>
   <div class="tools">
     <button aria-label="Zoom out" onclick={() => zoom(.67)}>−</button>
-    <button onclick={() => camera={zoom:1,x:0,y:0}}>Fit</button>
+    <button onclick={() => {camera={zoom:1,x:0,y:0};onzoom?.(1);}}>Fit</button>
     <button aria-label="Zoom in" onclick={() => zoom(1.5)}>+</button>
   </div>
   {#if hover}<span>{hover}</span>{/if}

@@ -1,6 +1,7 @@
 import { orbit, layers, matrix } from './layout.js';
+import { spatial } from './spatial.js';
 import { validate } from './model.js';
-const layouts = { orbit, layers, matrix };
+const layouts = { orbit, layers, matrix, spatial };
 const styles = new Set(['stars', 'tiles', 'paths']);
 const groupings = new Set(['group', 'kind', 'state', 'none']);
 function check(experience) {
@@ -20,7 +21,7 @@ function check(experience) {
         throw new Error('palette must map state names to color strings');
 }
 /** Resolve a portable experience into geometry. Style and palette remain declarative paint hints. */
-export function compose(graph, experience, options) {
+export function compose(graph, experience, options, camera) {
     check(experience);
     validate(graph);
     const kinds = experience.nodeKinds && new Set(experience.nodeKinds);
@@ -29,5 +30,7 @@ export function compose(graph, experience, options) {
     const filtered = { nodes, edges: graph.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target)) };
     const grouping = experience.grouping ?? 'group';
     const groupBy = grouping === 'none' ? () => '' : grouping === 'group' ? (node) => node.group ?? '' : (node) => node[grouping] ?? '';
+    if (experience.layout === 'spatial')
+        return spatial(filtered, { ...options, groupBy }, camera);
     return layouts[experience.layout](filtered, { ...options, groupBy });
 }

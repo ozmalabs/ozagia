@@ -82,6 +82,25 @@ the displayed neighborhood. **Clear focus** restores the wider network.
 
 ### Fleet overview and offline replay
 
+Open **Edit experience** to change the current mode's layout, mark style,
+grouping and state colors. Changes stay local to this page. Choose **spatial**
+to project records onto a sphere, drag to rotate, Shift-drag to pan, or use
+the arrow buttons. **Reset camera** restores the orientation. Position and
+depth are layout choices; they do not encode geography or measured distance.
+
+**Export JSON** saves presentation settings and a name separately from the
+recording. **Import JSON** previews a validated preset in the current mode;
+the mode keeps its own record types and the host keeps its project scope.
+Preset names are user-entered, so avoid private information. **Reset** restores
+the current mode's default. Both Studio file hosts also accept preset files.
+
+Select **Semantic zoom** under **Group records** to switch automatically
+between projects, project/type groups and individual records. The initial
+thresholds are 40 and 160 records at 1×, with a 10% margin when changing
+levels. Zoom changes presentation only; no new data is requested. Manual
+grouping remains available. The camera can move the selected node outside
+the viewport; use **Fit** to recenter it.
+
 Use **Group records** to collapse the current view by project, project and
 type, or project and state. Select a group to see the state breakdown, internal
 link count and directed connection counts. Choose a member to inspect its

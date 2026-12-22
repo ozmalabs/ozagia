@@ -11,3 +11,6 @@ export * from './focus.js';
 export * from './aggregate.js';
 export * from './motion.js';
 export * from './recording.js';
+export * from './preset.js';
+export * from './semantic.js';
+export { spatial } from './spatial.js';

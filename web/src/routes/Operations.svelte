@@ -1,5 +1,7 @@
 <script lang="ts">
   import GraphViewport from '../components/GraphViewport.svelte';
+  import ExperienceEditor from '../components/ExperienceEditor.svelte';
+  import { semanticLevel, semanticGraph, type SemanticLevel, type Preset } from '../lib/graph-programs';
   import { getJson } from '../lib/api';
   import { session } from '../lib/session.svelte';
   import { href } from '../lib/routes';
@@ -19,7 +21,13 @@
   const events = $derived(current>0 ? transitions(frames[current-1].snapshot,frames[current].snapshot) : []);
   const signals = $derived(new Set(events.map(e=>e.id)));
   const links = $derived(current>0 ? newLinks(frames[current-1].snapshot,frames[current].snapshot) : undefined);
-  let grouping = $state<'' | 'group' | 'group-kind' | 'group-state'>('');
+  let grouping = $state<'' | 'group' | 'group-kind' | 'group-state' | 'auto'>('');
+  let zoom = $state(1), yaw = $state(0), pitch = $state(0);
+  let previousLevel: SemanticLevel | undefined;
+  function rotate(dx:number,dy:number) {
+    yaw=(yaw+dx)%(2*Math.PI);
+    pitch=Math.min(1.56,Math.max(-1.56,pitch-dy));
+  }
   function inspect(id:string) { grouping=''; center=''; selected=id; limit=40; }
   function download() {
     if (!scope || !frames.length || busy) return;
@@ -47,6 +55,10 @@
 
   const modes = ['Network','Dependencies','Workers'] as const;
   let mode = $state<typeof modes[number]>('Network');
+  let edits = $state<Partial<Record<typeof mode, Preset>>>({});
+  const preset = $derived<Preset>(edits[mode] ?? {schema:'ozma.graph-preset/v1',name:mode,experience:views[mode]});
+  const spatial = $derived(preset.experience.layout==='spatial');
+  function resetCamera() { yaw=0; pitch=0; }
   let warnings = $state<string[]>([]), error = $state('');
   let selected = $state(''), query = $state(''), scope = $state('');
   let refresh = $state(0), monitor = $state(false), busy = $state(false);
@@ -98,8 +110,10 @@
   const active = $derived(scoped.nodes.filter(n=>n.kind==='attempt'&&n.state==='running').length);
   const neighborhood = $derived(center && scoped.nodes.some(n=>n.id===center) ? focus(scoped,center,depth,250) : null);
   const filtered = $derived(mode==='Workers' ? subset(scoped,n=>n.kind==='worker') : mode==='Dependencies' ? subset(scoped,n=>n.kind==='work') : neighborhood?.graph ?? scoped);
-  const clusters = $derived(grouping ? aggregate(filtered,grouping) : null);
-  const scene = $derived(compose(clusters?.graph ?? filtered, {...views[mode],nodeKinds:undefined},{width:920,height:620}));
+  const level = $derived(semanticLevel(filtered.nodes.length,zoom,previousLevel));
+  $effect(()=>{previousLevel=grouping==='auto'?level:undefined;});
+  const clusters = $derived(grouping==='auto'?semanticGraph(filtered,level):grouping ? aggregate(filtered,grouping) : null);
+  const scene = $derived(compose(clusters?.graph ?? filtered, {...preset.experience,nodeKinds:undefined},{width:920,height:620},{yaw,pitch}));
   const changed = $derived(clusters ? new Set([...clusters.members].filter(([,ids])=>ids.some(id=>signals.has(id))).map(([id])=>id)) : signals);
   const shown = $derived({nodes:scene.marks.map(m=>m.node),edges:scene.links});
   const matches = $derived(shown.nodes.filter(n=>[n.label,n.kind,n.state,n.group,details.get(n.id)].join(' ').toLowerCase().includes(query.toLowerCase().trim())));
@@ -110,6 +124,9 @@
   const byId = $derived(new Map(scoped.nodes.map(n=>[n.id,n])));
   const neighbors = $derived(scoped.edges.filter(e=>e.source===selected||e.target===selected));
   function color(n:Node) {
+    const key = n.kind==='attempt' && details.get(n.id)==='failed' ? 'failed' : n.state;
+    const palette = preset.experience.palette;
+    if (palette && key && Object.hasOwn(palette,key)) return palette[key];
     if (/^(failed|error|rejected|blocked|cancelled|canceled)$/.test(n.state??'') || (n.kind==='attempt' && details.get(n.id)==='failed')) return '#ff8277';
     if (/^(running|active)$/.test(n.state??'')) return '#54ffca';
     if (/^(queued|waiting|pending)$/.test(n.state??'')) return '#ffc471';
@@ -131,6 +148,7 @@
     {#each modes as name}<button aria-pressed={mode===name} onclick={()=>{mode=name;selected='';center='';limit=40;}}>{name}</button>{/each}
     <select aria-label="Group records" bind:value={grouping} onchange={()=>{selected='';center='';limit=40;query='';}}>
       <option value="">Individual records</option>
+      <option value="auto">Semantic zoom</option>
       <option value="group">By project</option>
       <option value="group-kind">Project and type</option>
       <option value="group-state">Project and state</option>
@@ -140,6 +158,22 @@
       {#each projects as p}<option value={p.group}>{p.label}</option>{/each}
     </select>
   </nav>
+  {#key mode}
+    <ExperienceEditor value={preset} onchange={next=>{edits[mode]=next;}} onreset={()=>{delete edits[mode];resetCamera();}} />
+  {/key}
+  {#if spatial || grouping==='auto'}
+    <div class="timeline">
+      {#if grouping==='auto'}<span>Detail level: {level} · {zoom.toFixed(1)}×</span>{/if}
+      {#if spatial}
+        <strong>Spatial camera</strong>
+        <button aria-label="Rotate left" onclick={()=>rotate(-.35,0)}>←</button>
+        <button aria-label="Rotate right" onclick={()=>rotate(.35,0)}>→</button>
+        <button aria-label="Tilt up" onclick={()=>rotate(0,-.25)}>↑</button>
+        <button aria-label="Tilt down" onclick={()=>rotate(0,.25)}>↓</button>
+        <button onclick={resetCamera}>Reset camera</button>
+      {/if}
+    </div>
+  {/if}
   {#if frames.length>1}
     <div class="timeline">
       <button onclick={()=>{if(current===frames.length-1) seek(0); playing=!playing;}}>{playing?'Pause':'Play observations'}</button>
@@ -164,11 +198,11 @@
     <div class="stage">
       {#if shown.nodes.length}
         {#key mode+':'+scope+':'+grouping}
-          <GraphViewport {scene} {color} linkColor={(kind,node)=>kind==='depends'?'#ffbd68':color(node)} {selected} {highlight} {changed} observation={frame?.snapshot.revision} links={clusters?undefined:links} onselect={id=>{selected=id;limit=40;}} style={views[mode].style}/>
+          <GraphViewport {scene} {color} linkColor={(kind,node)=>kind==='depends'?'#ffbd68':color(node)} {selected} {highlight} {changed} observation={frame?.snapshot.revision} links={clusters?undefined:links} onselect={id=>{selected=id;limit=40;}} style={preset.experience.style} onrotate={spatial?rotate:undefined} onzoom={z=>{zoom=z;}}/>
         {/key}
       {:else}<p>{busy?'Reading project journals…':`No ${mode==='Workers'?'named workers':mode==='Dependencies'?'work items':'records'} in this snapshot.`}</p>{/if}
     </div>
-    <aside>
+    <div class="inspector">
       {#if cluster && clusters}
         <button onclick={()=>selected=''}>← Groups</button>
         <h2>{cluster.label}</h2>
@@ -206,14 +240,23 @@
             {/each}
           </details>
         {/if}
-        <h3>{clusters?'Groups':'Records'} · {matches.length}</h3>
+        <h2>{clusters?'Groups':'Records'} · {matches.length}</h2>
         {#each matches.slice(0,limit) as n (n.id)}<button class="row" onclick={()=>{selected=n.id;limit=40;}}><i style:color={color(n)}>◆</i> {n.label}<small>{clusters?`${clusters.members.get(n.id)?.length} records`:n.kind} / {n.state} · {n.group ?? ''}</small></button>{/each}
         {#if matches.length>limit}<button onclick={()=>limit+=40}>Show more</button>{/if}
       {/if}
-    </aside>
+    </div>
   </div>
-  <footer><span>◆ Running / active</span><span>◆ Queued / waiting</span><span>◆ Blocked / failed / cancelled</span><span>◆ Project / intent</span><span>◆ Other</span></footer>
-  <p>{mode==='Workers'?'One tile per project-scoped worker reference. Status reflects visible attempts, not a heartbeat.':mode==='Dependencies'?'Arrows run from prerequisite to dependent work.':'Each cluster is a project. Lines connect intents, work, dependencies, attempts and assigned workers.'} Rings mark observed changes. Replay steps through up to 24 reads at one per second. Monitoring continues during replay. Drag to pan.</p>
+  <footer>
+    {#if preset.experience.palette}
+      {#each ['running','active','queued','waiting','blocked','failed'] as state}
+        <span style:color={color({id:'',kind:'work',label:'',state})}>◆ {state}</span>
+      {/each}
+    {:else}
+      <span>◆ Running / active</span><span>◆ Queued / waiting</span><span>◆ Blocked / failed / cancelled</span>
+    {/if}
+    <span style:color="#bc9cff">◆ Project / intent</span><span style:color="#73bddd">◆ Other</span>
+  </footer>
+  <p>{mode==='Workers'?'One reference per project and worker. Status reflects visible attempts, not a heartbeat.':mode==='Dependencies'?'Dependencies run from prerequisite to dependent work.':'The network links intents, work, dependencies, attempts and assigned workers.'} Rings mark observed changes. Replay steps through up to 24 reads at one per second. Monitoring continues during replay. {spatial?'Drag to rotate. Shift-drag to pan.':'Drag to pan.'}</p>
 </section>
 
 <style>
@@ -329,7 +372,7 @@
   }
   .stage { background: #06121e; }
   .stage p { display: grid; place-items: center; height: 100%; padding: 1rem; color: var(--muted); }
-  aside {
+  .inspector {
     border-left: 1px solid var(--stroke);
     background: #0b1926;
     overflow: auto;
@@ -338,8 +381,8 @@
   }
   input[type='search'] { width: 100%; background: #06111c; cursor: text; font-weight: 400; }
   input::placeholder { color: var(--muted); }
-  aside p { margin: .625rem 0; color: #bed1df; }
-  aside button:not(.row) { margin-block: .25rem; }
+  .inspector p { margin: .625rem 0; color: #bed1df; }
+  .inspector button:not(.row) { margin-block: .25rem; }
   h2 { font-size: 1.125rem; margin-top: .75rem; color: #f3fbff; }
   h3 {
     margin: 1rem 0 .25rem;
@@ -380,7 +423,7 @@
   }
   @media (max-width: 48rem) {
     .display { grid-template-columns: 100%; grid-template-rows: clamp(22rem, 52vh, 32rem) auto; height: auto; }
-    aside { height: 20rem; border-left: 0; border-top: 1px solid var(--stroke); }
+    .inspector { height: 20rem; border-left: 0; border-top: 1px solid var(--stroke); }
     nav select:first-of-type { margin-left: 0; }
     nav select { flex: 1 1 10rem; max-width: 100%; min-width: 0; }
     .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

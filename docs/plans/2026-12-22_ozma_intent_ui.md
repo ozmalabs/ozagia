@@ -132,6 +132,8 @@ Studio G7–G9 add bounded history, observed transition classification and local
 
 Studio G10–G12 provide graph aggregation with membership and link counts, observed-link animation and single-scope recording export and playback. The console restricts exports to one selected project after explicit confirmation. Files retain identifiers and labels and cannot be revoked. The data source remains sampled; a new relationship does not establish that a transfer occurred.
 
+G13–G15 add perspective projection, semantic zoom and local preset authoring. A display preset can change geometry and colors without changing the active mode's record types or granting access. Recording and preset exports remain separate. The embedded editor is a first host for the Studio format; it does not provide a general-purpose Studio project editor.
+
 These changes leave U4 blocked. Keep live routing and new browser writes disabled pending owner integration and qualification.
 
 ## Integrated migration order
