@@ -9,6 +9,7 @@ from pathlib import Path
 from ozagia.core import connected_fixture, enrollment, followup_history, media_delivery
 from ozagia.core.receipt_refresh import expiry_marker, renewal_plan
 from ozagia.core.renewal_review import _read, _unique
+from ozagia.core import renewal_review
 
 
 def _require(ok, detail):
@@ -22,6 +23,28 @@ def _read_json(path):
 
 def _canonical(value):
     return json.dumps(value, sort_keys=True, allow_nan=False)
+
+
+def _link_batches(before, changes, inventories, now):
+    """Reconstruct exactly one independently pinned result per expired batch."""
+    old = before["snapshot_digest"]
+    batches = [b for b in renewal_plan(before, old, now)["batches"] if b["phase"] == "expired"]
+    pending = {tuple(b["tasks"]): b for b in batches}
+    _require(pending and len(inventories) == len(pending), "batch inventory")
+    observed, reports = {}, []
+    for inventory in inventories:
+        spec = dict(inventory)
+        batch = pending.pop(tuple(spec.pop("tasks")), None)
+        _require(batch is not None, "batch scope")
+        proof = renewal_review.inspect_expired_bundle(snapshot=old, batch=batch, now=now, **spec)
+        for task in batch["tasks"]:
+            _require(task not in observed, "duplicate task")
+            observed[task] = proof["finished_at"]
+        reports.append(proof)
+    _require(
+        not pending and _canonical(observed) == _canonical(changes), "unbound observation time"
+    )
+    return reports
 
 
 def _compare(before, after, old_queue, queue, changed):
@@ -52,7 +75,14 @@ def _compare(before, after, old_queue, queue, changed):
 
 
 def inspect_rehearsal(
-    prior, stage, state, *, load, project, clock=lambda: datetime.now(timezone.utc)
+    prior,
+    stage,
+    state,
+    *,
+    load,
+    project,
+    clock=lambda: datetime.now(timezone.utc),
+    inventories=None,
 ):
     """The host supplies trusted importers and projector. No binding or receipt is issued."""
     prior, stage, state = map(Path, (prior, stage, state))
@@ -86,6 +116,7 @@ def inspect_rehearsal(
     fresh = [r for r in new["ci"] if _canonical(rows.get(r["task"])) != _canonical(r)]
     binding = expiry_marker(root, old["ci"], fresh, clock())
     changes = {r["task"]: r["observed_at"] for r in fresh}
+    proofs = None if inventories is None else _link_batches(before, changes, inventories, clock())
     _require(
         _canonical(
             dict(
@@ -139,13 +170,20 @@ def inspect_rehearsal(
     )
     _require(
         enrollment.inspect_enrollment(state, after, complete=True) == enrollment_report
-        and followup_history.audit(state, snapshot, _read_json(state / 'latest.json')) == history
-        and _canonical(_read_json(state / 'review.json')) == _canonical(review)
+        and followup_history.audit(state, snapshot, _read_json(state / "latest.json")) == history
+        and _canonical(_read_json(state / "review.json")) == _canonical(review)
         and _canonical(project(after)) == _canonical(queue)
-        and not destination.exists() and not destination.is_symlink(),
-        'changed rehearsal',
+        and not destination.exists()
+        and not destination.is_symlink(),
+        "changed rehearsal",
     )
     now = clock()
+    if proofs is not None:
+        _require(
+            _canonical(_link_batches(before, changes, inventories, now)) == _canonical(proofs),
+            "changed verifier observations",
+        )
+        now = clock()
     _require(
         json.dumps(load(stage / "portfolio.json")) == json.dumps(imported)
         and binding == expiry_marker(root, old["ci"], fresh, now)
@@ -154,7 +192,7 @@ def inspect_rehearsal(
     )
     plan = renewal_plan(after, snapshot, now)
     _require(all(b["phase"] != "expired" for b in plan["batches"]), "expired candidate")
-    return dict(
+    report = dict(
         snapshot=snapshot,
         graph=pair[0],
         queue=pair[1],
@@ -170,3 +208,6 @@ def inspect_rehearsal(
         dispatch_authorized=False,
         live_handover=False,
     )
+    if proofs is not None:
+        report["observations"] = proofs
+    return report

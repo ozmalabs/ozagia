@@ -34,3 +34,14 @@ importer's field order and the final manifest path, matching publication.
 Do not count those as passing checks. The host must separately authenticate
 the fresh evidence, verify the current owner and review the snapshot and
 media inputs. Recheck all mutable inputs before any authorized publication.
+
+For a comparison with the original verifier output, supply `inventories=` as
+a list of host-selected dictionaries. Each contains `tasks` (an exact ordered
+expired batch) and the `inspect_expired_bundle` arguments `record`, `folder`,
+`root`, `verifier`, `pins`, `artifacts`, `repos`, `check_results` and
+`record_sha256`. Never derive these pins or paths from the staged manifest.
+The inspector reconstructs the old batch and snapshot, checks each staged
+timestamp against the recorded finish time and repeats the inspection after
+the journal checks. Missing, duplicate or changed batches fail. Without these
+inputs the report omits `observations` and only checks the rehearsal. Neither
+mode authenticates the operator or accepts a successor.

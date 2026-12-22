@@ -106,7 +106,31 @@ def test_unrelated_edit_rejected(tmp_path, monkeypatch):
 
 def test_history_changes_during_review(tmp_path, monkeypatch):
     inspect, _, _ = rehearsal(tmp_path, monkeypatch)
-    history = iter(['first', 'changed'])
-    monkeypatch.setattr(rr.followup_history, 'audit', lambda *args: next(history))
-    with pytest.raises(ValueError, match='changed rehearsal'):
+    history = iter(["first", "changed"])
+    monkeypatch.setattr(rr.followup_history, "audit", lambda *args: next(history))
+    with pytest.raises(ValueError, match="changed rehearsal"):
         inspect()
+
+
+def test_link_post_expiry_observations_to_exact_candidate(tmp_path, monkeypatch):
+    inspect, imported, _ = rehearsal(tmp_path, monkeypatch)
+    finished = imported["ci_evidence"]["p:t"]["observed_at"]
+    specs = [dict(tasks=["p:t"], verifier="sdk")]
+    calls = []
+
+    def observe(**kwargs):
+        calls.append(kwargs)
+        return dict(finished_at=finished, record_sha256="a" * 64)
+
+    monkeypatch.setattr(rr.renewal_review, "inspect_expired_bundle", observe)
+    report = inspect(inventories=specs)
+    assert len(calls) == 2 and calls[0]["snapshot"] == "0" * 64
+    assert calls[0]["batch"]["phase"] == "expired"
+    assert report["observations"] == [dict(finished_at=finished, record_sha256="a" * 64)]
+    assert report["approval"] is None and report["dispatch_authorized"] is False
+    for invalid in ([], specs * 2, [dict(tasks=["p:other"])]):
+        with pytest.raises(ValueError, match="batch"):
+            inspect(inventories=invalid)
+    finished = "2025-01-01T00:00:00+00:00"
+    with pytest.raises(ValueError, match="observation time"):
+        inspect(inventories=specs)
