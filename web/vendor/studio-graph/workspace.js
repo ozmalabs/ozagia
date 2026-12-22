@@ -36,8 +36,14 @@ export function parseWorkspace(text) {
     const value = JSON.parse(text);
     const hasShots = value != null && Object.hasOwn(value, 'shots');
     const hasEnvironment = value != null && Object.hasOwn(value, 'environment');
-    const optional = ['shots', 'environment', 'scenes', 'landmarks', 'behaviors'].filter(k => value && Object.hasOwn(value, k));
+    const optional = ['shots', 'environment', 'scenes', 'landmarks', 'behaviors', 'timeline'].filter(k => value && Object.hasOwn(value, k));
     exact(value, ['schema', 'preset', 'comparison', 'camera', ...optional]);
+    if (value.timeline !== undefined) {
+        const t = value.timeline;
+        exact(t, ['enabled', 'duration', 'color']);
+        if (typeof t.enabled !== 'boolean' || !Number.isInteger(t.duration) || t.duration < 100 || t.duration > 3000 || typeof t.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(t.color))
+            throw Error('Invalid timeline');
+    }
     if (value.behaviors !== undefined)
         value.behaviors = parseBehaviors(value.behaviors);
     if (value.landmarks !== undefined) {
@@ -79,4 +85,16 @@ export function serializeWorkspace(value) {
     const text = JSON.stringify(value);
     parseWorkspace(text);
     return text;
+}
+export const worldRequirements = ['landmarks/v1', 'materials/v1', 'scenes/v1'];
+export function parseAuthoredWorld(raw, supported) {
+    exact(raw, ['schema', 'revision', 'required', 'landmarks', 'materials', 'scenes']);
+    const v = raw;
+    if (v.schema !== 'org.ozma.authored-world/1' || v.revision !== 1 || !Array.isArray(v.required) || v.required.length !== 3 ||
+        !worldRequirements.every((k, i) => supported.has(k) && v.required[i] === k) || ![v.landmarks, v.materials, v.scenes].every(Array.isArray))
+        throw Error('Invalid authored world');
+    const parsed = parseWorkspace(JSON.stringify({ schema: 'ozma.workspace/v1', comparison: null, camera: { zoom: 1, panX: 0, panY: 0, yaw: 0, pitch: 0 },
+        preset: { schema: 'ozma.graph-preset/v1', name: 'World', experience: { schema: 'ozma.experience/v1', layout: 'spatial', style: 'stars' } },
+        landmarks: v.landmarks, behaviors: v.materials, scenes: v.scenes }));
+    return { ...v, required: [...worldRequirements], landmarks: parsed.landmarks, materials: parsed.behaviors, scenes: parsed.scenes };
 }

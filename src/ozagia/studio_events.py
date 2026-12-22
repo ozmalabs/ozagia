@@ -21,6 +21,9 @@ from ozagia.studio_cursor import read_cursor
 
 MAX_EVENTS = 500
 
+class _Changed(ValueError):
+    """Concurrent appends can invalidate a projection without revoking access."""
+
 
 def _registration(root: Path, project: str):
     rows = [r for r in active_registrations(root) if r.project_id == project]
@@ -40,11 +43,11 @@ def _snapshot(root: Path, project: str, registration, db: sqlite3.Connection) ->
     store = OutcomeStore(registration.root, state_dir=registration.state_dir)
     scan = _scan_journal(store.journal)
     if scan.torn_bytes or scan.cursor != row['source']['cursor']:
-        raise ValueError('journal changed during event projection')
+        raise _Changed('journal changed during event projection')
     head = db.execute('SELECT seq,prefix FROM cursor WHERE project=?', (project,)).fetchone()
     expected = (scan.cursor, scan.records[-1].record_hash) if scan.records else None
     if head != expected:
-        raise ValueError('cursor head does not match journal')
+        raise _Changed('cursor head does not match journal')
     stored = db.execute('SELECT seq,kind FROM events WHERE project=? ORDER BY seq', (project,))
     events = []
     seen = 0
@@ -58,7 +61,7 @@ def _snapshot(root: Path, project: str, registration, db: sqlite3.Connection) ->
         if record.intent_id in linked:
             events.append({'seq': seq, 'kind': kind})
     if seen != len(scan.records):
-        raise ValueError('journal changed while reading the durable cursor')
+        raise _Changed('journal changed while reading the durable cursor')
     omitted = max(0, len(events) - MAX_EVENTS)
     events = events[-MAX_EVENTS:]
     nodes = [{'id': f'event:{e["seq"]}', 'seq': e['seq'], 'kind': e['kind'], 'group': project,
@@ -107,7 +110,14 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
             while True:
                 if previous is not None:
                     read_cursor(root, project_id, once=True)
-                graph, omitted = _snapshot(root, project_id, registration, db)
+                for attempt in range(4):
+                    try:
+                        graph, omitted = _snapshot(root, project_id, registration, db)
+                        break
+                    except _Changed:
+                        if attempt == 3:
+                            raise
+                        read_cursor(root, project_id, once=True)
                 if (graph, omitted) != previous:
                     revision += 1
                     if not 0 < revision < 2**53:

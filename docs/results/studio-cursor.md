@@ -12,7 +12,15 @@ intent/attempt identifiers, and actor/private identifiers are not copied. Each
 batch and its sequence cursor commit atomically. A restart verifies the active
 registration binding and the full journal prefix through the saved cursor;
 truncation, prefix edits, incomplete tails, or registration revocation fail closed.
-The journal is verified in full on each scan, with up to 500 events per commit.
+New databases and detected replacement/rotation use full journal validation. Once
+a durable cursor has a verified byte-offset anchor, later appends are validated
+incrementally after rehashing the prior bytes in bounded chunks. Prefix I/O is
+linear in journal length; only new records require JSON parsing and semantic
+validation (canonical encoding, record envelope/hash, sequence and chain
+continuity), in batches of up to 500 events per commit. The database transaction
+atomically advances both the redacted rows and the byte offset. A malformed or
+incomplete append, changed file identity, truncation, prefix edit, or revocation
+fails closed; concurrent appends are picked up on the next bounded pass.
 The cursor retains event metadata for the entire registered journal, including
 unlinked intents, and survives archive. This owner-local history is separate
 from Studio's filtered, sampled graph feed. Do not distribute the database.

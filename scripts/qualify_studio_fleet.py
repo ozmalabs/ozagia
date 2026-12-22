@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+import resource
 
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_registry import add_project
@@ -69,17 +70,22 @@ async def exercise(root: Path, count: int, seconds: int = 0) -> dict:
         active = observe(count)
         started = time.monotonic()
         rounds = 0
+        samples = []
+        interval = max(1, seconds / 240)
         while time.monotonic()-started < seconds:
             for _, store, _ in owners:
                 store.add_work('fixture', 'Disposable observation', work_id=f'pulse-{rounds}')
             check_events()
-            observe(count)
+            projection = observe(count)
+            samples.append({'seconds': round(time.monotonic()-started, 2),
+                            'projection_seconds': projection['projection_seconds'],
+                            'peak_rss_native_units': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss})
             rounds += 1
-            await asyncio.sleep(1)
+            await asyncio.sleep(min(interval, max(0, seconds-(time.monotonic()-started))))
         release.set()
     check_events()
     return {'fixture': 'disposable asyncio workers, eight isolated journals', 'active': active,
-            'seconds': seconds, 'rounds': rounds, 'finished': observe(0)}
+            'seconds': seconds, 'rounds': rounds, 'samples': samples, 'finished': observe(0)}
 
 
 if __name__ == '__main__':

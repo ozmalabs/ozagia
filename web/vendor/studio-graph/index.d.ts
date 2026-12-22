@@ -33,4 +33,7 @@ export * from './workload-contract.js';
 export * from './particles.js';
 export * from './regions.js';
 export * from './trends.js';
+export * from './timeline.js';
+export * from './budget.js';
+export * from './boundaries.js';
 export * from './behaviors.js';

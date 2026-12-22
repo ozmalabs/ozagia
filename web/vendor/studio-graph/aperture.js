@@ -1,9 +1,10 @@
+import { resourceFields } from './model.js';
 const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const safeCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const text = (value) => typeof value === 'string' && value.length > 0;
 const hasOnly = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
 function safeNode(value) {
-    if (!record(value) || !hasOnly(value, ['id', 'label', 'kind', 'state', 'group', 'seq', 'detail', 'metrics']) ||
+    if (!record(value) || !hasOnly(value, ['id', 'label', 'kind', 'state', 'group', 'seq', 'detail', 'metrics', 'resources']) ||
         !text(value.id) || typeof value.label !== 'string' || typeof value.kind !== 'string' ||
         (value.state !== undefined && typeof value.state !== 'string') ||
         (value.group !== undefined && typeof value.group !== 'string') ||
@@ -18,6 +19,12 @@ function safeNode(value) {
         result.group = value.group;
     if (value.seq !== undefined)
         result.seq = value.seq;
+    if (value.resources !== undefined) {
+        const r = value.resources;
+        if (value.kind !== 'worker' || !record(r) || !hasOnly(r, resourceFields) || !resourceFields.every(k => Object.hasOwn(r, k) && (r[k] === null || safeCount(r[k]))))
+            throw Error('Invalid worker resources');
+        result.resources = { ...r };
+    }
     if (value.metrics !== undefined) {
         if (!record(value.metrics) || !hasOnly(value.metrics, ['running', 'queued', 'attempts']) ||
             !safeCount(value.metrics.running) || !safeCount(value.metrics.queued) || !safeCount(value.metrics.attempts) ||

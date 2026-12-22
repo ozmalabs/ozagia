@@ -1,4 +1,6 @@
 /** Data in, geometry out. IDs are opaque and stable across revisions of a source. */
+export declare const resourceFields: readonly ["thread_cpu_ns", "process_peak_rss_bytes", "gpu_memory_bytes", "input_tokens", "output_tokens"];
+export type Resources = Record<typeof resourceFields[number], number | null>;
 export type Node = {
     id: string;
     label: string;
@@ -7,6 +9,7 @@ export type Node = {
     group?: string;
     seq?: number;
     detail?: string;
+    resources?: Resources;
     metrics?: {
         running: number;
         queued: number;

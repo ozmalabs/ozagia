@@ -6,6 +6,25 @@ from ozagia.core.project_registry import add_project, archive_project
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.studio_cursor import read_cursor
 
+def test_incremental_append_rechecks_prefix_and_serializes_readers(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from ozagia import studio_cursor
+    project = tmp_path / 'project'
+    project.mkdir()
+    add_project(tmp_path, 'demo', 'Demo', project)
+    store = OutcomeStore(project)
+    store.submit_intent('private', intent_id='i')
+    path = read_cursor(tmp_path, 'demo', once=True)
+    store.link_project('i', 'demo')
+    monkeypatch.setattr(studio_cursor, '_scan_journal', lambda _: pytest.fail('unexpected replay'))
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(lambda _: read_cursor(tmp_path, 'demo', once=True), range(2))) == [path, path]
+    with sqlite3.connect(path) as db:
+        assert db.execute('select count(*) from events').fetchone() == (2,)
+    store.journal.write_bytes(store.journal.read_bytes().replace(b'private', b'changed'))
+    with pytest.raises(ValueError, match='prefix changed'):
+        read_cursor(tmp_path, 'demo', once=True)
+
 
 def test_incremental_cursor_restart_redaction_and_invalidation(tmp_path):
     owner, project = tmp_path / 'owner', tmp_path / 'project'

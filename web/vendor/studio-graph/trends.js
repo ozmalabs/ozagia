@@ -4,6 +4,7 @@ export class Trends {
     stream;
     revision;
     values = new Map();
+    usage = new Map();
     accept(input) {
         let snapshot;
         try {
@@ -25,6 +26,19 @@ export class Trends {
                 this.clear();
             return;
         }
+        const retained = new Set();
+        for (const n of snapshot.graph.nodes)
+            if (n.resources) {
+                retained.add(n.id);
+                const rows = this.usage.get(n.id) ?? [];
+                rows.push({ ...n.resources, revision: snapshot.revision });
+                if (rows.length > 60)
+                    rows.shift();
+                this.usage.set(n.id, rows);
+            }
+        for (const id of this.usage.keys())
+            if (!retained.has(id))
+                this.usage.delete(id);
         const current = new Map(snapshot.graph.nodes.filter(n => n.kind === 'worker' && n.metrics).map(n => [n.id, n.metrics]));
         for (const id of this.values.keys())
             if (!current.has(id))
@@ -40,7 +54,8 @@ export class Trends {
         this.revision = snapshot.revision;
     }
     series(id) { return (this.values.get(id) ?? []).map(sample => ({ ...sample })); }
-    clear() { this.stream = undefined; this.revision = undefined; this.values.clear(); }
+    resources(id) { return (this.usage.get(id) ?? []).map(r => ({ ...r })); }
+    clear() { this.stream = undefined; this.revision = undefined; this.values.clear(); this.usage.clear(); }
     sameStream(a, b) {
         return a.source === b.source && a.id === b.id && a.scope === b.scope && a.generation === b.generation;
     }

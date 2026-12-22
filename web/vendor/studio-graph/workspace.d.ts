@@ -44,8 +44,22 @@ export type Workspace = {
     scenes?: SceneCut[];
     landmarks?: Landmark[];
     behaviors?: Behavior[];
+    timeline?: {
+        enabled: boolean;
+        duration: number;
+        color: string;
+    };
 };
 export declare function parseWorldView(raw: unknown, capabilities: ReadonlySet<string>): WorldView;
 export declare function parseWorkspace(text: string): Workspace;
 export declare function serializeWorkspace(value: Workspace): string;
+export declare const worldRequirements: readonly ["landmarks/v1", "materials/v1", "scenes/v1"];
+export declare function parseAuthoredWorld(raw: unknown, supported: ReadonlySet<string>): {
+    required: ("landmarks/v1" | "materials/v1" | "scenes/v1")[];
+    landmarks: Landmark[];
+    materials: Behavior[];
+    scenes: SceneCut[];
+    schema: string;
+    revision: number;
+};
 export {};

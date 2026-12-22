@@ -1,3 +1,5 @@
+/** Data in, geometry out. IDs are opaque and stable across revisions of a source. */
+export const resourceFields = ['thread_cpu_ns', 'process_peak_rss_bytes', 'gpu_memory_bytes', 'input_tokens', 'output_tokens'];
 export function validate(graph) {
     const ids = new Set();
     for (const n of graph.nodes) {

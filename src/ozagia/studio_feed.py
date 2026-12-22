@@ -28,7 +28,7 @@ def _registration(root: Path, project: str):
     return matches[0]
 
 
-def _graph(root: Path, project: str, registration=None) -> dict:
+def _graph(root: Path, project: str, registration=None, *, worker_resources=None) -> dict:
     current = _registration(root, project)
     if registration is not None and current != registration:
         raise ValueError('project registration changed')
@@ -79,6 +79,18 @@ def _graph(root: Path, project: str, registration=None) -> dict:
             'queued': sum(nodes[aid]['state'] == 'queued' for aid in attempts),
             'attempts': len(attempts),
         }
+        if worker_resources is not None:
+            # The callback receives only the already-projected visible node ID.
+            try:
+                resources = worker_resources(key)
+            except Exception:
+                resources = None
+            if isinstance(resources, dict) and set(resources) == {
+                    'thread_cpu_ns', 'process_peak_rss_bytes', 'gpu_memory_bytes',
+                    'input_tokens', 'output_tokens'} and all(
+                    value is None or type(value) is int and 0 <= value < 2**53
+                    for value in resources.values()):
+                nodes[key]['resources'] = dict(resources)
         for aid in attempts:
             edge(key, aid, 'assigned')
     return {'nodes': sorted(nodes.values(), key=lambda n: n['id']),
@@ -112,7 +124,7 @@ def _replace(path: Path, content: bytes) -> None:
         Path(name).unlink(missing_ok=True)
 
 
-def publish(owner: str | Path, project_id: str, *, once: bool = False, interval: float = 2.0, watch: bool = False, resources: bool = False) -> Path:
+def publish(owner: str | Path, project_id: str, *, once: bool = False, interval: float = 2.0, watch: bool = False, resources: bool = False, worker_resources=None) -> Path:
     root = Path(owner).expanduser().resolve(strict=True)
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}', project_id):
         raise ValueError('invalid project ID')
@@ -147,7 +159,9 @@ def publish(owner: str | Path, project_id: str, *, once: bool = False, interval:
                 if resources:
                     started = time.monotonic_ns()
                     cpu = time.process_time_ns()
-                graph = _graph(root, project_id, registration)
+                graph = _graph(root, project_id, registration, worker_resources=worker_resources)
+                if _registration(root, project_id) != registration:
+                    raise ValueError('project registration changed')
                 if resources:
                     import resource
                     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss

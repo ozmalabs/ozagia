@@ -20,6 +20,16 @@ export declare function worldAnchor(id: string): {
     y: number;
     z: number;
 };
+/** Invert the projection at constant camera depth; stop at the authored cube. */
+export declare function dragAnchor(origin: {
+    x: number;
+    y: number;
+    z: number;
+}, dx: number, dy: number, width: number, height: number, zoom: number, angle: Angle): {
+    x: number;
+    y: number;
+    z: number;
+};
 export declare function setWorldAnchor(id: string, position: {
     x: number;
     y: number;

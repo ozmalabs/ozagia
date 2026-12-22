@@ -19,7 +19,8 @@ events are displayed. Omission counts describe the clipped linked history.
 The project ID is visible, and sequence gaps can reveal intervening activity.
 Use an owner-approved audience. Edges mean observed order, not causality.
 Each refresh rechecks the complete journal and cursor. An inconsistent read
-stops the publisher and removes the file; restart after the source stabilizes.
+caused by a changed journal head is retried up to three times. Persistent
+inconsistency stops the publisher and removes the file; restart after the source stabilizes.
 
 ## Disposable multi-project exercise
 
@@ -29,3 +30,10 @@ checked both the event and worker projections, including revision advancement
 on publisher restart. A local run completed 62 rounds and reported zero running
 attempts after cleanup. This exercises local storage and projection with test
 data. It does not establish sustained production or inference capacity.
+
+For G74, `python scripts/qualify_studio_fleet.py --workers 256 --seconds 7200`
+runs with eight disposable journals for two hours. Long runs space observations
+to a maximum of 240 rounds. The JSON report includes projection durations and
+process peak RSS (KiB on Linux). Keep `OZAGIA_STATE_DIR` unset. For separate
+source withdrawal and recovery checks, run `node graph/soak.mjs 7200` from a
+built Studio checkout. Both exercises generate synthetic load.

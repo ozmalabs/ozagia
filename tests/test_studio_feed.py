@@ -127,7 +127,7 @@ def test_history_rolls_over_and_once_removes_abandoned_history(tmp_path, monkeyp
     path = tmp_path / '.ozagia/studio/demo.json'
     history = path.with_suffix('.json.history')
     revisions = iter(range(35))
-    monkeypatch.setattr(studio_feed, '_graph', lambda *_: {
+    monkeypatch.setattr(studio_feed, '_graph', lambda *_, worker_resources=None: {
         'nodes': [{'id': 'x', 'label': 'X', 'kind': 'work', 'seq': next(revisions)}], 'edges': []})
 
     def observe(_):
