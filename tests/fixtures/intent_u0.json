@@ -1,0 +1,17 @@
+{
+  "schema": "ozagia.intent_u0_trace.v1",
+  "redaction": "Disposable local project and synthetic identifiers; no credentials, paths, user content, or production records.",
+  "owner": "POST /api/decision/record -> _record_project_decision -> OutcomeStore canonical journal",
+  "traces": [
+    {"case": "authorized_commit", "request": "valid local-token decision for pending linked gate and current revision", "result": "201; one canonical decision receipt; no downstream effect"},
+    {"case": "unauthorized_viewer", "request": "signed-in viewer without project approver role", "result": "403; no decision record"},
+    {"case": "stale_review", "request": "signed assurance binding for changed gate/revision/policy", "result": "409 stale_assurance; caller must review again"},
+    {"case": "lost_reply", "request": "owner commits but response is lost; exact request retried", "result": "same decision can be recognized and idempotency protects journal; no explicit operation-status/reconciliation endpoint demonstrated"}
+  ],
+  "recovery_gaps_for_u1_u2": [
+    "No explicit durable pending/unknown operation identity or status query was found at the route; UI must not treat transport failure as rejection or success.",
+    "Retry safety depends on identical decision arguments and idempotency key; changing rationale/key after an ambiguous response needs an owner-level reconciliation contract.",
+    "U1 should bind intent to exact task, target and revisions and represent unknown outcome; U2 should test disconnect-after-commit, reconnect, duplicate events, remount and revocation against disposable state.",
+    "Local token confirmation relies on interactive terminal phrase; browser bridge must not assume that generic UI confirmation is equivalent. Signed OIDC path has assurance digest and reauth/physical gates."
+  ]
+}

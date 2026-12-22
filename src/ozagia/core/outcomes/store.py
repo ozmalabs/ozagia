@@ -4339,6 +4339,11 @@ class OutcomeStore:
                     != expected_revision):
                 raise OutcomeStaleError(
                     "event pin revision is no longer current")
+            if (kind.startswith("project_work.")
+                    and data.get("revision_hash")
+                    != materialized.current_revision.revision_hash):
+                raise OutcomeStaleError(
+                    "project work event pin revision is no longer current")
             if kind == "grant.revoked":
                 revocation = data.get("epoch", 1)
                 targets = data.get("targets") or []

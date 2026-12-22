@@ -1,0 +1,13 @@
+{
+  "schema": "ozagia.interface_intent.project_decision.v1",
+  "application": "ozagia.project",
+  "task": "project.decision.record",
+  "target": "gate:fixture-17",
+  "revision": "4",
+  "guards": ["pending_current_gate", "active_project_link", "authorized_approver", "exact_review_binding"],
+  "context": [{"role":"scope","required":true},{"role":"target","required":true},{"role":"decision","required":true},{"role":"consequences","required":true}],
+  "phases": ["browse", "select", "inspect", "draft", "review", "confirm", "pending", "recorded", "rejected", "unknown"],
+  "outcomes": ["recorded", "rejected", "unknown"],
+  "cases": {"admitted_for_presentation":{"stable_identity":true,"accessible_context":true,"controls_visible":true,"keyboard_path":true}},
+  "limitations": ["read only"]
+}

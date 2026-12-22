@@ -1,0 +1,35 @@
+{
+  "schema": "ozagia.intent.p0.fixture.v1",
+  "purpose": "Offline contract map for the existing disposable human-only project workflow; values are synthetic.",
+  "scenario": {
+    "project_id": "local",
+    "intent_id": "intent-p0-human",
+    "request": "Prepare a release checklist and have a person review it.",
+    "criteria": ["Checklist is reviewed by a person"],
+    "human_assignee": "person:reviewer-1",
+    "blocker": "Waiting for the reviewer",
+    "priority": "high",
+    "evidence": "Reviewer inspected the checklist",
+    "review_decision": "approved"
+  },
+  "actual_operations": {
+    "create_or_select_work": ["POST /api/intent/create", "POST /api/project-link", "POST /api/work/add"],
+    "read": ["GET /api/projects", "GET /api/intent/revision-detail", "GET /api/project/intent-events", "GET /api/project/return-to-work"],
+    "record_human_evidence": "POST /api/evidence/record (local console requires TTY confirmation)",
+    "review_gate": ["POST /api/approval/request", "POST /api/decision/record (approver role; local console requires exact TTY confirmation)"],
+    "available_work_transitions": ["POST /api/work/start", "POST /api/work/finish", "POST /api/work/cancel", "POST /api/work/interrupt"]
+  },
+  "unsupported_or_not_equivalent": {
+    "human_assignment": "No person-assignee work field or operation found. queue-attempt is a worker assignment mechanism and must not be treated as human assignment.",
+    "priority": "No priority field or reprioritization operation found.",
+    "blocker": "Work has dependency and lifecycle states; no independent human blocker record/operation found.",
+    "review": "Approval gates review an action/effect (and may require validation evidence); they are not generic human task review status."
+  },
+  "safety": {
+    "disposable_only": true,
+    "network_or_live_services": false,
+    "worker_dispatch": false,
+    "model_calls": false,
+    "write_boundary": "pytest tmp_path project and its outcome journal"
+  }
+}
