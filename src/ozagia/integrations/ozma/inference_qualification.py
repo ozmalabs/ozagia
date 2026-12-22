@@ -146,7 +146,7 @@ def qualify(rows, outcomes, *, min_samples=10):
     }
 
 
-def replay(usage, journal, *, principal, min_samples=10, mesh=None):
+def _load_run(usage, journal, *, principal, mesh=None):
     """Join trusted project-runner exports or a read-only mesh ledger.
 
     The caller authenticates both files. Journal integrity alone is not proof of
@@ -173,10 +173,11 @@ def replay(usage, journal, *, principal, min_samples=10, mesh=None):
                     request=req,
                     reserved=reserved,
                     actual=actual,
+                    decision=json.loads(body, object_pairs_hook=_unique),
                     receipt=json.loads(receipt, object_pairs_hook=_unique) if receipt else None,
                 )
-                for req, reserved, actual, receipt in db.execute(
-                    "SELECT request,reserved,actual,receipt FROM inference_orders WHERE mesh=? AND principal=?",
+                for req, reserved, actual, receipt, body in db.execute(
+                    "SELECT request,reserved,actual,receipt,body FROM inference_orders WHERE mesh=? AND principal=?",
                     (mesh, principal),
                 )
             ]
@@ -242,8 +243,8 @@ def replay(usage, journal, *, principal, min_samples=10, mesh=None):
         telemetry = detail.get("worker_telemetry")
         if telemetry is not None and not isinstance(telemetry, dict):
             raise ValueError("Invalid worker telemetry")
-        if telemetry and telemetry.get('mesh_requests_invalid'):
-            raise ValueError('Invalid worker request IDs')
+        if telemetry and telemetry.get("mesh_requests_invalid"):
+            raise ValueError("Invalid worker request IDs")
         ids = (telemetry or {}).get("mesh_requests", [request])
         if telemetry and "mesh_requests" in telemetry:
             from ozagia.harness.project_runner import mesh_requests
@@ -258,12 +259,95 @@ def replay(usage, journal, *, principal, min_samples=10, mesh=None):
             outcomes[ident] = dict(
                 policy=detail["policy"],
                 attempt=request,
+                work=p["work_id"],
                 trajectory=f"{record.intent_id}:{p['revision_hash']}:{p['work_id']}",
                 sequence=len(outcomes),
                 verified=passed,
                 evidence=item.record_id,
             )
-    return qualify(rows, outcomes, min_samples=min_samples)
+    return rows, outcomes
+
+
+def replay(usage, journal, *, principal, min_samples=10, mesh=None, timing=False):
+    """Qualify a single trusted run, optionally including invocation timing errors."""
+    rows, outcomes = _load_run(usage, journal, principal=principal, mesh=mesh)
+    report = qualify(rows, outcomes, min_samples=min_samples)
+    if timing:
+        from .inference_timing import timing_report
+
+        report["timing"] = timing_report(rows, min_samples=min_samples)
+    return report
+
+
+def compare_runs(manifest):
+    """Pair explicitly matched tasks from operator-authenticated, isolated runs.
+
+    Input paths are relative to the trusted manifest. Each run must pin one
+    runner policy and map every verified work ID to an operator-defined case.
+    """
+    from .inference_comparison import compare
+    from ._delta.inference_routing import _unique
+
+    path = Path(manifest).resolve(strict=True)
+    spec = json.loads(path.read_bytes(), object_pairs_hook=_unique)
+    samples = []
+    if (
+        not isinstance(spec, dict)
+        or set(spec) - {"baseline", "runs", "min_pairs"}
+        or not isinstance(spec.get("runs"), list)
+    ):
+        raise ValueError("Invalid comparison manifest")
+    for run in spec["runs"]:
+        if not isinstance(run, dict) or set(run) - {
+            "usage",
+            "journal",
+            "principal",
+            "mesh",
+            "policy",
+            "cases",
+        }:
+            raise ValueError("Invalid comparison run")
+        rows, outcomes = _load_run(
+            path.parent / run["usage"],
+            path.parent / run["journal"],
+            principal=run["principal"],
+            mesh=run.get("mesh"),
+        )
+        summary = qualify(rows, outcomes)
+        if set(summary["policies"]) != {run["policy"]} or set(run["cases"]) != {
+            o["work"] for o in outcomes.values()
+        }:
+            raise ValueError("Expected one pinned policy and complete case mapping")
+        grouped = defaultdict(dict)
+        for ident, outcome in outcomes.items():
+            grouped[outcome["work"]][ident] = outcome
+        by_id = {r["request"]: r for r in rows}
+        for work, group in grouped.items():
+            if len({o["trajectory"] for o in group.values()}) != 1:
+                raise ValueError("Case spans multiple revisions")
+            totals = qualify([by_id[k] for k in group if k in by_id], group)["policies"][
+                run["policy"]
+            ]
+            samples.append(
+                dict(
+                    policy=run["policy"],
+                    case=run["cases"][work],
+                    verified=bool(totals["verified_final"]) if totals["complete"] else None,
+                    **{
+                        key: totals[key]
+                        for key in (
+                            "input_tokens",
+                            "output_tokens",
+                            "elapsed_ms",
+                            "actual_micro_usd",
+                        )
+                    },
+                )
+            )
+    policies = {s["policy"] for s in samples}
+    if spec.get("baseline") not in policies or len(policies) < 2:
+        raise ValueError("Expected a baseline and at least one candidate policy")
+    return compare(samples, baseline=spec["baseline"], min_pairs=spec.get("min_pairs", 10))
 
 
 if __name__ == "__main__":
@@ -272,15 +356,29 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Summarize a trusted project-runner journal and mesh usage."
     )
-    parser.add_argument("usage")
-    parser.add_argument("journal")
-    parser.add_argument("--principal", required=True)
+    parser.add_argument("usage", nargs="?")
+    parser.add_argument("journal", nargs="?")
+    parser.add_argument("--principal")
+    parser.add_argument(
+        "--timing",
+        action="store_true",
+        help="Compare recorded latency forecasts with settled durations",
+    )
+    parser.add_argument(
+        "--compare", metavar="MANIFEST", help="Compare explicitly paired case exports"
+    )
     parser.add_argument(
         "--mesh", help="Read this mesh from an existing SQLite ledger instead of a JSON export"
     )
     args = parser.parse_args()
-    print(
-        json.dumps(
-            replay(args.usage, args.journal, principal=args.principal, mesh=args.mesh), indent=2
+    if args.compare:
+        if any((args.usage, args.journal, args.principal, args.mesh, args.timing)):
+            parser.error("Use --compare alone")
+        result = compare_runs(args.compare)
+    else:
+        if not all((args.usage, args.journal, args.principal)):
+            parser.error("Supply usage, journal and --principal")
+        result = replay(
+            args.usage, args.journal, principal=args.principal, mesh=args.mesh, timing=args.timing
         )
-    )
+    print(json.dumps(result, indent=2))

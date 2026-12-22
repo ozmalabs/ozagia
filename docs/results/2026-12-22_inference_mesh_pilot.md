@@ -33,3 +33,18 @@ would have solved the task. The local estimate understated actual worker time
 by 14.749 s. Tool loops include multiple generations and tool overhead.
 No learned graph was promoted. The workload and instructions changed between
 runs, so these are diagnostic trials, not a controlled performance comparison.
+
+### Replay of recorded forecasts
+
+The original decisions in `live-batch-qgfai9nb` each estimated 101,000 ms
+from the 8,000-token output limit, 80 tokens/s and 1,000 ms first-token prior.
+The three forecasts totalled 303,000 ms against 79,387 ms of worker time.
+The 64,638 ms figure above instead uses observed output tokens after execution.
+The two module builds had a mean signed error of −78,024 ms; the one corrective
+turn had an error of −67,565 ms. Neither group reached ten observations.
+
+Pairing work IDs from `live-batch-ehb9kir9` and `live-batch-qgfai9nb` as a
+diagnostic produced two ties under their respective verifiers. The latter
+batch used 22,584 more input tokens, 2,755 more output tokens and 48,563 ms
+more worker time including its retry. Different verifier requirements and
+instructions preclude an inference about policy quality. No policy was promoted.
