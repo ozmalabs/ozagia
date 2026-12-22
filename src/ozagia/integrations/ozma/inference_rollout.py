@@ -2,12 +2,17 @@
 
 from copy import deepcopy
 import json
+from contextlib import closing
+from pathlib import Path
+import sqlite3
 
 from ._delta.inference_routing import _digest, _unique
 from .inference_candidate import _graph
 from .inference_decision import verify_decision
 from .inference_gate import check_review
 from .inference_review import review
+from .inference_checkpoint import checkpoint
+from .inference_history import verify_history
 
 
 def _current(db, mesh):
@@ -27,6 +32,26 @@ def _generation(db, mesh):
     return row[0]
 
 
+def _triggers():
+    for op in ("UPDATE", "DELETE"):
+        yield f"""CREATE TRIGGER inference_history_{op} BEFORE {op} ON inference_rollouts
+                BEGIN SELECT RAISE(ABORT,'rollout history is append-only'); END"""
+    for op, ref in [("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD")]:
+        yield f"""CREATE TRIGGER inference_epoch_{op} AFTER {op} ON inference_graph
+                BEGIN UPDATE inference_generation SET generation=generation+1 WHERE mesh={ref}.mesh; END"""
+
+
+def _check_tracking(db):
+    actual = {
+        " ".join(row[0].split())
+        for row in db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'inference_%'"
+        )
+    }
+    if not all(" ".join(sql.split()) in actual for sql in _triggers()):
+        raise ValueError("Missing or changed rollout tracking triggers")
+
+
 def initialize(owner, mesh):
     """Install transaction-local revision tracking before collecting decisions.
 
@@ -35,6 +60,17 @@ def initialize(owner, mesh):
     """
     with owner._transaction() as db:
         graph = _current(db, mesh)
+        existing = db.execute(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('inference_generation','inference_rollouts')"
+        ).fetchone()[0]
+        if existing == 1:
+            raise ValueError("Incomplete rollout tracking schema")
+        if existing:
+            _check_tracking(db)
+            if db.execute(
+                "SELECT 1 FROM inference_rollouts WHERE mesh=? LIMIT 1", (mesh,)
+            ).fetchone():
+                _generation(db, mesh)
         db.execute(
             "CREATE TABLE IF NOT EXISTS inference_generation(mesh TEXT PRIMARY KEY, generation INTEGER NOT NULL)"
         )
@@ -43,19 +79,108 @@ def initialize(owner, mesh):
             action TEXT NOT NULL, target TEXT NOT NULL, review_digest TEXT NOT NULL,
             prior TEXT NOT NULL, decision TEXT NOT NULL, at_ms INTEGER NOT NULL,
             PRIMARY KEY(mesh,generation))""")
-        for op in ("UPDATE", "DELETE"):
-            db.execute(f"""CREATE TRIGGER IF NOT EXISTS inference_history_{op} BEFORE {op} ON inference_rollouts
-                BEGIN SELECT RAISE(ABORT,'rollout history is append-only'); END""")
-        for op, ref in [("INSERT", "NEW"), ("UPDATE", "OLD"), ("DELETE", "OLD")]:
-            db.execute(f"""CREATE TRIGGER IF NOT EXISTS inference_epoch_{op} AFTER {op} ON inference_graph
-                BEGIN UPDATE inference_generation SET generation=generation+1 WHERE mesh={ref}.mesh; END""")
+        if not existing:
+            for sql in _triggers():
+                db.execute(sql)
         db.execute("INSERT OR IGNORE INTO inference_generation VALUES(?,0)", (mesh,))
         return dict(revision=graph["revision"], generation=_generation(db, mesh))
 
 
-def _apply(owner, mesh, action, event, signer, key, authorize, *, candidate=None, report=None):
+def _audit(db, mesh, keys, previous):
+    _check_tracking(db)
+    graph = _current(db, mesh)
+    generation = _generation(db, mesh)
+    fields = (
+        "mesh",
+        "generation",
+        "point",
+        "action",
+        "target",
+        "review_digest",
+        "prior",
+        "decision",
+        "at_ms",
+    )
+    records = []
+    for row in db.execute(
+        """SELECT mesh,generation,point,action,target,review_digest,prior,decision,at_ms
+                              FROM inference_rollouts WHERE mesh=? ORDER BY generation""",
+        (mesh,),
+    ):
+        record = dict(zip(fields, row, strict=True))
+        for field in ("prior", "decision"):
+            record[field] = json.loads(record[field], object_pairs_hook=_unique)
+        records.append(record)
+    verify_history(records, mesh=mesh, keys=keys)
+    if records and (
+        records[-1]["generation"] > generation
+        or (records[-1]["generation"] == generation and records[-1]["target"] != graph["revision"])
+    ):
+        raise ValueError("Current graph does not match rollout history")
+    result = checkpoint(mesh, generation, graph["revision"], records, previous=previous)
+    if (
+        previous is not None
+        and generation - previous["generation"] != len(records) - previous["count"]
+    ):
+        raise ValueError("Unexplained generation gap since trusted checkpoint")
+    return result
+
+
+def audit(path, mesh, *, keys, previous=None):
+    """Verify a single SQLite read snapshot without initializing or changing the authority."""
+    uri = Path(path).resolve(strict=True).as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("BEGIN")
+        return _audit(db, mesh, keys, previous)
+
+
+def main():
+    """Read-only audit using separately provisioned public keys and optional checkpoint."""
+    import argparse
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("database", type=Path)
+    parser.add_argument("--mesh", required=True)
+    parser.add_argument(
+        "--key", nargs=2, action="append", required=True, metavar=("SIGNER", "PUBLIC_PEM")
+    )
+    parser.add_argument("--previous", type=Path)
+    args = parser.parse_args()
+    keys = {}
+    for signer, filename in args.key:
+        key = load_pem_public_key(Path(filename).read_bytes())
+        if not signer or signer in keys or not isinstance(key, Ed25519PublicKey):
+            parser.error("Expected unique signer IDs and Ed25519 public keys")
+        keys[signer] = key
+    previous = None
+    if args.previous is not None:
+        previous = json.loads(args.previous.read_bytes(), object_pairs_hook=_unique)
+        if not isinstance(previous, dict):
+            parser.error("Expected a trusted checkpoint object")
+    result = audit(args.database, args.mesh, keys=keys, previous=previous)
+    print(json.dumps(result, sort_keys=True))
+
+
+def _apply(
+    owner,
+    mesh,
+    action,
+    event,
+    signer,
+    key,
+    authorize,
+    *,
+    keys,
+    previous,
+    candidate=None,
+    report=None,
+):
     event = deepcopy(event)
     with owner._transaction() as db:
+        before = _audit(db, mesh, keys, previous)
         prior = _current(db, mesh)
         generation = _generation(db, mesh)
         if action == "rollback":
@@ -115,20 +240,30 @@ def _apply(owner, mesh, action, event, signer, key, authorize, *, candidate=None
             ),
         )
         return dict(
-            generation=after, revision=candidate["revision"], point=point, review_digest=digest
+            generation=after,
+            revision=candidate["revision"],
+            point=point,
+            review_digest=digest,
+            checkpoint=_audit(db, mesh, keys, before),
         )
 
 
 class Rollout:
     """Host-private authority. Never construct from request-supplied keys or grants."""
 
-    def __init__(self, owner, mesh, *, signer, key, authorize, min_samples=10):
+    def __init__(
+        self, owner, mesh, *, signer, key, authorize, min_samples=10, historical_keys=None
+    ):
         if not callable(authorize) or type(min_samples) is not int or min_samples < 10:
             raise ValueError("Missing rollout authorization or invalid sample floor")
         self.owner, self.mesh, self.signer, self.key = owner, mesh, signer, key
         self.authorize, self.minimum = authorize, min_samples
+        self.keys = dict(historical_keys or {})
+        if signer in self.keys:
+            raise ValueError("Use distinct key IDs for historical signers")
+        self.keys[signer] = key
 
-    def promote(self, proposal, training, holdout, *, event):
+    def promote(self, proposal, training, holdout, *, event, previous=None):
         proposal, training, holdout = deepcopy((proposal, training, holdout))
         baseline = self.owner.snapshot(self.mesh)
         for _, outcomes in (training, holdout):
@@ -146,14 +281,24 @@ class Rollout:
             self.signer,
             self.key,
             self.authorize,
+            keys=self.keys,
+            previous=previous,
             candidate=proposal["graph"],
             report=report,
         )
 
-    def rollback(self, *, event):
+    def rollback(self, *, event, previous=None):
         """Restore only the immediate pre-promotion graph with a separate signed decision."""
         return _apply(
-            self.owner, self.mesh, "rollback", event, self.signer, self.key, self.authorize
+            self.owner,
+            self.mesh,
+            "rollback",
+            event,
+            self.signer,
+            self.key,
+            self.authorize,
+            keys=self.keys,
+            previous=previous,
         )
 
     def history(self):
@@ -167,3 +312,7 @@ class Rollout:
                     (self.mesh,),
                 )
             ]
+
+
+if __name__ == "__main__":
+    main()
