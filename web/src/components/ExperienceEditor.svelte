@@ -32,7 +32,9 @@
       const preset = parsePreset(await file.text());
       if (previous !== value) return;
       const { layout, style, grouping, palette } = preset.experience;
-      update({ layout, style, grouping, palette }, preset.name);
+      error='';
+      onchange({schema:value.schema,name:preset.name,experience:{...experience,layout,style,grouping,palette},
+        ...(preset.materials ? {materials:preset.materials} : {})});
       status = `Imported ${preset.name}`;
     } catch {
       status = '';

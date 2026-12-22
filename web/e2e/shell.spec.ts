@@ -35,6 +35,14 @@ test('author, rotate and round-trip a spatial preset without requesting new data
   await expect(deck.getByText('Spatial camera')).toHaveCount(0);
   await deck.locator('input[type=file]').setInputFiles(file);
   await expect(deck.getByText('Imported Night watch')).toBeVisible();
+  const materials=[{kind:'worker',color:'#aa22cc',scale:1.6}];
+  await deck.locator('input[type=file]').setInputFiles({name:'styled.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({...JSON.parse(text),materials}))});
+  await expect(deck.getByText('◆ worker / any state · 1.6×')).toBeVisible();
+  await expect.poll(async()=>await pixels()!==before).toBe(true);
+  const styledDownload=page.waitForEvent('download');
+  await deck.getByRole('button',{name:'Export JSON'}).click();
+  expect(JSON.parse(await readFile(await (await styledDownload).path(),'utf8')).materials).toEqual(materials);
   await deck.getByLabel('Group records').selectOption('auto');
   await deck.getByRole('button',{name:'Zoom in'}).click();
   await expect(deck.getByText(/Detail level: .*1.5×/)).toBeVisible();

@@ -82,6 +82,13 @@ the displayed neighborhood. **Clear focus** restores the wider network.
 
 ### Fleet overview and offline replay
 
+Studio presets can include ordered mark rules. Under **Edit experience**,
+import a preset with `materials` to style matching records by exact kind and
+state. The first match overrides the palette. The legend lists the rules in
+order. Use Studio to author rules; Ozagia preserves them when editing and
+re-exporting a preset. Reset restores the default for this mode. The host's
+project scope and record filters apply before styling.
+
 Open **Edit experience** to change the current mode's layout, mark style,
 grouping and state colors. Changes stay local to this page. Choose **spatial**
 to project records onto a sphere, drag to rotate, Shift-drag to pan, or use

@@ -1,4 +1,5 @@
 import { compose } from './experience.js';
+import { parseMaterials } from './material.js';
 const MAX_TEXT = 256 * 1024;
 const MAX_NAME = 200;
 const MAX_ITEMS = 1000;
@@ -7,7 +8,7 @@ function validate(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value))
         throw new Error('Preset must be an object');
     const preset = value;
-    if (Object.keys(preset).some(k => !['schema', 'name', 'experience'].includes(k)))
+    if (Object.keys(preset).some(k => !['schema', 'name', 'experience', 'materials'].includes(k)))
         throw new Error('Unsupported preset field');
     if (preset.schema !== 'ozma.graph-preset/v1')
         throw new Error('Unsupported preset schema');
@@ -16,6 +17,8 @@ function validate(value) {
     if (!preset.experience || typeof preset.experience !== 'object' || Array.isArray(preset.experience))
         throw new Error('Invalid experience');
     const exp = preset.experience;
+    if (preset.materials !== undefined)
+        parseMaterials(preset.materials);
     compose({ nodes: [], edges: [] }, exp, { width: 1, height: 1 });
     if (exp.nodeKinds && exp.nodeKinds.length > MAX_ITEMS)
         throw new Error('Too many node kinds');

@@ -71,17 +71,19 @@ export function paint(canvas, scene, options) {
         const active = selected === node.id;
         const match = highlight?.has(node.id);
         c.globalAlpha = active || match ? 1 : highlight || (selected && !near.has(node.id)) ? .22 : 1;
-        c.fillStyle = color(node);
-        c.shadowColor = color(node);
-        c.shadowBlur = style === 'stars' && marks.length < 1500 ? 10 : 0;
-        if (style === 'tiles')
-            c.fillRect(x - r, y - r, 2 * r, 2 * r);
-        else {
-            c.beginPath();
-            c.arc(x, y, r, 0, Math.PI * 2);
-            c.fill();
+        if (!options.overlayOnly) {
+            c.fillStyle = color(node);
+            c.shadowColor = color(node);
+            c.shadowBlur = style === 'stars' && marks.length < 1500 ? 10 : 0;
+            if (style === 'tiles')
+                c.fillRect(x - r, y - r, 2 * r, 2 * r);
+            else {
+                c.beginPath();
+                c.arc(x, y, r, 0, Math.PI * 2);
+                c.fill();
+            }
+            c.shadowBlur = 0;
         }
-        c.shadowBlur = 0;
         if (active || match || (changed?.has(node.id) && pulse > 0)) {
             c.strokeStyle = active || match ? '#fff' : color(node);
             c.lineWidth = active ? 2 : 1;

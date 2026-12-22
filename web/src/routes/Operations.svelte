@@ -7,7 +7,7 @@
   import { href } from '../lib/routes';
   import { operationsSource, views } from '../lib/studio-source';
   import type { ProjectsPayload } from '../lib/types';
-  import { aggregate, compose, encodeRecording, focus, newLinks, subset, transitions, type Graph, type Node } from '../lib/graph-programs';
+  import { aggregate, applyMaterials, compose, encodeRecording, focus, newLinks, subset, transitions, type Graph, type Node } from '../lib/graph-programs';
   const source = operationsSource();
   let frames = $state.raw<ReturnType<typeof source.frames>>([]);
   let live = $state.raw<ReturnType<typeof source.read>>();
@@ -118,7 +118,9 @@
   const level = $derived(semanticLevel(filtered.nodes.length,zoom,previousLevel));
   $effect(()=>{previousLevel=grouping==='auto'?level:undefined;});
   const clusters = $derived(grouping==='auto'?semanticGraph(filtered,level):grouping ? aggregate(filtered,grouping) : null);
-  const scene = $derived(compose(clusters?.graph ?? filtered, {...preset.experience,nodeKinds:undefined},{width:920,height:620},{yaw,pitch}));
+  const baseScene = $derived(compose(clusters?.graph ?? filtered, {...preset.experience,nodeKinds:undefined},{width:920,height:620},{yaw,pitch}));
+  const styled = $derived(preset.materials?.length ? applyMaterials(baseScene,preset.materials) : undefined);
+  const scene = $derived(styled?.scene ?? baseScene);
   const changed = $derived(clusters ? new Set([...clusters.members].filter(([,ids])=>ids.some(id=>signals.has(id))).map(([id])=>id)) : signals);
   const shown = $derived({nodes:scene.marks.map(m=>m.node),edges:scene.links});
   const matches = $derived(shown.nodes.filter(n=>[n.label,n.kind,n.state,n.group,details.get(n.id)].join(' ').toLowerCase().includes(query.toLowerCase().trim())));
@@ -129,6 +131,8 @@
   const byId = $derived(new Map(scoped.nodes.map(n=>[n.id,n])));
   const neighbors = $derived(scoped.edges.filter(e=>e.source===selected||e.target===selected));
   function color(n:Node) {
+    const override=styled?.colors.get(n.id);
+    if(override)return override;
     const key = n.kind==='attempt' && details.get(n.id)==='failed' ? 'failed' : n.state;
     const palette = preset.experience.palette;
     if (palette && key && Object.hasOwn(palette,key)) return palette[key];
@@ -256,6 +260,9 @@
     </div>
   </div>
   <footer>
+    {#each preset.materials ?? [] as rule}
+      <span style:color={rule.color}>◆ {rule.kind ?? 'any kind'} / {rule.state ?? 'any state'} · {rule.scale}×</span>
+    {/each}
     {#if preset.experience.palette}
       {#each ['running','active','queued','waiting','blocked','failed'] as state}
         <span style:color={color({id:'',kind:'work',label:'',state})}>◆ {state}</span>

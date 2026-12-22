@@ -18,3 +18,6 @@ export * from './document.js';
 export * from './stream.js';
 export * from './audio.js';
 export * from './comparison.js';
+export * from './gpu.js';
+export * from './material.js';
+export * from './director.js';
