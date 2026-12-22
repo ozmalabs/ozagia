@@ -1,0 +1,126 @@
+"""Prepare or sign an explicit, independently pinned local inventory delegation."""
+
+import argparse
+from copy import deepcopy
+import json
+from pathlib import Path
+import re
+import tempfile
+import time
+
+from ozagia.core import consumer_intake
+from . import authority_custody as custody
+from . import local_authority as authority
+from .local_authority import digest, require
+
+
+def prepare(config, accounts, operator_key, export, clock):
+    config = deepcopy(config)
+    require(
+        set(config)
+        == {
+            "principals",
+            "records",
+            "scope",
+            "epoch",
+            "valid_from",
+            "expires_at",
+            "revoked",
+            "project",
+            "resource",
+            "operations",
+            "ttl",
+            "why",
+            "binding",
+        }
+    )
+    roles = custody.enrollment(
+        accounts, config["principals"], config["records"], operator_key=operator_key
+    )["roles"]
+    binding = authority.inventory.subject(export())
+    require(digest(binding) == digest(config["binding"]))
+    start, end = config["valid_from"], config["expires_at"]
+    now = clock()
+    require(all(type(x) is int for x in (start, end, now)) and 0 <= start <= now < end)
+    require(
+        type(config["epoch"]) is int
+        and 0 < config["epoch"] < 2**63
+        and type(config["ttl"]) is int
+        and 1 <= config["ttl"] <= 300
+        and all(authority.label(config[k]) for k in ("scope", "project", "resource"))
+        and type(config["why"]) is str
+        and config["why"].strip()
+    )
+    operations = config["operations"]
+    require(
+        type(operations) is list
+        and operations
+        and len(operations) == len(set(operations))
+        and set(operations) <= authority.OPERATIONS
+    )
+    revoked = config["revoked"]
+    require(
+        type(revoked) is list
+        and all(type(p) is str and re.fullmatch("[0-9a-f]{64}", p) for p in revoked)
+    )
+    policy = {k: config[k] for k in ("scope", "epoch", "valid_from", "expires_at", "revoked")}
+    policy["writer"] = roles["writer"]["principal"]
+    for role in authority.inventory.ROLES:
+        policy[role] = {k: roles[role][k] for k in ("principal", "key")}
+    grant = {k: config[k] for k in ("project", "resource", "operations", "ttl", "why")}
+    grant.update(policy=policy, binding=binding)
+    return dict(issuer=roles["operator"]["principal"], enrollment=roles, grant=grant)
+
+
+def issue(config, accounts, operator_key, export, clock, *, directory, reviewed_digest):
+    """Issue only from the operator's own account. No checkpoint installation."""
+    before = clock()
+    proposal = prepare(config, accounts, operator_key, export, clock)
+    require(digest(proposal) == reviewed_digest)
+    key = custody._key(directory, "operator", accounts)
+    require(key.public_key().public_bytes_raw().hex() == operator_key)
+    grant = proposal["grant"]
+    policy = grant["policy"]
+    # Compute the SDK point without creating a second persistent authority journal.
+    with tempfile.TemporaryDirectory() as scratch:
+        ledger = authority.Ledger(Path(scratch) / "proposal.sqlite")
+        ledger.append(policy["scope"], authority.DELEGATION, grant)
+        (record,) = ledger.feed()
+    event = authority.delta_events.envelope(record, signer=proposal["issuer"], private_key=key)
+    require(authority.verify(event, proposal["issuer"], operator_key) == record)
+    require(
+        digest(prepare(config, accounts, operator_key, export, clock)) == reviewed_digest
+        and before <= clock() < policy["expires_at"]
+    )
+    return event
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("accounts", type=Path)
+    parser.add_argument("--accounts-sha256", required=True)
+    parser.add_argument("--operator-key", required=True)
+    parser.add_argument("--sign-reviewed-digest")
+    parser.add_argument("--key-directory", type=Path)
+    args = parser.parse_args()
+    if (args.sign_reviewed_digest is None) != (args.key_directory is None):
+        parser.error("signing requires both --sign-reviewed-digest and --key-directory")
+    export, _ = authority.portfolio_callbacks(args.root, args.root / "ozagia-round-runtime")
+    accounts = custody.pinned_accounts(args.accounts, args.accounts_sha256)
+    require(args.config.resolve(strict=True) == args.config)
+    config = consumer_intake.parse(consumer_intake.load(args.config))
+    inputs = (config, accounts, args.operator_key, export, lambda: time.time_ns() // 10**9)
+    if args.key_directory is None:
+        proposal = prepare(*inputs)
+        result = dict(proposal=proposal, review_digest=digest(proposal), dispatch_authorized=False)
+    else:
+        result = issue(
+            *inputs, directory=args.key_directory, reviewed_digest=args.sign_reviewed_digest
+        )
+    print(json.dumps(result, sort_keys=True, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

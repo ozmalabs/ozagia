@@ -149,3 +149,28 @@ from all four custodians. It must have no read access to their key directories.
 before releasing the response. It enforces the original record's expiry and
 TTL even if the socket deadline is later. The host supplies trusted Unix
 seconds, authenticated configuration and the connection; no daemon is installed.
+
+### Operator delegation preview and issuance
+
+Use a trusted, reviewed installation and interpreter under the operator's
+account. Never run code writable by workers in that account. Use an absolute
+coordination root with read access to the deployed portfolio evidence. If
+the operator cannot independently read the inventory, hold issuance.
+
+```
+python -IB -m ozagia.integrations.ozma.operator_delegation ROOT CONFIG ACCOUNTS --accounts-sha256 PIN --operator-key PUBLIC_HEX
+```
+
+`CONFIG` contains `principals` (role to principal), `records` (the four
+independently authenticated public exports), `scope`, `epoch`, `valid_from`,
+`expires_at`, `revoked`, `project`, `resource`, `operations`, `ttl`, `why`
+and `binding` (the exact current `--subject-only` export). The default command
+prints the full proposal and its review digest. It never opens a signing key.
+Check the account mapping, role custody, scope, restrictions, times, revocations
+and current inventory independently. Never pipe the preview digest into signing.
+For an explicitly reviewed proposal only, supply both `--sign-reviewed-digest`
+and `--key-directory` to emit the signed delegation on stdout. Protect the
+output. Keep the trusted current epoch and point outside the submission, advance
+them through the operator's checkpoint procedure, and never reuse an epoch
+for another decision. Signing does not publish a checkpoint, install policy,
+accept the inventory, grant dispatch or create any service.
