@@ -222,6 +222,24 @@ def test_the_local_operator_starts_watches_and_cancels_a_run(token_console, serv
         token_console, f"/api/runs/session?id={session}"))[2])["state"] == "interrupted")
 
 
+def test_run_lookup_requires_matching_accepted_turn(token_console, service):
+    key = secrets.token_hex(8)
+    body = submit_body("lookup acceptance", key=key)
+    status, _, raw = token_post(token_console, "/api/runs/submit", body)
+    assert status == 201
+    started = json_of(raw)
+    wait_for(lambda: service.turns.count(started["session"]) == 1)
+    status, _, raw = token_post(token_console, "/api/runs/lookup", body)
+    found = json_of(raw)
+    assert status == 200 and found["schema"] == "ozagia.console.run_lookup.v1"
+    assert found["accepted"] is True and found["session"] == started["session"]
+    assert isinstance(found["acceptedAtMs"], int)
+    status, _, raw = token_post(token_console, "/api/runs/lookup", submit_body("different", key=key))
+    assert status == 200 and json_of(raw) == {"schema": "ozagia.console.run_lookup.v1", "accepted": False}
+    status, _, raw = token_post(token_console, "/api/runs/lookup", submit_body("lookup acceptance"))
+    assert status == 200 and json_of(raw) == {"schema": "ozagia.console.run_lookup.v1", "accepted": False}
+
+
 def test_run_writes_check_json_origin_and_the_flag_order(token_console):
     status, _, body = call_api(token_console, "POST", token_path(token_console, "/api/runs/submit"),
                                headers={"Origin": f"http://127.0.0.1:{token_console.port}",

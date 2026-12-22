@@ -2076,7 +2076,7 @@ _POLICY_FIELDS = frozenset({"project_id", "policy", "expected_policy_version"})
 # Previews describe what would happen; they change nothing, so they are not audited.
 _UNAUDITED_ROUTES = frozenset({"/api/evidence/assurance", "/api/gate/policy/preview",
                                "/api/assurance/physical/begin", "/api/webauthn/register/begin",
-                               "/api/runs/preview"})
+                                "/api/runs/preview", "/api/runs/lookup"})
 _AUDIT_EXTRA: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
     "ozagia_audit_extra", default=None)
 # Run facts for the audit line. The request text is never among them: only its length and hash.
@@ -2214,6 +2214,11 @@ def _run_preview_payload(state_: ConsoleState, caller: "_Caller", payload: Any) 
         elif result["level"] == "reauthenticate" and state_.oidc is not None:
             result["reauth_ready"] = state_.oidc.has_reauth(caller.session.session_id, result["binding_digest"])
     return result
+
+
+def _run_lookup_payload(state_: ConsoleState, caller: "_Caller", payload: Any) -> dict[str, Any]:
+    bridge = _bridge_or_404(state_)
+    return _run_call(bridge.lookup, _run_actor(caller), state_.projects, payload)
 
 
 def _run_request_occurrences(state_: ConsoleState, caller: "_Caller") -> tuple[list[Any], dict[tuple[str, str], str]]:
@@ -3720,7 +3725,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                   "/api/webauthn/register/begin", "/api/webauthn/register/finish",
                                   "/api/webauthn/credentials/remove",
                                   "/api/attention/snooze", "/api/attention/presented",
-                                  "/api/runs/submit", "/api/runs/cancel", "/api/runs/preview",
+                                  "/api/runs/submit", "/api/runs/cancel", "/api/runs/preview", "/api/runs/lookup",
                                   "/api/runs/requests/decide", "/api/runs/requests/cancel",
                                   "/api/research/link", "/api/research/unlink",
                                    "/api/instruction/confirm",
@@ -3972,6 +3977,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             result = _attention_write(self.server.state, path, payload, caller)
         elif path == "/api/runs/preview":
             result = _run_preview_payload(self.server.state, caller, payload)
+        elif path == "/api/runs/lookup":
+            result = _run_lookup_payload(self.server.state, caller, payload)
         elif path in ("/api/runs/submit", "/api/runs/cancel", "/api/runs/requests/decide",
                       "/api/runs/requests/cancel"):
             result = _run_write(self.server.state, caller, path, payload)
