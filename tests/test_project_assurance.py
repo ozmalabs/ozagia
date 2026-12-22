@@ -69,6 +69,7 @@ def test_fresh_adversarial_review_unlocks_only_verified_dependent(tmp_path):
                     operational=False,
                     external=False,
                     evidence="independent-log",
+                    issued_ms=now,
                     expires_ms=now + 60000,
                 )
             ],
@@ -142,7 +143,7 @@ def test_split_no_dispatch_with_revoked_or_expired_review(tmp_path):
                                            observed_ms=now,expires_ms=now+60000)],
                         reviews=[dict(reviewer='private-critic',subject=pin,verdict='pass',fresh=True,adversarial=False,
                                       reproduced=False,distinct_model=False,independent_tests=False,isolated=False,
-                                      operational=False,external=False,evidence='private-log',expires_ms=now)])
+                                      operational=False,external=False,evidence='private-log',issued_ms=now-1,expires_ms=now)])
         runner.assurance_provider=facts
         assert 'follow-up' in runner.tick()
         assert 'private-' not in json.dumps(summary(inspect(runner,[first],provider=facts)))

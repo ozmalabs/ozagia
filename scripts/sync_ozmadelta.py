@@ -7,7 +7,7 @@ import subprocess
 
 REVISION = '68336e90804a32133e2fe85641c70af9825edd1a'
 ROUTING_REVISION = '5ff77c912030667b16132ac6990fc1b3951af4e6'
-ASSURANCE_REVISION = 'd1d12911e7df7c872e32d67f55e15bed08db0b62'
+ASSURANCE_REVISION = '4183244aebae5dbf9d4427ee7150e76a34f2f16c'
 ASSURANCE = ('intent_assurance', 'assurance_actions', 'assurance_review')
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('sdk', type=Path)
