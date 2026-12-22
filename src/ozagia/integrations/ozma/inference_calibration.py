@@ -5,10 +5,18 @@ import json
 from pathlib import Path
 
 from ._delta.inference_mesh import materialize
-from ._delta.inference_routing import _unique
+from ._delta.inference_routing import _digest, _unique
 from .inference_latency import latency_updates
 from .inference_quality import quality_updates
 from .inference_qualification import _load_run, qualify
+
+
+def evidence_digest(rows, outcomes):
+    """Bind the common fields of SQLite and JSON exports independent of row order."""
+    fields = ("request", "principal", "reserved", "actual", "receipt", "decision")
+    return _digest(
+        {"orders": {r["request"]: {k: r[k] for k in fields} for r in rows}, "outcomes": outcomes}
+    )
 
 
 def propose(graph, rows, outcomes, *, min_samples=10):
@@ -50,9 +58,14 @@ def propose(graph, rows, outcomes, *, min_samples=10):
                 offer = data["offers"][key]
                 offer["overhead_ms"] = offer.get("overhead_ms", 0) + delta
     candidate = materialize(**data)
+    if not stats["sufficient_support"]:
+        # Preserve diagnostic counts without declaring changes that were withheld.
+        latency["updates"] = {key: 0 for key in latency["updates"]}
+        quality["updates"] = {}
     return dict(
         schema="ozagia.inference.calibration.v1",
         expected=graph["revision"],
+        training_digest=evidence_digest(rows, outcomes),
         policy=policy,
         min_samples=min_samples,
         trajectories=stats["trajectories"],
