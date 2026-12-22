@@ -3,7 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from ozagia.core import consumer_intake, delivery_ci, migration_delivery, schedule_delivery as schedule
-from ozagia.core.connected_fixture import V78
+from ozagia.core.connected_fixture import V78, V79
 from ozagia.core.work_generation import digest
 
 KIND = 'sdk-integration-results-v1'
@@ -99,7 +99,7 @@ def scope():
 
 
 def register(work, stages, member):
-    if work.snapshot != V78:
+    if work.snapshot not in (V78, V79):
         return
     folder = work.state / 'sdk-integration-results'
     if not folder.is_dir() or folder.resolve() != folder:
@@ -124,7 +124,8 @@ def register(work, stages, member):
 
 def audit(state, graph, stages, queue, read):
     folder = state / 'sdk-integration-results'
-    if graph['snapshot_digest'] != V78 or not folder.is_dir():
+    snapshot = graph['snapshot_digest']
+    if snapshot not in (V78, V79) or not folder.is_dir():
         if 'integration_results' in stages or 'integration_results' in queue:
             raise ValueError('unsupported integration evidence')
         return
@@ -132,11 +133,11 @@ def audit(state, graph, stages, queue, read):
         raise ValueError('indirect integration evidence')
     member, = [m for m in graph['members'] if m['id'] == 'ozma-sdk']
     result = reconcile(Path(member['root']), folder)
-    key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=V78, inputs=digest(scope()), parents={}))
+    key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=snapshot, inputs=digest(scope()), parents={}))
     row = read(key, KIND)
     expected = dict(record=key, **result)
     if (folder / (schedule.FIX + '.json')).exists():
-        expected['schedule'] = schedule.audit(Path(member['root']), folder, V78, key, digest(result), read)
+        expected['schedule'] = schedule.audit(Path(member['root']), folder, snapshot, key, digest(result), read)
     if (digest(row['scope']) != key or digest(row['result']) != row['digest'] or row['digest'] != digest(result)
             or any(digest(source['integration_results']) != digest(expected)
                    for source in (stages, queue))):

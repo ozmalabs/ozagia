@@ -45,3 +45,19 @@ timestamp against the recorded finish time and repeats the inspection after
 the journal checks. Missing, duplicate or changed batches fail. Without these
 inputs the report omits `observations` and only checks the rehearsal. Neither
 mode authenticates the operator or accepts a successor.
+
+## Receipt compatibility for v79
+
+The exact graph and queue for `d532a84c…e0c31a` are enrolled for offline
+reconstruction. The publisher must serialize the imported graph with the
+destination manifest path. Independent reconstruction matched 88 selections,
+including 66 control checksums and three SDK follow-up records. The selection
+digest was `54b9ca6b51247d85bd75a685170731c7ead78844d236105a0f881ccf84bae3b3`;
+the follow-up digest was `dca24a128fdf7097108d6e3028d6e528c6253d6f65cc943dde7a7107d31b721a`.
+Those digests describe a private rehearsal. They cannot initialize a live journal.
+
+Seven media projections covered 151 tests. Phase 1 used the portfolio SDK
+schemas because the controller pin lacks them. Media proposals, verification,
+tracking observations, integration records and transfer reviews must be rebuilt
+under the new snapshot. The binding grants no acceptance, ownership, publication
+or execution rights. The expiry hold remains in force until coordinated recovery.

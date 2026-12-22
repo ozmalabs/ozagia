@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 from ozagia.core import consumer_intake, sdk_tip
-from ozagia.core.connected_fixture import V78
+from ozagia.core.connected_fixture import V78, V79
 from ozagia.core.work_generation import digest
 
 KIND = 'sdk-tracking-observation-v1'
@@ -22,7 +22,7 @@ def inputs(tip):
 
 
 def register(work, stages):
-    if work.snapshot != V78:
+    if work.snapshot not in (V78, V79):
         return
     tip = sdk_tip.observe(sdk_tip.tracking(work.state))
     key = work.add('ozma-sdk', KIND, inputs(tip), lambda: report(tip))
@@ -33,11 +33,11 @@ def register(work, stages):
 
 
 def audit(graph, stages, queue, read, state=None):
-    if graph['snapshot_digest'] != V78:
+    if graph['snapshot_digest'] not in (V78, V79):
         return
     tip = queue['sdk_tip']['tracking']
     result = report(tip)
-    key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=V78, inputs=digest(inputs(tip)), parents={}))
+    key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=graph['snapshot_digest'], inputs=digest(inputs(tip)), parents={}))
     row = read(key, KIND)
     if (digest(row['scope']) != key or row['digest'] != digest(result) or digest(row['result']) != row['digest']
             or digest(dict(record=key, **result)) != digest(stages['sdk_tip'])
