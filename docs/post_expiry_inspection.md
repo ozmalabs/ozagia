@@ -67,3 +67,20 @@ schemas because the controller pin lacks them. Media proposals, verification,
 tracking observations, integration records and transfer reviews must be rebuilt
 under the new snapshot. The binding grants no acceptance, ownership, publication
 or execution rights. The expiry hold remains in force until coordinated recovery.
+
+## Before restarting a paused offline watcher
+
+Under the existing shared lock, call `ozagia.core.expiry_restart.inspect_restart`
+with the absolute coordination root, independently retained `previous` and
+`snapshot` digests, original `marker` tuple and watcher `pid`. Use the host's
+two-importer `load`, pinned Rust `project`, and a UTC datetime `clock` callback.
+The function checks the published receipt delta, original automatic expiry
+hold, paused owner and absence of successor starts around reconstruction.
+An interrupted successor needs reconciliation instead. Never use a private
+rehearsal as the execution journal. Check the process, monitored inputs and
+runtime pin separately. This function cannot stop or start a watcher.
+
+`ozagia.core.review_portfolio.current_portfolio(root)` resolves the latest
+confirmed v78 or v79 folder for fresh inventory review. It rejects an unknown
+successor instead of falling back to an earlier inventory. Review output must
+still bind the exact current runtime, worklist, subject and snapshot.
