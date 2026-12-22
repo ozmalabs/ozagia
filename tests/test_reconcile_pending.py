@@ -7,7 +7,7 @@ from test_project_runner import fixture
 from test_split_project_runner import Jobs, drive
 
 
-@pytest.mark.parametrize('case', ['passed', 'failed', 'missing', 'drift', 'unfinished'])
+@pytest.mark.parametrize('case', ['passed', 'failed', 'missing', 'drift', 'unfinished', 'unknown'])
 def test_reconcile_after_restart(tmp_path, monkeypatch, case):
     store, intent, policy, first, _, _, source = fixture(tmp_path)
     policy.update(inference_slots=1, verifier_slots=1)
@@ -40,6 +40,8 @@ def test_reconcile_after_restart(tmp_path, monkeypatch, case):
         runner.control('resume')
         if case == 'missing':
             del jobs.receipts[key]
+        if case == 'unknown':
+            jobs.receipts[key]['status'] = 'unknown'
         if case == 'drift':
             (runner.checkout(key) / source.name).write_text('unexpected')
         if case == 'unfinished':
@@ -51,5 +53,7 @@ def test_reconcile_after_restart(tmp_path, monkeypatch, case):
         detail = store.inspect(intent)
         assert [a['work_id'] for a in detail['attempts']] == [first]
         assert len(detail['evidence']) <= 1
+        if case in {'unknown', 'missing'}:
+            assert not detail['evidence'] and detail['attempts'][0]['state'] == 'running'
     finally:
         runner.close()

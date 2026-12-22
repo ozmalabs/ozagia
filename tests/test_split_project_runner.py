@@ -42,7 +42,7 @@ class Jobs:
         self.receipts = {}
         self.launches = []
 
-    def inspect(self, _directory, key):
+    def inspect(self, _directory, key, *, read_only=False):
         return self.receipts.get(key)
 
     def launch(self, _directory, key, argv, cwd, _timeout, *, executable_sha256):

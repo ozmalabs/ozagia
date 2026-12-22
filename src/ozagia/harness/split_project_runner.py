@@ -335,6 +335,9 @@ class SplitProjectRunner(ProjectRunner):
 
         paused = self.is_paused()
         result['paused'] = paused
+        if paused:
+            result['status'] = 'paused'
+            return result
         detail = self.store.inspect(self.intent)
         active = {a['attempt_id']: a for a in detail['attempts'] if a['state'] == 'running'}
         dispatched = {p['attempt_id']: p['candidate'] for p in self.events('verifier-dispatch')}
@@ -345,7 +348,7 @@ class SplitProjectRunner(ProjectRunner):
             if attempt is None:
                 continue
             try:
-                receipt = self.jobs.inspect(self.job_dir, key)
+                receipt = self.jobs.inspect(self.job_dir, key, read_only=True)
             except (ValueError, OSError, subprocess.SubprocessError) as exc:
                 result['requires_review'].append(f'{key}: {exc}')
                 continue
@@ -357,6 +360,9 @@ class SplitProjectRunner(ProjectRunner):
                 continue
             if receipt.get('status') == 'running':
                 result['still_running'].append(key)
+                continue
+            if receipt.get('status') not in {'passed', 'failed'}:
+                result['requires_review'].append(f'{key}: uncertain verifier outcome')
                 continue
             if paused or self.is_paused():
                 result['paused'] = paused = True
@@ -377,7 +383,9 @@ class SplitProjectRunner(ProjectRunner):
                 result['reconciled'].append(key)
             else:
                 result['requires_review'].append(f'{key}: no verified native success')
-        result['still_running'].extend(sorted(active))
+        for key, attempt in active.items():
+            if attempt['work_id'] in self.tasks:
+                result['requires_review'].append(f'{key}: no parked candidate; check controller recovery')
         if result['requires_review']:
             result['status'] = 'requires_review'
         elif paused:

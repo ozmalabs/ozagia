@@ -172,7 +172,11 @@ reconciliation; its JSON reports `status`, `paused`, `reconciled`,
 `requires_review`, `still_running`, and `awaiting_dispatch`. It does not launch
 models or verifiers, approve work, or require worker capabilities. Serial
 policies are rejected. The command does not change the existing `run --live`
-opt-in.
+opt-in. A paused pass returns before inspecting jobs. Inspection does not
+publish timeout receipts. Missing claims after dispatch and uncertain outcomes
+remain open for review. Only successful terminal attempts with current native
+verification evidence appear in `reconciled`. Inspect `status` in the JSON
+before scheduling more work; a zero exit code means the pass returned a report.
 
 Set both `inference_slots` and `verifier_slots` (1–8) in the approved
 policy to enable split scheduling. Set the inference limit to the local
