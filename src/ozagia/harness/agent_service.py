@@ -60,6 +60,7 @@ def worker_activity(activity):
 class AgentService:
     def __init__(self, root, exe, options, *, profiles=None, profile=None, model_path=None, inference_mesh=None):
         self.inference_mesh = inference_mesh
+        self.turn_mesh = None
         self.root, self.exe, self.options = root, exe, options
         self.profiles = profiles or {}
         self.model_path = model_path
@@ -148,7 +149,7 @@ class AgentService:
         try:
             AgentWorkflow(workspace, self.exe, self.role_models or self.options, emit, session_id=session,
                           cancellation=cancellation, messages=tuple(messages),
-                          interactive_routing=self.profile is None).submit(request, prompt=prompt)
+                          interactive_routing=self.profile is None, turn_mesh=self.turn_mesh).submit(request, prompt=prompt)
             record['state'] = 'interrupted' if cancellation.requested else 'finished'
         except (OSError, ValueError, OutcomeError) as exc:
             if not cancellation.requested:
@@ -562,8 +563,12 @@ def main(argv=None):
             if args.mesh_settings is not None:
                 from ozagia.integrations.ozma.inference_mesh import local_settings
                 mesh = local_settings(root, args.mesh_settings, args.mesh_name)
-            serve(path, AgentService(root, exe, ['--model', model] if model else [], profiles=profiles,
-                                     profile=profile, model_path=model_path, inference_mesh=mesh))
+            service = AgentService(root, exe, ['--model', model] if model else [], profiles=profiles,
+                                   profile=profile, model_path=model_path, inference_mesh=mesh)
+            if mesh is None:
+                from ozagia.harness.turn_mesh import default_mesh
+                service.turn_mesh = service.inference_mesh = default_mesh(root)
+            serve(path, service)
             return 0
         if args.op in ('set_inference_preferences', 'inference_route_preview'):
             payload = json.loads(args.text or '{}')

@@ -26,6 +26,14 @@ def _id(row, key='id'):
     return None
 
 
+def default_model(executable, root):
+    """Resolve only the configured default, without loading credentials or a catalog."""
+    try:
+        return _id(_get(executable, root, '/api/model/default'))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise OSError('Could not resolve the OpenCode default model.') from None
+
+
 def inventory(executable, root):
     try:
         default = _id(_get(executable, root, '/api/model/default'))

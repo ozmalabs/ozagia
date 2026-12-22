@@ -304,6 +304,7 @@ def request(
     capabilities=(),
     policy=None,
     execute=False,
+    expected_revision=None,
 ):
     """Classify locally. The effect owner resolves prompt data separately by request ID."""
     classification = sdk.classify(text, task=task)
@@ -315,6 +316,8 @@ def request(
     if preferred:
         policy["prefer"] = {"model": preferred, **policy.get("prefer", {})}
     setup = resource.capabilities()
+    if expected_revision is not None and setup['revision'] != expected_revision:
+        raise PermissionError('Inference topology changed')
     if setup["schema"] != sdk.REQUEST:
         raise ValueError("Unsupported inference request schema")
     demand = dict(

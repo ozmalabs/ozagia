@@ -11,48 +11,131 @@ from ozagia.core import models
 from ozagia.integrations.ozma import inference_mesh as bridge
 
 
+def test_default_local_turns_share_policy_and_settle_once(tmp_path, monkeypatch):
+    from ozagia.harness import coordinator, turn_mesh
+    from ozagia.harness.agent_workflow import AgentWorkflow
+    from ozagia.harness.terminal_workspace import Workspace
+    from ozagia.integrations.opencode import inference
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "repo"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(inference, "default_model", lambda *_: turn_mesh.GLIMMER)
+    calls = []
+
+    def transport(state, exe, options, prompt, emit, **kwargs):
+        calls.append(options[1])
+        emit("Step", {"tokens": {"input": 100, "output": 20}})
+        emit(
+            "Ozagia",
+            json.dumps(
+                {
+                    "goal": "Inspect fixture",
+                    "workers": [{"title": "Inspect", "task": "Read fixture"}],
+                }
+            )
+            if len(calls) == 1
+            else "Finished",
+        )
+        return 0
+
+    monkeypatch.setattr(coordinator, "run_turn", transport)
+    flow = AgentWorkflow(Workspace(root), "opencode", [], lambda *_: None)
+    flow.submit("Inspect fixture")
+    host = turn_mesh.default_mesh(root)
+    rows = host.owner.usage(host.mesh)
+    assert calls == [turn_mesh.GLIMMER] * 2
+    assert {row["decision"]["demand"]["task"] for row in rows} == {"design", "repo_scan"}
+    assert all(row["receipt"]["input"] == 100 for row in rows)
+    host.save({"locks": {"design": turn_mesh.QWEN}}, None)
+    with pytest.raises(OSError, match="Local inference stopped"):
+        flow.submit("Inspect again")
+    assert len(calls) == 2
+
+
+def test_default_project_turn_keeps_unknown_usage_reserved(tmp_path, monkeypatch):
+    from ozagia.harness import coordinator, project_runner, turn_mesh
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    host = turn_mesh.default_mesh(tmp_path / "repo")
+    calls = []
+
+    def transport(state, exe, options, prompt, emit, **kwargs):
+        calls.append((exe, options[1], kwargs["env"]["OZAGIA_EDIT_TICKET"]))
+        emit("Step", {"reason": "stop"})
+        return 0
+
+    with pytest.raises(OSError, match="unknown"):
+        turn_mesh.routed_turn(
+            host,
+            transport,
+            None,
+            "pinned",
+            ["--model", project_runner.MODEL],
+            "PRIVATE_SENTINEL",
+            lambda *_: None,
+            task="module_build",
+            cancellation=coordinator.WorkerCancellation(),
+            env={"OZAGIA_EDIT_TICKET": "ticket"},
+        )
+    assert calls == [("pinned", turn_mesh.QWEN, "ticket")]
+    (row,) = host.owner.usage(host.mesh)
+    assert row["actual"] is None and "PRIVATE_SENTINEL" not in repr(row)
+
+
 def test_browser_mesh_change_requires_bound_review_and_fresh_sign_in():
     from types import SimpleNamespace as NS
     from ozagia import console
 
     writes = []
     grants = set()
-    current = dict(mesh='lab', principal='operator', revision=None)
+    current = dict(mesh="lab", principal="operator", revision=None)
 
     def rpc(op, **fields):
-        if op == 'inference_preferences':
+        if op == "inference_preferences":
             return current
-        if op == 'inference_route_preview':
-            return {'available': True}
-        assert op == 'set_inference_preferences'
+        if op == "inference_route_preview":
+            return {"available": True}
+        assert op == "set_inference_preferences"
         writes.append(fields)
         return fields
 
-    oidc = NS(has_reauth=lambda s, d: d in grants, consume_reauth=lambda s, d: d in grants and grants.remove(d) is None)
-    state = NS(public_read_only=False, allow_remote_writes=True, agent_bridge=NS(mesh_settings=rpc), oidc=oidc)
+    oidc = NS(
+        has_reauth=lambda s, d: d in grants,
+        consume_reauth=lambda s, d: d in grants and grants.remove(d) is None,
+    )
+    state = NS(
+        public_read_only=False,
+        allow_remote_writes=True,
+        agent_bridge=NS(mesh_settings=rpc),
+        oidc=oidc,
+    )
     handler = NS(server=NS(state=state))
-    caller = NS(mode='oidc', session=NS(session_id='id'), grants=NS(system_allowed=True))
+    caller = NS(mode="oidc", session=NS(session_id="id"), grants=NS(system_allowed=True))
 
     def send(op, **body):
-        return console._ConsoleHandler._dispatch_write(handler, '/api/system/inference/mesh/' + op, body, caller)
+        return console._ConsoleHandler._dispatch_write(
+            handler, "/api/system/inference/mesh/" + op, body, caller
+        )
 
-    policy = {'local_only': True}
-    preview = send('preview', policy=policy, expected=None, task='general', input=50, output=20)
-    digest = preview['binding_digest']
+    policy = {"local_only": True}
+    preview = send("preview", policy=policy, expected=None, task="general", input=50, output=20)
+    digest = preview["binding_digest"]
     change = dict(policy=policy, expected=None, binding_digest=digest)
     with pytest.raises(console.RequestError):
-        send('select', **change)
+        send("select", **change)
     grants.add(digest)
     with pytest.raises(console.RequestError):
-        send('select', **dict(change, policy={}))
-    current['mesh'] = 'other'
+        send("select", **dict(change, policy={}))
+    current["mesh"] = "other"
     with pytest.raises(console.RequestError):
-        send('select', **change)
-    current['mesh'] = 'lab'
+        send("select", **change)
+    current["mesh"] = "lab"
     assert not writes
-    assert send('select', **change)['binding'] == ['lab', 'operator']
+    assert send("select", **change)["binding"] == ["lab", "operator"]
     with pytest.raises(console.RequestError):
-        send('select', **change)
+        send("select", **change)
     assert len(writes) == 1
 
 

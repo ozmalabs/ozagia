@@ -2,6 +2,30 @@
 
 ## Inference mesh resource
 
+### Default local turns
+
+The terminal workflow, agent service and project runner route Muse Glimmer
+(`muse-glimmer/glimmer`) and the approved local Qwen worker
+(`llama-cpp/qwen4-35b-a3b`) through the SDK by default. When the standard
+`opencode` command has no explicit selection, Ozagia reads its configured
+default before planning. The selected model remains pinned. Each OpenCode
+invocation, including planning, budget review, retries and handovers, gets
+its own reservation. A denied or uncertain call never falls back to a direct
+retry. Tools, edit tickets, verification, cancellation and project quotas
+remain under the existing coordinator and runner.
+
+Local preferences and receipts live under `~/.ozagia-inference/` in a
+private database keyed by the canonical project path. A lock incompatible
+with an explicit role or project pin blocks execution. Other providers,
+custom launchers with no selected model and native OpenCode UI sessions
+retain their existing transport. No external model is enabled by default.
+The built-in graph records logical launch slots, zero marginal local token
+charges and provisional speed and quality values. It assumes the named
+providers are operator-configured local services. A preview is a scheduling
+estimate, not an availability probe. Token totals come from OpenCode step
+events; missing usage, cancellation or an overrun retains the reservation
+for reconciliation. Host-side provider limits remain necessary.
+
 `ozagia.integrations.ozma.inference_mesh.materialize` joins a `models.catalog`
 snapshot to operator-supplied account, system and pool offers. It reuses the
 existing task filters and suitability scores and translates USD per million
@@ -26,12 +50,13 @@ acceptance. Missing usage leaves a reservation for reconciliation.
 
 ### Local agent service controls
 
-Start the service with `--mesh-settings /private/owner.db --mesh-name lab`
+The service exposes its default local mesh automatically. To inspect a
+separate settings-only mesh, use `--mesh-settings /private/owner.db --mesh-name lab`
 to attach a pre-provisioned private database outside the workspace. This
 exposes settings and preview for the service account (`uid:<uid>`); it does
 not authorize execution. The owner must explicitly configure the worker
-adapter for execution under that same principal. Normal interactive turns
-continue to use their configured OpenCode routing.
+adapter for execution under that same principal. Attaching an alternate
+settings database does not change the default local execution authority.
 
 ```sh
 ozagia agent-service inference_preferences

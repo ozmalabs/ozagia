@@ -366,6 +366,18 @@ class Coordinator:
         self.inference_setup = inference_routing.setup(roles=self.role_models)
         self.inference_revision = self.inference_setup['revision']
         self.planner_retry = False
+        self.turn_mesh = None
+        self.mesh_failure = None
+
+    def turn(self, task, state, exe, options, prompt, collect, **kwargs):
+        from ozagia.harness.turn_mesh import LOCAL, routed_turn
+        if self.turn_mesh is not None and options[0] == '--model' and options[1] in LOCAL:
+            try:
+                return routed_turn(self.turn_mesh, run_turn, state, exe, options, prompt, collect, task=task, **kwargs)
+            except OSError as exc:
+                self.mesh_failure = str(exc)
+                raise
+        return run_turn(state, exe, options, prompt, collect, **kwargs)
 
     def enable_routes(self, routes):
         self.inference_setup = inference_routing.setup(default=self.model, roles=self.role_models, routes=routes)
@@ -438,7 +450,8 @@ class Coordinator:
                 peak = max(peak, occupied_tokens(value) or 0)
 
         state = SimpleNamespace(request=None, session=None)
-        code = run_turn(state, self.exe, self.model_options(agent), prompt, collect,
+        task = 'code_review' if agent == self.reviewer else 'escalation' if self.planner_retry else 'design'
+        code = self.turn(task, state, self.exe, self.model_options(agent), prompt, collect,
                         env=self.environment(agent, DECISION_STEPS, kind='plan'),
                         cancellation=self.cancellation, finish_reasons=finish_reasons)
         if code or backend_failed:
@@ -627,7 +640,7 @@ class Coordinator:
         config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
         config['compaction'] = {'auto': False}
         env['OPENCODE_CONFIG_CONTENT'] = json.dumps(config)
-        code = run_turn(state, self.exe, self.model_options(self.reviewer), prompt, collect, env=env,
+        code = self.turn('code_review', state, self.exe, self.model_options(self.reviewer), prompt, collect, env=env,
                         cancellation=self.cancellation)
         if code or failed or self.cancellation.requested:
             raise ValueError('Could not produce a tools-off progress handover.')
@@ -886,7 +899,9 @@ class Coordinator:
                 prior_steps, prior_calls = steps, calls
                 self.cancellation.bind(stop_worker)
                 try:
-                    code = run_turn(state, self.exe, self.model_options(self.options[-1]), next_prompt, collect, env=env,
+                    task = {'implementation': 'module_build', 'investigation': 'repo_scan',
+                            'roadmap-review': 'code_review', 'project-plan': 'design'}.get(kind, 'general')
+                    code = self.turn(task, state, self.exe, self.model_options(self.options[-1]), next_prompt, collect, env=env,
                                     cancellation=cancellation, **({'cwd': cwd} if cwd is not None else {}),
                                     **({'fork': True} if checkpoint and not evidence_retry else {}))
                 finally:
