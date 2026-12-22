@@ -242,6 +242,8 @@ def replay(usage, journal, *, principal, min_samples=10, mesh=None):
         telemetry = detail.get("worker_telemetry")
         if telemetry is not None and not isinstance(telemetry, dict):
             raise ValueError("Invalid worker telemetry")
+        if telemetry and telemetry.get('mesh_requests_invalid'):
+            raise ValueError('Invalid worker request IDs')
         ids = (telemetry or {}).get("mesh_requests", [request])
         if telemetry and "mesh_requests" in telemetry:
             from ozagia.harness.project_runner import mesh_requests

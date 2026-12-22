@@ -45,6 +45,8 @@ def worker_telemetry(value):
     requests = mesh_requests(value.get('mesh_requests'))
     if requests is not None:
         telemetry['mesh_requests'] = requests
+    if value.get('mesh_requests_invalid') or ('mesh_requests' in value and requests is None):
+        telemetry['mesh_requests_invalid'] = True
     return telemetry or None
 
 def checkout_bytes(checkout):

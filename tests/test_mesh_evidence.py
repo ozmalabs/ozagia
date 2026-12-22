@@ -40,3 +40,6 @@ def test_split_telemetry_filters_invalid_mesh_requests():
     assert valid["mesh_requests"] == ["a" * 32, "b" * 32]
     invalid = split_worker_telemetry({"worker_id": "w", "mesh_requests": ["A" * 32]})
     assert "mesh_requests" not in invalid
+    assert invalid['mesh_requests_invalid'] is True
+    oversized = split_worker_telemetry({'mesh_requests': [f'{i:032x}' for i in range(33)]})
+    assert oversized == {'mesh_requests_invalid': True}

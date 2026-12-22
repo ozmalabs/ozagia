@@ -147,6 +147,8 @@ def worker_telemetry(directory, worker_id, status):
     requests = mesh_requests(worker.get('mesh_requests'))
     if requests is not None:
         result['mesh_requests'] = requests
+    elif 'mesh_requests' in worker:
+        result['mesh_requests_invalid'] = True
     return result
 
 
@@ -376,6 +378,9 @@ class ProjectRunner:
                        'policy': self.policy['policy_id'], 'verifier': self.policy['verify_sha256']}
             if requests:
                 receipt['worker_telemetry'] = {'mesh_requests': requests}
+            if isinstance(worker, dict) and (worker.get('mesh_requests_invalid') or
+                                             ('mesh_requests' in worker and requests is None)):
+                receipt['worker_telemetry'] = {'mesh_requests_invalid': True}
             evidence = self.store.record_evidence(self.intent, source=ACTOR, method='independent-test-exit',
                                                   artifact_digest=digest(output.encode()),
                                                   refs=[attempt_id, row['work_id']], detail=json.dumps(receipt),
