@@ -68,7 +68,7 @@ def prepare(config, accounts, operator_key, export, clock):
     for role in authority.inventory.ROLES:
         policy[role] = {k: roles[role][k] for k in ("principal", "key")}
     grant = {k: config[k] for k in ("project", "resource", "operations", "ttl", "why")}
-    grant.update(policy=policy, binding=binding)
+    grant.update(policy=policy, binding=binding, enrollment=digest(roles))
     return dict(issuer=roles["operator"]["principal"], enrollment=roles, grant=grant)
 
 

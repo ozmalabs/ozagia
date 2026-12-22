@@ -15,7 +15,7 @@ from ._authority_sdk import delta_events
 from ._authority_sdk.delta_lease import Leases
 from ._authority_sdk.delta_ledger import Ledger
 
-DELEGATION = "org.ozagia.local-delegation/1"
+DELEGATION = "org.ozagia.local-delegation/2"
 OPERATIONS = frozenset({"inspect", "verify", "propose"})
 
 
@@ -100,6 +100,7 @@ class LocalAuthority:
         root_key,
         scope,
         checkpoint,
+        enrollment,
         export,
         principal,
         stopped,
@@ -122,6 +123,7 @@ class LocalAuthority:
             stopped,
         )
         self.clock = clock
+        self.enrollment = enrollment
         self.path = directory / "authority.sqlite"
         for path in (self.path, directory / "leases.sqlite"):
             if os.path.lexists(path):
@@ -154,7 +156,19 @@ class LocalAuthority:
         require(row["scope"] == self.scope and row["kind"] == DELEGATION and not row["parents"])
         grant = row["ref"]
         require(
-            set(grant) == {"policy", "project", "resource", "operations", "ttl", "binding", "why"}
+            set(grant)
+            == {
+                "policy",
+                "project",
+                "resource",
+                "operations",
+                "ttl",
+                "binding",
+                "why",
+                "enrollment",
+            }
+            and type(grant["enrollment"]) is str
+            and re.fullmatch("[0-9a-f]{64}", grant["enrollment"])
         )
         policy = grant["policy"]
         require(
@@ -197,6 +211,34 @@ class LocalAuthority:
         )
         return row
 
+    def _check_enrollment(self, grant):
+        from . import authority_custody as custody
+
+        roles = deepcopy(self.enrollment())
+        require(
+            type(roles) is dict
+            and set(roles) == set(custody.ROLES)
+            and digest(roles) == grant["enrollment"]
+        )
+        accounts = {role: item["uid"] for role, item in roles.items()}
+        principals = {role: item["principal"] for role, item in roles.items()}
+        records = [
+            dict(role=role, uid=item["uid"], key=item["key"]) for role, item in roles.items()
+        ]
+        checked = custody.enrollment(accounts, principals, records, operator_key=self.root_key)[
+            "roles"
+        ]
+        policy = grant["policy"]
+        require(
+            digest(checked) == digest(roles)
+            and principals["operator"] == self.issuer
+            and principals["writer"] == policy["writer"]
+            and all(
+                policy[role] == dict(principal=principals[role], key=roles[role]["key"])
+                for role in inventory.ROLES
+            )
+        )
+
     def _current(self, db, event=None):
         saved = db.execute(
             "SELECT epoch,point,envelope,last_ns FROM delegation WHERE scope=?", (self.scope,)
@@ -212,6 +254,7 @@ class LocalAuthority:
             require(epoch > saved[0] or (epoch == saved[0] and row["point"] == saved[1]))
         require(digest(inventory.subject(self.export())) == digest(grant["binding"]))
         checkpoint = self.checkpoint()
+        self._check_enrollment(grant)
         require(
             type(checkpoint) is tuple
             and len(checkpoint) == 2
@@ -552,15 +595,18 @@ class LocalAuthority:
                     ).fetchone()
                     == (fence, point, operation, lease.expires_ns)
                 )
-                epoch, pinned, last = db.execute(
-                    "SELECT epoch,point,last_ns FROM delegation WHERE scope=?", (self.scope,)
+                epoch, pinned, last, envelope = db.execute(
+                    "SELECT epoch,point,last_ns,envelope FROM delegation WHERE scope=?",
+                    (self.scope,),
                 ).fetchone()
                 require(
                     (lease.scope, lease.owner) == (scope, owner)
                     and self.checkpoint() == (epoch, pinned)
+                    and self.principal() == owner
                     and self.stopped() is False
-                    and last <= self.clock() < min(lease.expires_ns, deadline)
                 )
+                self._check_enrollment(json.loads(envelope)["record"]["ref"])
+                require(last <= self.clock() < min(lease.expires_ns, deadline))
                 return callback(fence)
 
         return self.leases.fenced(lease, guarded)

@@ -49,13 +49,19 @@ cannot guarantee monotonically increasing fences after storage loss.
    The host supplies `principal()` and a trusted `checkpoint()` returning the
    current `(epoch, delegation_point)` or `None` on revocation. Keep this pin
    outside the submitted data and the local databases. Use a trusted clock.
-3. The issuer signs an OzmaDelta `org.ozagia.local-delegation/1` envelope under
+3. The issuer signs an OzmaDelta `org.ozagia.local-delegation/2` envelope under
    the configured scope, no parents. Its reference contains the exact `policy`
-   above, `binding` from `inventory_attestation.subject(export())`, `project`,
+   above, `enrollment` (digest of the four validated role records), `binding`
+   from `inventory_attestation.subject(export())`, `project`,
    `resource`, `why`, `operations` (subset of `inspect`, `verify`, `propose`)
    and `ttl` in seconds (1–300). `install(event)` validates it and persists
    the signed delegation, returning its point. Changing any binding requires
    a new epoch. The host cannot infer this event from a chat or work order.
+   Supply `enrollment()` to `LocalAuthority` from the independently authenticated
+   current role registry, returning the `roles` mapping from the custody check.
+   A UID, principal or key change invalidates the grant at use, including active
+   leases. Version 1 grants omit the role binding and require fresh issuance;
+   do not rewrite or automatically upgrade them.
 4. On a host wake, `deliver(consumer, notify)` passes a stable token and a
    notification. Return the token only after durably recording the work.
    A lost acknowledgement replays the token. Deduplicate it at the receiver.

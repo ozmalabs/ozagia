@@ -72,8 +72,23 @@ def setup_provider(tmp_path):
         **{k: dict(principal=k, key=keys[k][1]) for k in a.inventory.ROLES},
     )
 
+    roles = {
+        role: dict(
+            uid=100 + i, principal=name, key=keys[name][1] if name in keys else a.identity()[1]
+        )
+        for i, (role, name) in enumerate(
+            [
+                ("operator", "root"),
+                ("designation", "designation"),
+                ("review", "review"),
+                ("writer", "writer"),
+            ]
+        )
+    }
+
     def delegate(epoch=1):
         grant = dict(
+            enrollment=a.digest(roles),
             policy=dict(policy, epoch=epoch),
             project="sdk",
             resource="inventory",
@@ -95,6 +110,7 @@ def setup_provider(tmp_path):
             root_key=keys["root"][1],
             scope="lab",
             checkpoint=lambda: state.checkpoint,
+            enrollment=lambda: roles,
             export=lambda: deepcopy(export),
             principal=lambda: state.actor,
             stopped=lambda: state.stop,
@@ -245,6 +261,19 @@ def test_objection_survives_restart(tmp_path, verdict):
     with pytest.raises(PermissionError):
         x.provider().install(x.event)
     assert x.provider().notifications()[-1]["kind"] == "withdrawn"
+
+
+@pytest.mark.parametrize("field", ["uid", "key", "principal"])
+def test_custody_drift_fences_writer(tmp_path, monkeypatch, field):
+    x = setup_provider(tmp_path)
+    authorize(x, monkeypatch)
+    lease = x.host.acquire(x.point, "inspect")
+    x.roles["writer"][field] = {"uid": 999, "key": a.identity()[1], "principal": "other"}[field]
+    with pytest.raises(PermissionError):
+        x.provider().fenced(lease, x.point, "inspect", pytest.fail)
+    x.host.release(lease)
+    with pytest.raises(PermissionError):
+        x.provider().acquire(x.point, "inspect")
 
 
 def test_revoke_active_lease(tmp_path, monkeypatch):

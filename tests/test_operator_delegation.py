@@ -90,6 +90,7 @@ def test_operator_review(tmp_path, monkeypatch, fault):
         scope="lab",
         root_key=root["key"],
         checkpoint=lambda: (4, point),
+        enrollment=lambda: proposal["enrollment"],
         principal=lambda: principals["operator"],
         export=export,
         stopped=lambda: False,
@@ -98,3 +99,6 @@ def test_operator_review(tmp_path, monkeypatch, fault):
     assert provider.install(event) == point
     assert provider.notifications()[0]["kind"] == "designation_required"
     assert not provider.notifications()[0]["dispatch_authorized"]
+    proposal["enrollment"]["writer"]["uid"] += 10
+    with pytest.raises(PermissionError):
+        provider.install(event)
