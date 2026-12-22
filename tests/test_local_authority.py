@@ -248,6 +248,59 @@ def test_expiry_during_last_checkpoint(tmp_path, monkeypatch):
     assert len(calls) == 2
 
 
+def test_inspection_wake_retries_after_interruption(tmp_path, monkeypatch):
+    x = setup_provider(tmp_path)
+    x.decide("designation")
+    assert x.host.on_wake(None) is None
+    x.decide("review")
+
+    def interrupted(*args):
+        raise InterruptedError
+
+    monkeypatch.setattr(a.inventory, "verify", interrupted)
+    x.state.actor = "unrelated"
+    with pytest.raises(PermissionError):
+        x.host.on_wake(None)
+    x.state.actor = "review"
+    with pytest.raises(InterruptedError):
+        x.host.on_wake(None)
+    assert x.host.notifications()[-1]["kind"] == "inspection_required"
+    from threading import Barrier
+
+    barrier = Barrier(2)
+
+    def verify(_, pairs):
+        barrier.wait(timeout=5)
+        return [a.verify(*pair) for pair in pairs]
+
+    monkeypatch.setattr(a.inventory, "verify", verify)
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: x.provider().on_wake(None), range(2)))
+    assert results.count(None) == 1
+    assert x.host.notifications()[-1]["kind"] == "inspection_matched"
+    monkeypatch.setattr(a.inventory, "verify", pytest.fail)
+    assert x.provider().on_wake(None) is None
+
+
+def test_withdrawal_during_sandbox(tmp_path, monkeypatch):
+    x = setup_provider(tmp_path)
+    x.decide("designation")
+    x.decide("review")
+
+    def verify(_, pairs):
+        x.provider().withdraw(x.point, "f" * 64)
+        return [a.verify(*pair) for pair in pairs]
+
+    monkeypatch.setattr(a.inventory, "verify", verify)
+    with pytest.raises(PermissionError):
+        x.host.on_wake(None)
+    assert x.provider().on_wake(None) is None
+    assert x.host.notifications()[-1]["kind"] == "withdrawn"
+    x.state.actor = "writer"
+    with pytest.raises(PermissionError):
+        x.host.acquire(x.point, "verify")
+
+
 def test_restart_after_lost_ack(tmp_path):
     x = setup_provider(tmp_path)
     x.decide("designation")
@@ -307,5 +360,6 @@ def test_sdk_roundtrip(tmp_path):
     x = setup_provider(tmp_path)
     x.decide("designation")
     x.decide("review")
-    report = x.host.inspect(x.point, Path(os.environ["OZAGIA_AUTHORITY_TEST_SDK"]))
+    report = x.provider().on_wake(Path(os.environ["OZAGIA_AUTHORITY_TEST_SDK"]))
+    assert x.provider().on_wake(None) is None
     assert report["status"] == "matched_external_evidence" and not report["live_handover"]

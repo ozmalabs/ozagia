@@ -349,24 +349,62 @@ class LocalAuthority:
             if not db.execute("SELECT 1 FROM withdrawn WHERE point=?", (point,)).fetchone():
                 self._withdraw(db, point, actor, "revoked", evidence)
 
+    def on_wake(self, repo):
+        """Consume only a current, unacknowledged inspection request on startup or wake."""
+        with closing(sqlite3.connect(self.path)) as db:
+            pending = db.execute(
+                """SELECT d.point FROM delegation d JOIN outbox o
+                   ON o.scope=d.scope AND o.point=d.point AND o.kind='inspection_required'
+                   WHERE d.scope=? AND NOT EXISTS
+                   (SELECT 1 FROM inspected i WHERE i.point=d.point)
+                   AND NOT EXISTS (SELECT 1 FROM withdrawn w WHERE w.point=d.point)""",
+                (self.scope,),
+            ).fetchone()
+        if pending:
+            return self._inspect(pending[0], repo, pending_only=True)
+
     def inspect(self, point, repo):
         """Reconcile the pair through the independent pinned SDK verifier before leasing."""
-        with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            row, _ = self._current(db)
+        return self._inspect(point, repo, pending_only=False)
+
+    def _inspect(self, point, repo, *, pending_only):
+        actor = self.principal()
+
+        def inputs(db):
+            row, now = self._current(db)
             require(row["point"] == point)
+            policy = row["ref"]["policy"]
+            require(
+                actor == self.principal()
+                and actor in (policy["review"]["principal"], policy["writer"])
+            )
             events = {
                 k: json.loads(v)
                 for k, v in db.execute("SELECT role,event FROM decisions WHERE point=?", (point,))
             }
-            result = inventory.inspect(
-                self.export(), row["ref"]["policy"], events, repo, lambda: self.clock() // 10**9
-            )
-            current, end = self._current(db)
+            return row["ref"], events, now
+
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            grant, events, start = inputs(db)
+        # A custodian must be able to withdraw while sandbox verification runs.
+        result = inventory.inspect(
+            self.export(), grant["policy"], events, repo, lambda: self.clock() // 10**9
+        )
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            current, latest, end = inputs(db)
             require(
-                current["point"] == point
-                and result["evaluated_at"] <= end // 10**9 < result["expires_at"]
+                digest(current) == digest(grant)
+                and digest(latest) == digest(events)
+                and digest(result["binding"]) == digest(grant["binding"])
+                and start // 10**9 <= result["evaluated_at"] <= end // 10**9 < result["expires_at"]
             )
+            if (
+                pending_only
+                and db.execute("SELECT 1 FROM inspected WHERE point=?", (point,)).fetchone()
+            ):
+                return None
             db.execute("INSERT OR REPLACE INTO inspected VALUES(?,?)", (point, digest(events)))
             self._notify(db, point, "inspection_matched", dict(points=result["points"]))
             return result

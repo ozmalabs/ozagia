@@ -67,8 +67,14 @@ cannot guarantee monotonically increasing fences after storage loss.
    It receives the grant, evidence ID and prior designation if present. Keep
    callbacks short and non-reentrant. An objection permanently withholds this
    delegation. Either custodian can `withdraw(point, evidence)` even on pause.
-6. The `inspection_required` event calls `inspect(point, sdk_repo)` through the
-   independently pinned verifier. The writer can then `acquire(point, operation)`
+6. As the authenticated reviewer or writer, call `on_wake(sdk_repo)` at
+   startup and on outbox change. It consumes a
+   pending `inspection_required` through the independently pinned verifier.
+   Verification runs outside the writer transaction so withdrawal can proceed.
+   Concurrent wakes can repeat verification; only one commits the result and
+   publishes the match. Interrupted verification remains pending. A return of
+   `None` conveys no authority. For explicit reinspection use `inspect(point, sdk_repo)`.
+   The writer can then `acquire(point, operation)`
    and run a short host-selected local callback via `fenced(lease, point,
    operation, callback)`; `release(lease)` in a finally block. Reacquire after
    expiry. A crashed holder blocks takeover until its lease expires. A lease

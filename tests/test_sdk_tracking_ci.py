@@ -28,14 +28,29 @@ def test_capture_requires_exact_revision_and_complete_reviewed_results(monkeypat
         inspect()
 
 
-@pytest.mark.parametrize("fault", ["none", "stale", "packet", "capture", "ref", "comparison"])
-def test_reconcile_reopens_host_evidence(monkeypatch, tmp_path, fault):
+def test_successor_does_not_inherit_previous_capture(monkeypatch):
+    rows = [dict(databaseId=n) for n in range(4)]
+    monkeypatch.setattr(ci, 'CAPTURE', ci.digest(rows))
+    with pytest.raises(ValueError, match='changed'):
+        ci.inspect(rows, tracking=ci.SUCCESSOR)
+    def check(received, revision, workflows):
+        assert revision == ci.SUCCESSOR and received == rows
+        assert {name: item[1] for name, item in workflows.items()} == ci.SUCCESSOR_RUNS
+        assert all(item[1] != ci.WORKFLOWS[name][1] for name, item in workflows.items())
+        return dict(verified=True)
+    monkeypatch.setattr(ci.delivery_ci, 'inspect_commit', check)
+    monkeypatch.setattr(ci, 'SUCCESSOR_CAPTURE', ci.digest(rows))
+    assert ci.inspect(rows, tracking=ci.SUCCESSOR)['revision'] == ci.SUCCESSOR
+
+@pytest.mark.parametrize('revision', [ci.REVISION, ci.SUCCESSOR])
+@pytest.mark.parametrize("fault", ["none", "stale", "packet", "capture", "ref", "comparison", "rotation"])
+def test_reconcile_reopens_host_evidence(monkeypatch, tmp_path, fault, revision):
     state = tmp_path / "rounds"
     state.mkdir()
     capture = tmp_path / "capture"
     capture.write_text("[]")
     monkeypatch.setattr(review_portfolio, "current_portfolio", lambda root: root / "portfolio-v79")
-    tip = dict(ci.sdk_tracking.report(ci.REVISION), record="k")
+    tip = dict(ci.sdk_tracking.report(revision), record="k")
     queue = dict(snapshot=ci.V79, sdk_tip=tip)
     if fault == "stale":
         queue["snapshot"] = "other"
@@ -43,10 +58,13 @@ def test_reconcile_reopens_host_evidence(monkeypatch, tmp_path, fault):
         tip["status"] = "compared"
     monkeypatch.setattr(bootstrap_review, "read_pair", lambda _: (queue, {}))
     monkeypatch.setattr(ci.sdk_tracking, "audit", lambda *_: None)
-    monkeypatch.setattr(ci.sdk_tip, "observe", lambda _: "other" if fault == "ref" else ci.REVISION)
+    monkeypatch.setattr(ci.sdk_tip, "observe", lambda _: "other" if fault == "ref" else revision)
 
     def verify(rows, tracking):
-        assert rows == [] and tracking == ci.REVISION
+        assert rows == [] and tracking == revision
+        if fault == 'rotation':
+            other = ci.SUCCESSOR if revision == ci.REVISION else ci.REVISION
+            queue['sdk_tip'] = dict(ci.sdk_tracking.report(other), record='new')
         if fault == "packet":
             queue["changed"] = True
         if fault == "capture":
