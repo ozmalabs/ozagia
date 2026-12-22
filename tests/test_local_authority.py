@@ -1,0 +1,288 @@
+from types import SimpleNamespace
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from pathlib import Path
+import os
+import pytest
+
+from ozagia.integrations.ozma import local_authority as a
+from ozagia.core import inventory_brief
+
+
+def test_host_controls(tmp_path, monkeypatch):
+    from ozagia import inventory_review_cli
+    from ozagia.core import review_portfolio
+
+    rt = tmp_path / "ozagia-round-runtime"
+    rt.mkdir()
+    state = tmp_path / "ozagia-rounds"
+    state.mkdir()
+    monkeypatch.setattr(review_portfolio, "current_portfolio", lambda root: root / "portfolio-v79")
+    monkeypatch.setattr(inventory_review_cli, "export", lambda *args: args)
+    current, stopped = a.portfolio_callbacks(tmp_path, rt)
+    assert current() == (state, tmp_path / "portfolio-v79/graph.json", rt)
+    for name in ("STOP", "PAUSE"):
+        (state / name).symlink_to("missing")
+        assert stopped()
+        with pytest.raises(PermissionError):
+            current()
+        (state / name).unlink()
+
+
+def setup_provider(tmp_path):
+    pytest.importorskip("cryptography", minversion="43")
+    tmp_path.chmod(0o700)
+    keys = {name: a.identity() for name in ("root", "designation", "review")}
+    brief = dict(
+        task=inventory_brief.TASK,
+        packet="a" * 64,
+        snapshot="b" * 64,
+        owner=None,
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+        live_handover=False,
+        evidence=dict.fromkeys(inventory_brief.LABELS, "observed"),
+        inventory=dict(
+            revision="c" * 40,
+            writer_evidence=dict(
+                boundaries={"source edits": {}}, project_journal=dict(authority=None)
+            ),
+        ),
+    )
+    item = inventory_brief.review_subject(
+        brief, dict(sha256=a.digest(brief)), brief["packet"], "d" * 64, dict(runtime="e" * 40)
+    )
+    export = dict(
+        subject=item,
+        inventory_brief=brief,
+        writer_comparison={
+            k: dict(unchanged=True, inventory="x", runtime="x")
+            for k in ("source edits", "project journal documentation")
+        },
+    )
+    state = SimpleNamespace(now=10, actor="designation", stop=False, checkpoint=None)
+    policy = dict(
+        scope="lab",
+        epoch=1,
+        writer="writer",
+        valid_from=5,
+        expires_at=100,
+        revoked=[],
+        **{k: dict(principal=k, key=keys[k][1]) for k in a.inventory.ROLES},
+    )
+
+    def delegate(epoch=1):
+        grant = dict(
+            policy=dict(policy, epoch=epoch),
+            project="sdk",
+            resource="inventory",
+            operations=["inspect", "verify"],
+            ttl=5,
+            binding=a.inventory.subject(export),
+            why="test rollback",
+        )
+        ledger = a.Ledger(tmp_path / "root.db")
+        point = ledger.append("lab", a.DELEGATION, grant)
+        record = next(x for x in ledger.feed() if x["point"] == point)
+        state.checkpoint = (epoch, point)
+        return a.delta_events.envelope(record, signer="root", private_key=keys["root"][0])
+
+    def provider():
+        return a.LocalAuthority(
+            tmp_path,
+            issuer="root",
+            root_key=keys["root"][1],
+            scope="lab",
+            checkpoint=lambda: state.checkpoint,
+            export=lambda: deepcopy(export),
+            principal=lambda: state.actor,
+            stopped=lambda: state.stop,
+            clock=lambda: state.now * 10**9,
+        )
+
+    host = provider()
+    event = delegate()
+    point = host.install(event)
+
+    def decide(role, **kwargs):
+        state.actor = role
+        options = dict(
+            point=state.checkpoint[1],
+            evidence=a.digest(role),
+            signer=keys[role][0],
+            assess=lambda *_: "designate" if role == "designation" else "accept_inventory",
+        )
+        return host.decide(role, **(options | kwargs))
+
+    return SimpleNamespace(**locals())
+
+
+def authorize(x, monkeypatch):
+    x.decide("designation")
+    x.decide("review")
+    x.state.actor = "writer"
+
+    def verify(_, pairs):
+        return [a.verify(event, principal, key) for event, principal, key in pairs]
+
+    monkeypatch.setattr(a.inventory, "verify", verify)
+    with pytest.raises(PermissionError):
+        x.host.acquire(x.point, "inspect")
+    report = x.host.inspect(x.point, None)
+    assert report["approval"] is None and not report["dispatch_authorized"]
+
+
+def test_independent_decisions_and_restart(tmp_path, monkeypatch):
+    x = setup_provider(tmp_path)
+    with pytest.raises(PermissionError):
+        x.decide("review")
+    with pytest.raises(PermissionError):
+        x.decide("designation", signer=x.keys["review"][0])
+    first = x.decide("designation")
+    assert x.decide("designation") == first
+    with pytest.raises(PermissionError):
+        x.decide("review", evidence=a.digest("designation"))
+    authorize(x, monkeypatch)
+    again = x.provider()
+    assert again.install(x.event) == x.point
+    assert [n["kind"] for n in again.notifications()] == [
+        "designation_required",
+        "review_required",
+        "inspection_required",
+        "inspection_matched",
+    ]
+    assert again.notifications(4) == []
+    assert len(again.ledger.feed()) == 3
+    assert all(not e["dispatch_authorized"] for e in again.notifications())
+
+
+def test_contention_release_expiry_and_rotation(tmp_path, monkeypatch):
+    x = setup_provider(tmp_path)
+    authorize(x, monkeypatch)
+
+    def claim(_):
+        try:
+            return x.provider().acquire(x.point, "inspect")
+        except ValueError:
+            return None
+
+    with ThreadPoolExecutor(2) as pool:
+        (lease,) = [v for v in pool.map(claim, range(2)) if v]
+    assert x.host.fenced(lease, x.point, "inspect", lambda f: f) == 1
+    with pytest.raises(PermissionError):
+        x.host.fenced(lease, x.point, "verify", pytest.fail)
+    x.state.stop = True
+    with pytest.raises(PermissionError):
+        x.host.fenced(lease, x.point, "inspect", pytest.fail)
+    x.host.release(lease)
+    x.state.stop = False
+    second = claim(None)
+    assert second.fence == 2
+    with pytest.raises(ValueError):
+        x.host.fenced(lease, x.point, "inspect", pytest.fail)
+    x.state.now += 5
+    third = claim(None)
+    assert third.fence == 3
+    with pytest.raises(ValueError):
+        x.host.fenced(second, x.point, "inspect", pytest.fail)
+    old = x.state.checkpoint
+    successor = x.delegate(2)
+    with pytest.raises(PermissionError):
+        x.host.fenced(third, x.point, "inspect", pytest.fail)
+    x.host.install(successor)
+    x.state.checkpoint = old
+    with pytest.raises(PermissionError):
+        x.host.install(x.event)
+
+
+@pytest.mark.parametrize("verdict", ["reject", "uncertain"])
+def test_objection_survives_restart(tmp_path, verdict):
+    x = setup_provider(tmp_path)
+    x.decide("designation")
+    with pytest.raises(PermissionError):
+        x.decide("review", assess=lambda *_: verdict)
+    with pytest.raises(PermissionError):
+        x.decide("review")
+    with pytest.raises(PermissionError):
+        x.provider().install(x.event)
+    assert x.provider().notifications()[-1]["kind"] == "withdrawn"
+
+
+def test_revoke_active_lease(tmp_path, monkeypatch):
+    x = setup_provider(tmp_path)
+    authorize(x, monkeypatch)
+    lease = x.host.acquire(x.point, "inspect")
+    with pytest.raises(PermissionError):
+        x.host.withdraw(x.point, "e" * 64)
+    x.state.actor = "review"
+    x.state.stop = True
+    x.host.withdraw(x.point, "e" * 64)
+    x.state.actor = "writer"
+    x.state.stop = False
+    with pytest.raises(PermissionError):
+        x.provider().fenced(lease, x.point, "inspect", pytest.fail)
+    x.host.release(lease)
+
+
+def test_restart_after_lost_ack(tmp_path):
+    x = setup_provider(tmp_path)
+    x.decide("designation")
+    x.state.actor = "review"
+    seen = {}
+
+    def receive(token, event):
+        seen.setdefault(token, event)
+        if event["seq"] == 2:
+            raise InterruptedError
+        return token
+
+    with pytest.raises(InterruptedError):
+        x.host.deliver("review", receive)
+    assert len(seen) == 2
+
+    def replay(token, event):
+        assert seen[token] == event and event["seq"] == 2
+        return token
+
+    assert x.provider().deliver("review", replay) == 2
+    assert x.provider().deliver("review", pytest.fail) == 2
+    with pytest.raises(PermissionError):
+        x.host.deliver("writer", pytest.fail)
+
+
+@pytest.mark.parametrize(
+    "fault", ["tamper", "expiry", "rollback", "principal", "operation", "publication", "revocation"]
+)
+def test_revalidation(tmp_path, monkeypatch, fault):
+    x = setup_provider(tmp_path)
+    authorize(x, monkeypatch)
+    if fault == "tamper":
+        x.event["record"]["ref"]["ttl"] = 100
+        with pytest.raises(PermissionError):
+            x.host.install(x.event)
+        return
+    if fault == "expiry":
+        x.state.now = 100
+    if fault == "rollback":
+        x.state.now = 9
+    if fault == "principal":
+        x.state.actor = "review"
+    if fault == "publication":
+        x.export["writer_comparison"]["source edits"]["unchanged"] = False
+    if fault == "revocation":
+        x.state.checkpoint = None
+    with pytest.raises((PermissionError, ValueError)):
+        x.host.acquire(x.point, "dispatch" if fault == "operation" else "inspect")
+
+
+@pytest.mark.skipif(
+    "OZAGIA_AUTHORITY_TEST_SDK" not in os.environ,
+    reason="requires pinned SDK Git object and bubblewrap",
+)
+def test_sdk_roundtrip(tmp_path):
+    x = setup_provider(tmp_path)
+    x.decide("designation")
+    x.decide("review")
+    report = x.host.inspect(x.point, Path(os.environ["OZAGIA_AUTHORITY_TEST_SDK"]))
+    assert report["status"] == "matched_external_evidence" and not report["live_handover"]

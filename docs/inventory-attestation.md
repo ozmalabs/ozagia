@@ -28,3 +28,55 @@ to compare a pair. This needs Linux bubblewrap, the pinned SDK object and system
 Python with cryptography. A successful match is a read-only observation. It never
 changes B0, acquires a lease, approves G2, publishes or dispatches. A local policy
 file alone cannot establish an independent trust root or detect policy rollback.
+
+## Local authority provider
+
+`ozagia.integrations.ozma.local_authority.LocalAuthority` is a host library.
+Install the `outcomes-signing` extra. A trusted host owns the provider object,
+callbacks and private directory (0700, outside worker-accessible storage).
+Do not expose its Python object, callbacks, signing keys or SQLite files to
+workers. All contenders for the same resource must use the same directory,
+authority namespace and canonical project/resource names. Protect both
+databases against deletion and rollback. A local filesystem snapshot alone
+cannot guarantee monotonically increasing fences after storage loss.
+
+1. Each custodian can call `identity()` separately to generate its own Ed25519
+   key in memory. Retain it in the custodian's key store; distribute only the
+   public hex string. Provision the issuer and trust root independently. The
+   issuer, writer, designator and reviewer are distinct principals. The host
+   authenticates the writer and other callers before entering this API.
+2. Configure `portfolio_callbacks(root, runtime)` for `export` and `stopped`.
+   The host supplies `principal()` and a trusted `checkpoint()` returning the
+   current `(epoch, delegation_point)` or `None` on revocation. Keep this pin
+   outside the submitted data and the local databases. Use a trusted clock.
+3. The issuer signs an OzmaDelta `org.ozagia.local-delegation/1` envelope under
+   the configured scope, no parents. Its reference contains the exact `policy`
+   above, `binding` from `inventory_attestation.subject(export())`, `project`,
+   `resource`, `why`, `operations` (subset of `inspect`, `verify`, `propose`)
+   and `ttl` in seconds (1–300). `install(event)` validates it and persists
+   the signed delegation, returning its point. Changing any binding requires
+   a new epoch. The host cannot infer this event from a chat or work order.
+4. On a host wake, `deliver(consumer, notify)` passes a stable token and a
+   notification. Return the token only after durably recording the work.
+   A lost acknowledgement replays the token. Deduplicate it at the receiver.
+   Notifications have no authority. Schedule expiry checks separately.
+5. Each role invokes `decide(role, point=..., evidence=..., signer=..., assess=...)`
+   through its authenticated host adapter. `evidence` is a distinct SHA-256
+   identifier. The trusted assessor checks the underlying evidence, independence
+   and scope and returns the specific decision above, `reject` or `uncertain`.
+   It receives the grant, evidence ID and prior designation if present. Keep
+   callbacks short and non-reentrant. An objection permanently withholds this
+   delegation. Either custodian can `withdraw(point, evidence)` even on pause.
+6. The `inspection_required` event calls `inspect(point, sdk_repo)` through the
+   independently pinned verifier. The writer can then `acquire(point, operation)`
+   and run a short host-selected local callback via `fenced(lease, point,
+   operation, callback)`; `release(lease)` in a finally block. Reacquire after
+   expiry. A crashed holder blocks takeover until its lease expires. A lease
+   is checked at callback entry; external resources need their own fencing.
+
+No operation accepts a task, grants G2 or B3, starts a worker, transfers the
+portfolio or authorizes writes to a member. The running watcher does not
+automatically install a provider. `scripts/sync_authority_sdk.py SDK --check`
+checks the bundled MIT sources at the inventory verifier's SDK revision.
+Set `OZAGIA_AUTHORITY_TEST_SDK` to an absolute SDK Git repository containing
+that revision to run the isolated signature round-trip in `test_local_authority.py`.
