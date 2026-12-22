@@ -118,6 +118,35 @@ baseline totals, including failed attempts and repairs. A win means only the
 candidate passed. Missing, duplicate or incomplete pairs prevent eligibility.
 Eligibility describes sample coverage; it never changes routing.
 
+#### Prepare a calibration candidate
+
+For an authenticated, isolated trial, supply the original private graph and
+the ledger and journal for a single principal and policy:
+
+```sh
+python -m ozagia.integrations.ozma.inference_calibration graph.json owner.db state/journal.jsonl --sqlite --principal pilot --output candidate.json
+```
+
+Omit `--sqlite` for an exported usage array. The output file is created
+exclusively with private permissions and contains the graph and support counts.
+Without `--output` only the summary is printed. The command cannot publish.
+Missing orders, unresolved receipts, mixed policies or stale revisions stop
+the proposal. At least ten complete trajectories are required. For each
+supported model/task, the final verified outcome of each complete trajectory
+counts once, with ten prior observations at the original suitability score.
+Mixed-model or mixed-task trajectories are excluded from quality updates.
+For each offer with sufficient settled invocations, the lower median of
+positive timing errors (fast calls count as zero) adds up to 60 seconds to
+`overhead_ms` per revision. This does not alter billing, TTFT or throughput.
+It corrects persistent underestimation only. These thresholds are heuristics.
+
+Review the candidate and compare held-out workloads before any separately
+authorized publication. A provisioned owner must check the original revision
+using `owner.publish(candidate['graph'], expected=candidate['expected'])`.
+The default local mesh remains pinned to its built-in topology. Never replace
+that database with a calibrated graph. Older consumers must upgrade before
+accepting `overhead_ms`.
+
 `ozagia agent-service mesh_usage` reports settled and unresolved requests,
 settled input/output tokens, summed elapsed milliseconds, actual microUSD and
 microUSD held by unresolved orders for the service principal. System operators
