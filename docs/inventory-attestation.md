@@ -86,3 +86,30 @@ automatically install a provider. `scripts/sync_authority_sdk.py SDK --check`
 checks the bundled MIT sources at the inventory verifier's SDK revision.
 Set `OZAGIA_AUTHORITY_TEST_SDK` to an absolute SDK Git repository containing
 that revision to run the isolated signature round-trip in `test_local_authority.py`.
+
+### Operator root and separate Unix custodians
+
+Prepare an operator-controlled, authenticated JSON map from `operator`,
+`designation`, `review` and `writer` to four distinct nonzero numeric UIDs.
+The operator role is the trust anchor; none of the accounts needs Unix root.
+Use accounts without shared login credentials, writable parent directories,
+shared key storage or permission to impersonate each other. Keep operator
+materials outside agent access. Each custodian independently runs:
+
+```
+python -IB -m ozagia.integrations.ozma.authority_custody /absolute/accounts.json ROLE /absolute/private-dir --create
+```
+
+The existing directory must be owned by that account with mode 0700. The
+command creates a raw 0600 key once. Omit `--create` to recover the public
+export. Never forward the key file. If creation is interrupted, investigate
+the original file before rotation. The operator authenticates each public
+export separately and pins the operator public key outside the event store.
+`authority_custody.enrollment(accounts, principals, records, operator_key=pin)`
+checks the four exports for consistency only. A UID in JSON cannot authenticate
+a peer. The host must authenticate requests and enforce the configured UID
+mapping. This preflight creates no accounts, signs no grant and starts no service.
+On Linux, use `peer_principal(connection, accounts, principals)` with a direct
+accepted Unix stream and host-pinned maps for the provider's principal callback.
+It reads kernel peer credentials at connection time. Never proxy, pool or pass
+these connections between principals. Use the same trusted UID namespace.
