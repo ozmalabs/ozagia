@@ -163,6 +163,7 @@ class ProjectRunner:
         self.paused = threading.Event()
         self.artifacts = store.directory / 'project-runner-evidence'
         self.assurance_provider = None
+        self.assurance_stamps = {} if policy.get('assurance_wait_seconds') else None
         if 'assurance_directory' in policy:
             from ozagia.integrations.ozma.project_assurance import host_provider
             self.assurance_provider = host_provider(store.root, policy['assurance_directory'])
@@ -437,6 +438,10 @@ def load_policy(path, root):
     if type(policy['max_attempts']) is not int or not 1 <= policy['max_attempts'] <= 3:
         raise ValueError('Attempt limit must be 1–3.')
     split = 'inference_slots' in policy or 'verifier_slots' in policy
+    if 'assurance_wait_seconds' in policy:
+        seconds = policy['assurance_wait_seconds']
+        if type(seconds) is not int or not 1 <= seconds <= 60 or 'assurance_directory' not in policy:
+            raise ValueError('Assurance waits require a host directory and 1–60 seconds.')
     repair_exit = policy.get('repair_exit_code')
     if 'repair_exit_code' in policy and (not split or type(repair_exit) is not int
                                          or not 10 <= repair_exit <= 63 or policy['max_attempts'] < 2):
@@ -668,7 +673,10 @@ def main(argv=None):
             return 0
         try:
             starting = True
+            wait_budget = policy.get('assurance_wait_seconds', 0)
             while not runner.paused.is_set():
+                if runner.assurance_stamps is not None:
+                    runner.assurance_stamps.clear()
                 try:
                     if starting:
                         runner.authorize()
@@ -677,6 +685,16 @@ def main(argv=None):
                     status = runner.tick()
                 except (KeyError, OSError, ValueError, subprocess.SubprocessError, OutcomeError) as exc:
                     status = f'blocked: {exc}'[:900]
+                if (status.startswith('blocked: Assurance ') and runner.assurance_stamps
+                        and wait_budget > 0):
+                    from ozagia.harness.assurance_wake import wait_for_assurance
+                    started = time.monotonic()
+                    changed = wait_for_assurance(runner, runner.assurance_stamps, wait_budget)
+                    wait_budget -= max(0.1, time.monotonic() - started)
+                    if runner.is_paused():
+                        status = 'paused'
+                    elif changed:
+                        continue  # Re-enter native admission, including authorization and quota.
                 if status == 'waiting':
                     if 'inference_slots' in policy:
                         runner.wait_for_activity()
