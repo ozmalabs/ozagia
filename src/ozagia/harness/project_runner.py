@@ -162,6 +162,11 @@ class ProjectRunner:
         self.tasks = policy['tasks']
         self.paused = threading.Event()
         self.artifacts = store.directory / 'project-runner-evidence'
+        self.assurance_provider = None
+        self.assurance_stamps = {} if policy.get('assurance_wait_seconds') else None
+        if 'assurance_directory' in policy:
+            from ozagia.integrations.ozma.project_assurance import host_provider
+            self.assurance_provider = host_provider(store.root, policy['assurance_directory'])
 
     def events(self, kind):
         return [r.payload['data'] for r in self.store.materialize().records
@@ -208,6 +213,8 @@ class ProjectRunner:
                              'work_id': work_id, 'note': note})
 
     def claim(self, work_id, units):
+        from ozagia.integrations.ozma.project_assurance import require_parents
+        require_parents(self, work_id)
         projection = project_delta.sync(self)
         if work_id not in projection['ready'] or not projection['workspace_matches']:
             raise ValueError('OzmaDelta prerequisite or workspace check failed.')
@@ -319,7 +326,21 @@ class ProjectRunner:
         frontier = self.store.ready_work(self.intent, limit=100)['items']
         from ozagia.integrations.ozma.ocelot import order_ready
         frontier = order_ready(self.store.root, self.tasks, frontier)
-        row = next((r for r in frontier if r['work_id'] in self.tasks), None)
+        from ozagia.integrations.ozma.project_assurance import AssuranceHold, require_parents
+        row = None
+        held = None
+        for item in frontier:
+            if item['work_id'] not in self.tasks:
+                continue
+            try:
+                require_parents(self, item['work_id'])
+            except AssuranceHold as exc:
+                held = exc
+                continue
+            row = item
+            break
+        if row is None and held is not None:
+            raise held
         if row is None:
             return 'blocked: no approved task is eligible'
         if any(a['state'] != 'terminal' for a in detail['attempts']):
@@ -417,6 +438,10 @@ def load_policy(path, root):
     if type(policy['max_attempts']) is not int or not 1 <= policy['max_attempts'] <= 3:
         raise ValueError('Attempt limit must be 1–3.')
     split = 'inference_slots' in policy or 'verifier_slots' in policy
+    if 'assurance_wait_seconds' in policy:
+        seconds = policy['assurance_wait_seconds']
+        if type(seconds) is not int or not 1 <= seconds <= 60 or 'assurance_directory' not in policy:
+            raise ValueError('Assurance waits require a host directory and 1–60 seconds.')
     repair_exit = policy.get('repair_exit_code')
     if 'repair_exit_code' in policy and (not split or type(repair_exit) is not int
                                          or not 10 <= repair_exit <= 63 or policy['max_attempts'] < 2):
@@ -427,6 +452,9 @@ def load_policy(path, root):
     if split and policy['baseline']['patch'] != digest(b''):
         raise ValueError('Split scheduling requires a clean tracked baseline.')
     for config in policy['tasks'].values():
+        if 'assurance' in config:
+            from ozagia.integrations.ozma.project_assurance import validate
+            validate(config['assurance'])
         if 'repair_contract' in config:
             if not split:
                 raise ValueError('Repair contracts require split scheduling.')
@@ -457,7 +485,7 @@ def validate_distinct_worker_verifier(policy, root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry', 'delta', 'reconcile-requeue', 'reconcile-pending'])
+    parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry', 'delta', 'reconcile-requeue', 'reconcile-pending', 'assurance'])
     parser.add_argument('--attempt', help='failed attempt ID for operator requeue reconciliation')
     parser.add_argument('--renew-from', type=Path, help='approve a split policy differing only in its quota window')
     parser.add_argument('--repair-retrofit', action='store_true',
@@ -507,6 +535,8 @@ def main(argv=None):
             from ozagia.harness.turn_mesh import default_mesh
             coordinator.turn_mesh = default_mesh(root)
             description = row['details']['description']
+            if 'assurance' in config:
+                description += '\nPurpose: ' + config['assurance']['why']
             task = f'{description}\nEdit only: {", ".join(config["paths"])}. Operator verification is separate.'
             from ozagia.integrations.ozma.ocelot import plan
             hint = plan(root, runner.tasks).get(row['work_id'])
@@ -577,6 +607,12 @@ def main(argv=None):
             from ozagia.integrations.ozma.incidents import reconcile
             print(json.dumps(reconcile(runner, args.attempt), sort_keys=True))
             return 0
+        if args.op == 'assurance':
+            from ozagia.integrations.ozma.project_assurance import inspect, summary
+            results = project_delta.sync(runner)['results']
+            print(json.dumps(summary(inspect(runner, set(results) & set(runner.tasks),
+                                             provider=runner.assurance_provider)), sort_keys=True))
+            return 0
         if args.op == 'delta':
             print(json.dumps(project_delta.sync(runner), sort_keys=True))
             return 0
@@ -637,7 +673,10 @@ def main(argv=None):
             return 0
         try:
             starting = True
+            wait_budget = policy.get('assurance_wait_seconds', 0)
             while not runner.paused.is_set():
+                if runner.assurance_stamps is not None:
+                    runner.assurance_stamps.clear()
                 try:
                     if starting:
                         runner.authorize()
@@ -646,6 +685,16 @@ def main(argv=None):
                     status = runner.tick()
                 except (KeyError, OSError, ValueError, subprocess.SubprocessError, OutcomeError) as exc:
                     status = f'blocked: {exc}'[:900]
+                if (status.startswith('blocked: Assurance ') and runner.assurance_stamps
+                        and wait_budget > 0):
+                    from ozagia.harness.assurance_wake import wait_for_assurance
+                    started = time.monotonic()
+                    changed = wait_for_assurance(runner, runner.assurance_stamps, wait_budget)
+                    wait_budget -= max(0.1, time.monotonic() - started)
+                    if runner.is_paused():
+                        status = 'paused'
+                    elif changed:
+                        continue  # Re-enter native admission, including authorization and quota.
                 if status == 'waiting':
                     if 'inference_slots' in policy:
                         runner.wait_for_activity()

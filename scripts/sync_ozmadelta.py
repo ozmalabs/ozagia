@@ -7,6 +7,8 @@ import subprocess
 
 REVISION = '68336e90804a32133e2fe85641c70af9825edd1a'
 ROUTING_REVISION = '5ff77c912030667b16132ac6990fc1b3951af4e6'
+ASSURANCE_REVISION = '4183244aebae5dbf9d4427ee7150e76a34f2f16c'
+ASSURANCE = ('intent_assurance', 'assurance_actions', 'assurance_review')
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('sdk', type=Path)
 parser.add_argument('--check', action='store_true')
@@ -23,6 +25,7 @@ pending = ['ozmapack_widget','ozmapack_ro','ozmapack_squashfs', 'delta_projects'
            'record_batch','resource_access','document_graph','edit_analysis','reasoning','ocelot_data','ozmapack','ozmapack_zfs','ozmapack_build','ozmapack_backup']
 pending.extend(['delta_operations', 'delta_maintenance', 'delta_review', 'delta_lease', 'infrastructure', 'delta_governed'])
 pending.extend(['inference_routing','inference_mesh','inference_fabric'])
+pending.extend(ASSURANCE)
 seen = set()
 while pending:
     name = pending.pop()
@@ -30,6 +33,8 @@ while pending:
         continue
     seen.add(name)
     revision = ROUTING_REVISION if name in {'inference_routing', 'inference_mesh', 'inference_fabric'} else REVISION
+    if name in ASSURANCE:
+        revision = ASSURANCE_REVISION
     source = subprocess.check_output(
         ['git', '-C', str(args.sdk), 'show', f'{revision}:python/ozma_sdk/{name}.py']
     )
