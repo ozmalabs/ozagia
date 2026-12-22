@@ -84,6 +84,41 @@ def test_account_map_pin(tmp_path):
         c.pinned_accounts(path, pin)
 
 
+@pytest.mark.parametrize("fault", ["none", "oversize", "truncated", "wrong_peer", "duplicate"])
+def test_single_exchange(fault):
+    import socket
+    import json
+
+    if not hasattr(socket, "SO_PEERCRED") or not os.getuid():
+        pytest.skip("requires unprivileged Linux credentials")
+    accounts = dict(
+        review=os.getuid(),
+        operator=os.getuid() + 1,
+        writer=os.getuid() + 2,
+        designation=os.getuid() + 3,
+    )
+    names = {role: "local." + role for role in c.ROLES}
+    left, right = socket.socketpair()
+    request = dict(role="designation" if fault == "wrong_peer" else "review")
+    with left, right:
+        if fault == "wrong_peer":
+            with pytest.raises(PermissionError):
+                c.exchange(left, accounts, names, request, timeout=1)
+            assert right.recv(1) == b""
+            return
+        payload = b'{"a":1,"a":2}' if fault == "duplicate" else b'{"a":1}'
+        size = 65537 if fault == "oversize" else len(payload) + int(fault == "truncated")
+        right.sendall(size.to_bytes(4, "big") + payload)
+        right.shutdown(socket.SHUT_WR)
+        if fault == "none":
+            assert c.exchange(left, accounts, names, request, timeout=1) == {"a": 1}
+            length = int.from_bytes(right.recv(4), "big")
+            assert json.loads(right.recv(length)) == request
+        else:
+            with pytest.raises((PermissionError, ValueError)):
+                c.exchange(left, accounts, names, request, timeout=1)
+
+
 def test_kernel_peer_identity():
     import socket
 

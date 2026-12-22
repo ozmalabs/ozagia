@@ -125,7 +125,11 @@ checks its own current delegation, inventory binding, parent, evidence and
 decision, then supplies the independently reviewed request digest to
 `authority_custody.sign_inventory`. Never derive that pin from untrusted
 input alone. Only the signed envelope returns. No private key crosses the
-process boundary. This API does not start a listener or authenticate a proxy.
+process boundary. `authority_custody.exchange` checks the direct Linux peer UID
+before sending on a dedicated connected socket. Both directions use a four-byte
+big-endian length followed by at most 65536 bytes of UTF-8 JSON. The host
+supplies a fresh connection per request. The custodian must authenticate the
+requesting host. This API does not start a listener or authenticate a proxy.
 
 Bound transport time to the grant TTL. No database write lock is held during
 exchange. A conflicting record, change of principal, expired response or

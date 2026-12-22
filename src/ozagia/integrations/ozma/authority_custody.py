@@ -175,6 +175,44 @@ def peer_principal(connection, accounts, principals):
     return next(principals[role] for role in ROLES if accounts[role] == uid)
 
 
+def exchange(connection, accounts, principals, request, *, timeout):
+    """One request on a dedicated, already connected Linux custodian stream."""
+    import time
+    from ozagia.core.consumer_intake import parse
+
+    with connection:
+        require(type(timeout) is int and 1 <= timeout <= 300)
+        deadline = time.monotonic() + timeout
+        role = request["role"]
+        require(
+            role in ("designation", "review")
+            and peer_principal(connection, accounts, principals) == principals[role]
+        )
+        payload = json.dumps(request, allow_nan=False, separators=(",", ":")).encode()
+        require(len(payload) <= 65536)
+
+        def remaining():
+            seconds = deadline - time.monotonic()
+            require(seconds > 0)
+            connection.settimeout(seconds)
+
+        remaining()
+        connection.sendall(len(payload).to_bytes(4, "big") + payload)
+
+        def receive(size):
+            result = bytearray()
+            while len(result) < size:
+                remaining()
+                chunk = connection.recv(size - len(result))
+                require(chunk)
+                result.extend(chunk)
+            return bytes(result)
+
+        length = int.from_bytes(receive(4), "big")
+        require(0 < length <= 65536)
+        return parse(receive(length))
+
+
 def pinned_accounts(path, pin):
     from hashlib import sha256
     from ozagia.core.consumer_intake import load, parse
