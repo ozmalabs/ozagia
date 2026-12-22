@@ -17,3 +17,4 @@ export { spatial, type Camera as SpatialCamera } from './spatial.js';
 export * from './document.js';
 export * from './stream.js';
 export * from './audio.js';
+export * from './comparison.js';

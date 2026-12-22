@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/ozmalabs/ozmastudio",
-  "commit": "ba437995ab19166d935d28c43bbd8342b598a5e8",
+  "commit": "c25efa0e4da58dedfef340de4ddc85f7d4f3e7b8",
   "files": {
     "aggregate.d.ts": "01e36f88bfdfa4e2d177afb24beec72d8a3237b4c476d37aadeeba324837dfeb",
     "aggregate.js": "adc07ff6518db4f7aef8dd9abfa1330de2af62051b7fc361a8802753c4da20ff",
@@ -10,6 +10,8 @@
     "audio.js": "95758fde031a44ebf71c4e221076b01e337190fde6a79152f9e74157ff567a9a",
     "canvas.d.ts": "0206179c463dc0bb4a1c7b9dd9ccee99a08dd66c469a7146a227bc5025f63d27",
     "canvas.js": "9ceb9cf89a3b4414a34d76814e2214d35fc4082959c190274ffd0e36ad2711f3",
+    "comparison.d.ts": "0473b1c6b00a18006de9a6d69740f98aae4ee0e9c30aa4b4365d4e7d98a9aae1",
+    "comparison.js": "121358ab47d2970238dd9d935590872439143bb538feea46929edd6edd83d57d",
     "document.d.ts": "1d57c5ec13d323b77b6394e30cac5ef27706b248b4bb68c82800b01606eecd08",
     "document.js": "a249a0c432e469bd3effb1e95ec3a391627ee89f01acd6c079a9022fa601d914",
     "experience.d.ts": "40aeb6e45fbb3c419c2692ddccddca71b86f56a5021b41dd1d5de406571c0a94",
@@ -18,8 +20,8 @@
     "focus.js": "a3dbf5bf60b6eda8b00b0024dd848bf372ccc282781e88cd85b75a006996a5ad",
     "history.d.ts": "2e92accafe8855525076fb610be583bee843e39ef4b1cbc468b3329fc2aa5f66",
     "history.js": "811af7cf90da97c7817cba7f82aa97ef1e77470450a9deb91b4ede4b2ca9302c",
-    "index.d.ts": "46a905f92b5419e54ad06af8fbde445bd6a4f8a9140cef1ad0c622ab5a6bbbdc",
-    "index.js": "54553075aaedbbb09a71a65609777af0504843cdd1ae507ea7e054d093bd0e1a",
+    "index.d.ts": "16a093aad52d57a3925fb90e8d6164e13e42658dfba5dbc5216065deae950ebf",
+    "index.js": "239180f17ddf43ab8f33012b43b92f4833a53f6346708fbad318e2a63a7b1c07",
     "layout.d.ts": "6000c4aa603d45be116d97cb6e7235620157bbdbd60b38878e092f6bc67e320e",
     "layout.js": "07821e790555258418259f5322838d77117d01fe79ce071cdd038e8653e472a9",
     "model.d.ts": "bf8582dbe4d298ff6e08252680dff429b6c9bdd1954de0ec74805ae236560e4e",

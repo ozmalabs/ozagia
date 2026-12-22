@@ -1,0 +1,154 @@
+"""Publish one registered project's current work to a private local Studio file."""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import signal
+import tempfile
+import time
+
+from ozagia.config import state_path
+from ozagia.core.outcomes.project_workspace import project_workspace
+from ozagia.core.project_registry import active_registrations
+
+
+def _graph(root: Path, project: str) -> dict:
+    matches = [r for r in active_registrations(root) if r.project_id == project]
+    if len(matches) != 1:
+        raise ValueError('project is not actively registered')
+    row, = project_workspace(matches, project_id=project)['projects']
+    if (row.get('error') or row.get('stale_snapshot') or not row.get('snapshot_consistent')
+            or row['source']['journal_state'] == 'unavailable'):
+        raise ValueError('project is unavailable or snapshot is stale')
+    nodes, edges, workers = {}, [], {}
+
+    def node(kind, key, state, seq=None):
+        # No prompts, names, free-form work titles or raw actor IDs cross the boundary.
+        digest = hashlib.sha256(json.dumps([project, kind, key]).encode()).hexdigest()[:24]
+        identity = f'{kind}:{digest}'
+        nodes[identity] = {'id': identity, 'kind': kind, 'group': project,
+                           'label': f'{kind.title()} {digest[:8]}', 'state': state}
+        if seq is not None:
+            nodes[identity]['seq'] = seq
+        return identity
+
+    def edge(source, target, kind):
+        edges.append({'source': source, 'target': target, 'kind': kind})
+
+    for intent in row['linked_intents']:
+        iid = node('intent', intent['intent_id'], intent['state'], (intent.get('last_event') or {}).get('seq'))
+        items = intent['current_revision_work']
+        work = {item['work_id']: node('work', item['work_id'], item['state']) for item in items}
+        for item in items:
+            wid = work[item['work_id']]
+            edge(iid, wid, 'contains')
+            for dependency in item['depends_on']:
+                if dependency in work:
+                    edge(work[dependency], wid, 'depends')
+            for attempt in item.get('attempts', []):
+                if attempt.get('revision_current') is not True:
+                    continue
+                aid = node('attempt', attempt['attempt_id'], attempt['state'], attempt['last_seq'])
+                edge(wid, aid, 'attempt')
+                if attempt.get('worker_ref'):
+                    workers.setdefault(attempt['worker_ref'], []).append(aid)
+    for worker, attempts in workers.items():
+        states = {nodes[aid]['state'] for aid in attempts}
+        state = 'running' if 'running' in states else 'queued' if 'queued' in states else 'idle'
+        key = node('worker', worker, state, max(nodes[aid]['seq'] for aid in attempts))
+        for aid in attempts:
+            edge(key, aid, 'assigned')
+    return {'nodes': sorted(nodes.values(), key=lambda n: n['id']),
+            'edges': sorted(edges, key=lambda e: (e['source'], e['target'], e['kind']))}
+
+
+def _replace(path: Path, content: bytes) -> None:
+    fd, name = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def publish(owner: str | Path, project_id: str, *, once: bool = False, interval: float = 2.0) -> Path:
+    root = Path(owner).expanduser().resolve(strict=True)
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}', project_id):
+        raise ValueError('invalid project ID')
+    if not math.isfinite(interval) or interval < 0.1 or interval > 10:
+        raise ValueError('expected an interval between 0.1 and 10 seconds')
+    folder = state_path(root, 'studio')
+    if folder.is_symlink() or folder.parent.is_symlink():
+        raise ValueError('refusing symlinked publisher directory')
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = folder / f'{project_id}.json'
+    counter = folder / f'.{project_id}.revision'
+    fd = os.open(folder / f'.{project_id}.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'r+b') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError('publisher already running') from exc
+        keep = False
+        try:
+            revision = int(counter.read_text()) if counter.exists() else 0
+            generation = revision + 1
+            previous = None
+            while True:
+                graph = _graph(root, project_id)
+                if graph != previous:
+                    revision += 1
+                    if not 0 < revision < 2**53:
+                        raise ValueError('invalid publisher revision')
+                    data = {'source': 'ozagia.local', 'revision': revision, 'graph': graph,
+                            'aperture': {'id': f'project:{project_id}', 'generation': generation,
+                                         'scope': 'linked-current-work', 'omittedNodes': None,
+                                         'omittedEdges': None, 'stale': False}}
+                    raw = json.dumps(data, allow_nan=False, separators=(',', ':')).encode()
+                    if len(raw) > 10 * 1024 * 1024:
+                        raise ValueError('snapshot exceeds Studio size limit')
+                    _replace(counter, str(revision).encode())
+                    _replace(target, raw)
+                    previous = graph
+                else:
+                    # Renew the reader's freshness lease without inventing a graph revision.
+                    os.utime(target, follow_symlinks=False)
+                if once:
+                    keep = True
+                    return target
+                time.sleep(interval)
+        finally:
+            if not keep:
+                target.unlink(missing_ok=True)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', required=True, type=Path)
+    parser.add_argument('--project', required=True)
+    parser.add_argument('--interval', type=float, default=2.0)
+    parser.add_argument('--once', action='store_true')
+    args = parser.parse_args(argv)
+    def shutdown(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, shutdown)
+    try:
+        publish(args.root, args.project, once=args.once, interval=args.interval)
+    except KeyboardInterrupt:
+        return 0
+    except (ValueError, OSError, RuntimeError) as exc:
+        parser.error(str(exc))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
