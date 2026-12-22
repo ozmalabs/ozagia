@@ -23,7 +23,7 @@ from ozagia.core.outcomes import OutcomeError, OutcomeStore
 from ozagia.core.log_inspect import atomic_write
 from ozagia.eval import _safe_git
 from ozagia.eval.agent import HarnessError, LIVE_ENV, make_driver, spawn_group
-from ozagia.harness import coordinator
+from ozagia.harness import coordinator, reasoning
 from ozagia.harness.agent_workflow import AgentWorkflow
 from ozagia.harness.context_handover import workspace_pin
 from ozagia.harness.terminal_workspace import Workspace
@@ -261,8 +261,6 @@ def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None,
         agent = options[-1]
         role = 'repair' if repair else 'planning' if agent.endswith('-plan') else 'review' if agent.endswith('-budget-review') else 'worker'
         if role == 'planning':
-            if row.get('planner'):
-                options = ['--model', row['planner'], '--agent', agent]
             # Planning has no tools. Give it the public overview, and leave
             # detailed requirements in the worker's authoritative checkout.
             overview = spec.split('\n## ', 1)[0].strip()
@@ -296,6 +294,13 @@ def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None,
         counts, usage = Counter(), Counter()
         peak_prompt = None
         turn = {'role': role, 'model': options[1], 'fork': kwargs.get('fork', False)}
+        if options[1] == reasoning.GLIMMER:
+            config = json.loads(kwargs['env']['OPENCODE_CONFIG_CONTENT'])
+            if repair:
+                reasoning.configure(config, options[1], 'implementation', retry=True)
+                kwargs['env'] = dict(kwargs['env'], OPENCODE_CONFIG_CONTENT=json.dumps(config))
+            body = config.get('providers', {}).get('muse-glimmer', {}).get('models', {}).get('glimmer', {}).get('body', {})
+            turn['reasoning_effort'] = body.get('reasoning_effort', 'default')
         turns.append(turn)
 
         def collect(event, value):
@@ -432,6 +437,8 @@ def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None,
                              '\n\nSmoke check output:\n' + (feedback[-5000:] or 'No output; check timed out.'), repair=True)
             else:
                 mode = '/implement ' if row['route'] == 'ozagia-direct' else '/coordinate '
+                if row.get('planner'):
+                    options = dict(planner=row['planner'], worker=row['model'], reviewer=row['model'])
                 workflow = AgentWorkflow(workspace, exe, options, lambda *event: events.append(event), cancellation=cancellation)
                 workflow.submit(mode + goal)
         except (OutcomeError, OSError, ValueError) as exc:

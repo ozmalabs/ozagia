@@ -312,6 +312,8 @@ class ProjectRunner:
         units = config['edit_seconds'] + config['verify_seconds']
         attempt, reservation = self.claim(row['work_id'], units)
         self.run_attempt(row, config, attempt, before, old_files, allowed, reservation, units)
+        if self.store.materialize().attempts[attempt['attempt_id']].outcome == 'failed':
+            project_delta.sync(self)
         return 'advanced'
 
     def prior_verification(self, work_id):
@@ -429,7 +431,8 @@ def validate_distinct_worker_verifier(policy, root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry', 'delta'])
+    parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry', 'delta', 'reconcile-requeue'])
+    parser.add_argument('--attempt', help='failed attempt ID for operator requeue reconciliation')
     parser.add_argument('--renew-from', type=Path, help='approve a split policy differing only in its quota window')
     parser.add_argument('--repair-retrofit', action='store_true',
                         help='with --renew-from, also approve repair contracts, a new verifier, and a bounded attempt limit')
@@ -532,6 +535,10 @@ def main(argv=None):
     store.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (store.directory / 'project-runner.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.op == 'reconcile-requeue':
+            from ozagia.integrations.ozma.incidents import reconcile
+            print(json.dumps(reconcile(runner, args.attempt), sort_keys=True))
+            return 0
         if args.op == 'delta':
             print(json.dumps(project_delta.sync(runner), sort_keys=True))
             return 0

@@ -260,6 +260,23 @@ def _steps(log: Path) -> list[dict]:
             (log / "transcript.jsonl").read_text(encoding="utf-8").splitlines()]
 
 
+def test_recover_structured_read_before_dispatch(tmp_path):
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'a.py').write_text('source sentinel\n')
+    call = tool_call('read.read', json.dumps(json.dumps({'filePath': 'a.py', 'limit': '1'})))
+    with StubLLM([reply(call), final()]) as stub:
+        summary = _run(stub, repo, tmp_path / 'log', allowed_tools={'read'})
+    assert summary['tools_by_name'] == {'read': 1}
+    step = _steps(tmp_path / 'log')[0]
+    assert step['recovered_reads'] == [0]
+    assert 'source sentinel' in step['tools'][0]['output']
+    with StubLLM([reply(call), final()]) as stub:
+        _run(stub, repo, tmp_path / 'denied', allowed_tools={'glob'})
+    denied = _steps(tmp_path / 'denied')[0]
+    assert 'recovered_reads' not in denied and denied['tools'][0]['is_error']
+
+
 def _tool_msgs(body: dict) -> list[dict]:
     return [m for m in body["messages"] if m["role"] == "tool"]
 

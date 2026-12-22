@@ -5,7 +5,7 @@ import ast
 from pathlib import Path
 import subprocess
 
-REVISION = 'da8cbaaf1759a17d14671a5160adaf14777b2728'
+REVISION = '68336e90804a32133e2fe85641c70af9825edd1a'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('sdk', type=Path)
 parser.add_argument('--check', action='store_true')
@@ -20,6 +20,7 @@ else:
 pending = ['ozmapack_widget','ozmapack_ro','ozmapack_squashfs', 'delta_projects', 'delta_intent', 'delta_temporal', 'capability_catalog', 'delta_edits',
            'delta_workflow','coauthor','delta_docx','delta_word','delta_index',
            'record_batch','resource_access','document_graph','edit_analysis','reasoning','ocelot_data','ozmapack','ozmapack_zfs','ozmapack_build','ozmapack_backup']
+pending.extend(['delta_operations', 'delta_maintenance', 'delta_review', 'delta_lease', 'infrastructure', 'delta_governed'])
 seen = set()
 while pending:
     name = pending.pop()

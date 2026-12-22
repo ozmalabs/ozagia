@@ -317,6 +317,13 @@ class SplitProjectRunner(ProjectRunner):
             self.finish(attempt, 'failed', str(exc))
 
     def queue_repairs(self, detail, records):
+        from ozagia.integrations.ozma import incidents, project_delta
+
+        if not any(w['state'] == 'failed' and w['work_id'] in self.tasks for w in detail['work']):
+            return
+        projection = project_delta.sync(self)
+        if any(item['requeue'] in {'started', 'uncertain'} for item in projection['incidents'].values()):
+            raise ValueError('Reconcile interrupted requeue before scheduling repairs.')
         code = self.policy.get('repair_exit_code')
         if code is None:
             return
@@ -358,8 +365,21 @@ class SplitProjectRunner(ProjectRunner):
                 continue
             if self.is_paused():
                 return
-            self.store.retry_work(self.intent, key, reason='Automatic repair after verified candidate failure',
-                                  idempotency_key='auto-repair:' + aid)
+            def check():
+                self.authorize()
+                Admission(self.store, self.intent, self.revision).check()
+                self.pin_check(pins[aid])
+                if (self.is_paused() or candidate(self.store.root) != self.policy['baseline']
+                        or digest((self.artifacts / (aid + '.log')).read_bytes()) != entry['artifact_digest']
+                        or self.store.inspect(self.intent)['cursor'] != projection['cursor']):
+                    raise ValueError('Repair inputs changed; reconcile before dispatch.')
+
+            if (entry.get('refs') != [aid, key] or entry.get('revision_hash') != self.revision
+                    or entry.get('freshness') != 'current' or attempt['revision_hash'] != self.revision
+                    or projection['states'][key] != 'failed' or not projection['workspace_matches']):
+                continue
+            incidents.requeue(self, attempt, entry, projection['incidents'][aid], check)
+            projection = project_delta.sync(self)
 
     def tick(self):
         self.authorize()
