@@ -165,6 +165,15 @@ claim that passing the supplied verifier qualifies an entire project.
 
 ## Split inference and verification
 
+For a one-shot, model-free recovery pass, run
+`reconcile-pending --root ROOT --policy POLICY` with the approved split policy.
+It takes the exclusive controller lock and calls the split runner's pending
+reconciliation; its JSON reports `status`, `paused`, `reconciled`,
+`requires_review`, `still_running`, and `awaiting_dispatch`. It does not launch
+models or verifiers, approve work, or require worker capabilities. Serial
+policies are rejected. The command does not change the existing `run --live`
+opt-in.
+
 Set both `inference_slots` and `verifier_slots` (1–8) in the approved
 policy to enable split scheduling. Set the inference limit to the local
 backend capacity reserved for this runner; the policy does not allocate slots

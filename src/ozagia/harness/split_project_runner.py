@@ -321,6 +321,71 @@ class SplitProjectRunner(ProjectRunner):
         except (ValueError, OSError, subprocess.SubprocessError, OutcomeError, LogInspectError) as exc:
             self.finish(attempt, 'failed', str(exc))
 
+    def reconcile_pending(self):
+        """Reconcile durable verifier receipts without dispatching any work."""
+        result = {'status': 'ok', 'reconciled': [], 'still_running': [],
+                  'awaiting_dispatch': [], 'requires_review': [], 'paused': False}
+        try:
+            self.authorize()
+            Admission(self.store, self.intent, self.revision).check()
+        except (ValueError, OutcomeError) as exc:
+            result['status'] = 'requires_review'
+            result['requires_review'].append(str(exc))
+            return result
+
+        paused = self.is_paused()
+        result['paused'] = paused
+        detail = self.store.inspect(self.intent)
+        active = {a['attempt_id']: a for a in detail['attempts'] if a['state'] == 'running'}
+        dispatched = {p['attempt_id']: p['candidate'] for p in self.events('verifier-dispatch')}
+        # One snapshot/pass only: inspect each durable parked candidate once.
+        for parked in self.events('parked'):
+            key = parked['attempt_id']
+            attempt = active.pop(key, None)
+            if attempt is None:
+                continue
+            try:
+                receipt = self.jobs.inspect(self.job_dir, key)
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                result['requires_review'].append(f'{key}: {exc}')
+                continue
+            if receipt is None and key not in dispatched:
+                result['awaiting_dispatch'].append(key)
+                continue
+            if receipt is None or dispatched.get(key) != parked['candidate']:
+                result['requires_review'].append(f'{key}: missing or inconsistent verifier claim')
+                continue
+            if receipt.get('status') == 'running':
+                result['still_running'].append(key)
+                continue
+            if paused or self.is_paused():
+                result['paused'] = paused = True
+                continue
+            try:
+                self.authorize()
+                Admission(self.store, self.intent, self.revision).check()
+                self.reconcile(parked, attempt, receipt)
+            except (ValueError, OutcomeError, LogInspectError, OSError) as exc:
+                result['requires_review'].append(f'{key}: {exc}')
+                continue
+            observed = self.store.inspect(self.intent)
+            after = next((a for a in observed['attempts'] if a['attempt_id'] == key), {})
+            if (after.get('state') == 'terminal' and after.get('outcome') == 'succeeded'
+                    and any(e['record_id'] in after['evidence_refs'] and e['source'] == ACTOR
+                            and e['method'] == 'parked-verification' and e['freshness'] == 'current'
+                            and e['refs'] == [key, attempt['work_id']] for e in observed['evidence'])):
+                result['reconciled'].append(key)
+            else:
+                result['requires_review'].append(f'{key}: no verified native success')
+        result['still_running'].extend(sorted(active))
+        if result['requires_review']:
+            result['status'] = 'requires_review'
+        elif paused:
+            result['status'] = 'paused'
+        elif result['still_running'] or result['awaiting_dispatch']:
+            result['status'] = 'pending'
+        return result
+
     def queue_repairs(self, detail, records):
         from ozagia.integrations.ozma import incidents, project_delta
 
