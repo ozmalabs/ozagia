@@ -1,0 +1,87 @@
+"""Run pinned local SDK dependents after an exact supervised merge comparison."""
+
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from ozagia.core.migration_delivery import original
+from . import sdk_events
+from .local_authority import require
+
+
+def pinned(target):
+    path, pin = target
+    root = Path(path).absolute()
+    require(
+        root.resolve(strict=True) == root and root.is_dir() and re.fullmatch("[a-f0-9]{40}", pin)
+    )
+    identity = root.lstat()
+
+    def guard():
+        require(os.path.samestat(identity, root.lstat()) and root.resolve(strict=True) == root)
+        require(
+            not any(
+                os.path.lexists(d / n) for d in (root, root / ".ozagia") for n in ("STOP", "PAUSE")
+            )
+        )
+        require(original(root, "rev-parse", "--verify", "HEAD").decode().strip() == pin)
+
+    guard()
+    return root, guard
+
+
+def run(merged, sdk, media, os_target, checkpoint):
+    held = dict(status="held", acceptance=None, dispatch_authorized=False, live_handover=False)
+    if merged.get("local_tests", {}).get("status") != "matched":
+        return dict(held, reason="merge tests unavailable")
+    checkpoint()
+    root, check_sdk = pinned(sdk)
+    options = {}
+    guards = {}
+    holds = {}
+    pins = {}
+    for key, target in [("media", media), ("ozmaos", os_target)]:
+        if target is None:
+            continue
+        try:
+            options[key], guards[key] = pinned(target)
+            pins[key] = target[1]
+        except (OSError, ValueError, subprocess.SubprocessError):
+            holds[key] = dict(held, reason="checkout unavailable or changed")
+
+    def guard():
+        checkpoint()
+        check_sdk()
+
+    with sdk_events.owner(root):
+        guard()
+        event = sdk_events.wake(root, checkpoint=guard, pins=pins, **options)
+        guard()
+        require(
+            event["revision"] == sdk[1]
+            and event["status"] == "passed"
+            and event["task"] == "verify"
+            and event.get("consumer")
+            and (event.get("storage") or {}).get("status") == "passed"
+        )
+        for key, check in guards.items():
+            try:
+                check()
+                row = event[key]
+                require(row["status"] == "passed")
+                if key == "media":
+                    require(row["controller"] == media[1] and row["delivery"]["status"] == "passed")
+                else:
+                    require(row["revision"] == os_target[1])
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+                holds[key] = dict(held, reason="dependent check incomplete")
+        guard()
+    return dict(
+        held,
+        status="held" if holds else "passed",
+        merge=merged["merge"],
+        test_inventory=merged["local_tests"]["inventory"],
+        checks=event,
+        holds=holds,
+    )

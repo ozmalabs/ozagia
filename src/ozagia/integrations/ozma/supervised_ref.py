@@ -28,6 +28,7 @@ def observe(
     save_tests=False,
     replay_tests=None,
     wait_capacity=False,
+    dependents=None,
 ):
     require(
         not (save_tests and replay_tests is not None)
@@ -222,6 +223,27 @@ def observe(
                     )
                 checkpoint()
                 result = dict(result, local_tests=check)
+            if dependents is not None:
+                from . import merge_dependents
+
+                try:
+                    dependent = merge_dependents.run(result, *dependents, checkpoint)
+                except (
+                    OSError,
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    subprocess.SubprocessError,
+                ) as exc:
+                    dependent = dict(
+                        status="held",
+                        reason=type(exc).__name__,
+                        acceptance=None,
+                        dispatch_authorized=False,
+                        live_handover=False,
+                    )
+                checkpoint()
+                result = dict(result, dependents=dependent)
             return dict(result, tracking_ref=REF)
 
 
@@ -254,7 +276,13 @@ if __name__ == "__main__":
         metavar=("REPORT", "SHA256"),
         help="compare retained merge evidence without executing the checkout",
     )
+    for name in ("sdk", "media", "ozmaos"):
+        parser.add_argument("--dependent-" + name, nargs=2, metavar=("CHECKOUT", "COMMIT"))
     args = parser.parse_args()
+    if args.dependent_sdk and not args.verify_tests:
+        parser.error("--dependent-sdk requires --verify-tests")
+    if (args.dependent_media or args.dependent_ozmaos) and not args.dependent_sdk:
+        parser.error("dependent media and OS checks require --dependent-sdk")
     if (args.save_tests or args.replay_tests) and not args.verify_tests:
         parser.error("test retention and replay require --verify-tests")
     if len(args.inputs) != (2 if args.follow else 5):
@@ -272,9 +300,14 @@ if __name__ == "__main__":
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
         replay_tests=args.replay_tests,
+        dependents=(args.dependent_sdk, args.dependent_media, args.dependent_ozmaos)
+        if args.dependent_sdk
+        else None,
     )
     print(json.dumps(result), flush=True)
     passed = result.get("integration") == "matched" and (
         not args.verify_tests or result["local_tests"]["status"] == "matched"
     )
+    if passed and args.dependent_sdk:
+        passed = result["dependents"]["status"] == "passed"
     raise SystemExit(0 if passed else 2)

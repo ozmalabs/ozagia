@@ -70,6 +70,18 @@ the hosted and local merge, both byte pins and both test inventories without
 running tests. `local_tests.reused` distinguishes replay from a fresh run.
 A missing or altered replay report holds the comparison without rerunning it.
 
+To continue to local SDK checks in the same observer, use `--dependent-sdk
+SDK_CHECKOUT FULL_COMMIT` with `--verify-tests`. Optionally add
+`--dependent-media CONTROLLER_CHECKOUT FULL_COMMIT` and `--dependent-ozmaos
+OS_CHECKOUT FULL_COMMIT`. Use dedicated trusted checkouts. Only a matching
+merge test comparison enters this stage. The observer holds shared capacity,
+claims the SDK checkout non-blockingly, and uses the SDK journal to run or
+reuse role, local mock consumer, storage and requested dependent checks.
+The media check includes controller HLS. Unavailable media or OS inputs
+hold their own comparison while eligible checks continue. Inspect
+`dependents.checks` and `dependents.holds`; a held dependency exits 2.
+No SDK publication, hosted retry, operational lease or acceptance is issued.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one
