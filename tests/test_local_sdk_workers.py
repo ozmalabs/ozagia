@@ -111,6 +111,18 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch):
         )
 
     monkeypatch.setattr(job.sdk_events, "wake", wake)
+    original = job.git
+
+    def strict_git(repo, *args):
+        if args[:3] == ("update-ref", "--no-deref", "HEAD"):
+            previous = (repo / ".git/HEAD").read_text().strip()
+            if previous.startswith("ref:"):
+                assert args[3:] == (parent,)
+            else:
+                assert args[3:] == (head, parent)
+        return original(repo, *args)
+
+    monkeypatch.setattr(job, "git", strict_git)
     with pytest.raises(InterruptedError):
         job.rehearse(tmp_path)
     assert job.rehearse(tmp_path)["rollback_revision"] == parent
@@ -243,7 +255,7 @@ def test_local_git_events(tmp_path, monkeypatch):
     import shutil
     from ozagia.integrations.ozma import sdk_events as events
 
-    if not all(shutil.which(tool,path='/usr/bin') for tool in ('inotifywait','setpriv')):
+    if not all(shutil.which(tool, path="/usr/bin") for tool in ("inotifywait", "setpriv")):
         pytest.skip("requires inotifywait and setpriv")
     monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
 

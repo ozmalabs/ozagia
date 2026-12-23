@@ -2,6 +2,7 @@
 
 import fcntl
 import os
+import tempfile
 from pathlib import Path
 
 from ozagia.config import state_path
@@ -69,16 +70,25 @@ def rehearse(root):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         guard()
         if not repo.exists():
-            repo.mkdir(mode=0o700)
-            git(repo, "init", "-q", "--template=")
             objects = (
                 git(root, "rev-parse", "--path-format=absolute", "--git-path", "objects")
                 .decode()
                 .rstrip("\n")
             )
             require(Path(objects).is_absolute() and "\n" not in objects)
-            (repo / ".git/objects/info/alternates").write_text(objects + "\n")
-            git(repo, "update-ref", "--no-deref", "HEAD", parent, "0" * 40)
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                fresh = Path(tmp) / "new"
+                fresh.mkdir(mode=0o700)
+                git(fresh, "init", "-q", "--template=")
+                (fresh / ".git/objects/info/alternates").write_text(objects + "\n")
+                # Git init creates a symbolic HEAD even on an unborn branch.
+                # Only replace it unconditionally inside the unpublished new repo.
+                git(fresh, "update-ref", "--no-deref", "HEAD", parent)
+                require(
+                    head(fresh) == parent and (fresh / ".git/HEAD").read_text().strip() == parent
+                )
+                guard()
+                fresh.rename(repo)
         require(
             repo.resolve() == repo and (repo / ".git").is_dir() and not (repo / ".git").is_symlink()
         )
