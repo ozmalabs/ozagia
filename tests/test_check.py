@@ -51,6 +51,32 @@ def test_changed_self_check_without_registry(tmp_path, capsys, mode):
         assert result['status'] == 'incomplete' and not result['ok']
 
 
+def test_integrated_range_includes_tests_before_docs_tip(tmp_path, capsys):
+    import subprocess
+    def git(*args):
+        return subprocess.check_output(['git', '-c', 'user.email=test@example.invalid', '-c', 'user.name=test',
+                                        '-c', 'commit.gpgsign=false', *args], cwd=tmp_path, text=True).strip()
+    git('init','-q','--template=')
+    git('commit','--allow-empty','-qm','base')
+    base=git('rev-parse','HEAD')
+    _write(tmp_path,'tests/test_change.py','def test_change(): assert True\n')
+    git('add','tests')
+    git('commit','-qm','change')
+    _write(tmp_path,'README.md','# Sample\n')
+    git('add','README.md')
+    git('commit','-qm','docs')
+    tip=git('rev-parse','HEAD')
+    args=['--root',str(tmp_path),'--integrated','--json','--integration-base']
+    unrelated=git('commit-tree', 'HEAD^{tree}', '-m', 'unrelated')
+    for invalid in (base[:8],tip,'HEAD^', '0'*40, unrelated):
+        assert check.main(args+[invalid])==2
+        capsys.readouterr()
+    assert check.main(args+[base])==0
+    row=json.loads(capsys.readouterr().out)
+    assert row['integration']==dict(base=base,head=tip)
+    assert row['reported_files']==['tests/test_change.py'] and row['counts']['passed']==1
+
+
 def test_integrated_uses_checkout_source(tmp_path, capsys, monkeypatch):
     import subprocess
     def git(*args):

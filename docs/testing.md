@@ -514,6 +514,13 @@ selected Python files with at least one test result, including skips.
 `test_coverage.py`. The command warns about these files. Selection alone
 does not establish execution, and unsupported file types remain separate.
 
+For a multi-commit branch ending in a documentation refresh, use
+`ozagia check --integrated --integration-base FULL_COMMIT --json` with the
+reviewed base commit. The base must be a full lowercase 40-character Git
+commit ID and a strict ancestor of the clean checkout's HEAD. The report
+records the supplied base and checked head. Omitting the option keeps the
+first-parent comparison. A branch comparison does not establish a merge.
+
 A missing, stale or unreadable graph uses the same fallback. A graph that is
 fresh but does not contain a changed file also counts as unlinked. Changing a
 `conftest.py` is treated as unlinked because it can affect tests throughout
