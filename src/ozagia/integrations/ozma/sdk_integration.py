@@ -166,15 +166,27 @@ def rehearse(root):
                 and result["revision"] == revision
                 and verified["revision"] == revision
             )
+            observed = git(repo, "rev-parse", "HEAD^{tree}").decode().strip()
+            changed = git(
+                repo,
+                "diff",
+                "--no-renames",
+                "--ignore-submodules=none",
+                "--name-only",
+                "-z",
+                parent,
+                "HEAD",
+            )
+            require(case.checksum(git(repo, "show", "HEAD:" + target)) == candidate["product"])
             match = dict(
                 candidate,
                 revision=revision,
-                candidate_tree_match=True,
-                exact_single_file=True,
-                integrated_tree=tree,
+                candidate_tree_match=candidate["candidate_tree"] == observed,
+                exact_single_file=changed == target.encode() + b"\0",
+                integrated_tree=observed,
                 acceptance=None,
             )
-            verified = dict(verified, readback=match)
+            verified = dict(verified, role_readback=verified.get("readback"), readback=match)
         require(
             verified["status"] == "passed"
             and match
