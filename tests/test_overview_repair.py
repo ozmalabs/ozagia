@@ -2,6 +2,70 @@ import pytest
 from ozagia.integrations.ozma import overview_repair as repair
 
 
+@pytest.mark.parametrize("mode", ["current", "drift", "unavailable", "renamed", "failed_tests"])
+def test_listener_overview_verdict(tmp_path, monkeypatch, mode):
+    import json
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import sdk_self_check as own
+
+    root = tmp_path / ("other" if mode == "renamed" else "ozagia")
+    root.mkdir()
+    pin = "a" * 40
+    monkeypatch.setattr(
+        own,
+        "original",
+        lambda root, cmd, *args: {
+            "status": b"",
+            "rev-parse": pin.encode(),
+            "ls-tree": b"100644 blob example",
+        }[cmd],
+    )
+
+    def preview(root, revision):
+        if mode == "unavailable":
+            raise PermissionError()
+        if mode == "renamed":
+            pytest.fail("wrong checkout name")
+        return dict(status="review_required" if mode == "drift" else "current", approval=None)
+
+    monkeypatch.setattr(repair, "proposal", preview)
+    ok = mode != "failed_tests"
+    output = dict(
+        integration=dict(head=pin, base="b" * 40, ozagia_source="src/ozagia/__init__.py"),
+        independent_review=False,
+        tests=[dict(nodeid="test_one", outcome="passed" if ok else "failed")],
+        counts=dict(passed=int(ok), skipped=0),
+        ok=ok,
+        selection=dict(selected_files=[], warnings=[]),
+        reported_files=[],
+        unreported_files=[],
+    )
+    monkeypatch.setattr(
+        own.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(returncode=int(not ok), stdout=json.dumps(output)),
+    )
+
+    class Work:
+        records = {"key": dict(status="observed")}
+
+        def add(self, project, kind, inputs, run, **kw):
+            self.results = {"key": run()}
+            return "key"
+
+        def execute(self):
+            return True
+
+    row = own.follow(Work(), "parent", "sdk", lambda: "sdk", (root, pin))
+    assert row["status"] == ("passed" if mode in ("current", "renamed") else "held")
+    assert row["overview"]["status"] == {
+        "drift": "review_required",
+        "renamed": "unassessed",
+        "unavailable": "held",
+    }.get(mode, "current")
+    assert not row["dispatch_authorized"] and row["acceptance"] is None
+
+
 @pytest.mark.parametrize(
     "mode", ["drift", "same", "paused", "dirty", "changed", "budget", "missing", "unstable"]
 )

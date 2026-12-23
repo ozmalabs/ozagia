@@ -14,6 +14,7 @@ from ozagia.core import testing
 from ozagia.core.migration_delivery import original
 from ozagia.core.work_generation import digest
 from .local_authority import require
+from . import overview_repair
 
 
 def compare(local, path, pin, guard):
@@ -95,9 +96,20 @@ def follow(work, parent, revision, current, target):
     require(len(comparison) in (0, 2))
     root = Path(checkout).resolve(strict=True)
     planner = digest(Path(testing.__file__).read_bytes().hex())
+    overview = [
+        digest(Path(m.__file__).read_bytes().hex())
+        for m in (overview_repair, overview_repair.repo_shape)
+    ]
 
     def guard():
         require(digest(Path(testing.__file__).read_bytes().hex()) == planner)
+        require(
+            overview
+            == [
+                digest(Path(m.__file__).read_bytes().hex())
+                for m in (overview_repair, overview_repair.repo_shape)
+            ]
+        )
         require(
             re.fullmatch("[0-9a-f]{40}", pin)
             and current() == revision
@@ -159,8 +171,23 @@ def follow(work, parent, revision, current, target):
         if ok:
             require(len(ids) == len(set(ids)) == result["counts"]["passed"] + len(skipped))
             require(all(t["outcome"] in ("passed", "skipped") for t in result["tests"]))
+        preview = None
+        if original(root, "ls-tree", pin, "--", overview_repair.TARGET):
+            if root.name != "ozagia":
+                preview = dict(
+                    status="unassessed", reason="overview requires checkout named ozagia"
+                )
+            else:
+                try:
+                    preview = overview_repair.proposal(root, pin)
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                    preview = dict(status="held", reason=type(exc).__name__)
+            guard()
         return dict(
-            status="passed" if ok else "held",
+            status="passed"
+            if ok and (preview is None or preview["status"] in ("current", "unassessed"))
+            else "held",
+            overview=preview,
             revision=pin,
             base=result["integration"]["base"],
             counts=result["counts"],
@@ -187,6 +214,7 @@ def follow(work, parent, revision, current, target):
             pin,
             digest(Path(__file__).read_text()),
             digest(Path(check.__file__).read_text()),
+            overview,
             planner,
         ],
         run,

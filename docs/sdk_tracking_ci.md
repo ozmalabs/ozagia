@@ -194,6 +194,13 @@ lists the original skips without changing their status. This is still a
 self-check. A missing or mismatched report holds only the comparison. In
 watch mode replacing the file triggers a new comparison using cached work.
 
+For a checkout named `ozagia` with a tracked `REPO_SHAPE.md`, the same
+self-check runs the overview comparison even when the selected tests pass.
+Stable drift holds this self-check and returns one `overview` repair diff
+for review. No files are changed. The journal retains that proposal across
+restarts. Other checkout names report `unassessed` because the directory
+name contributes to the overview hash. SDK and media work remain separate.
+
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested
 revision. Ozagia replays the saved patch against the parent, compares the
