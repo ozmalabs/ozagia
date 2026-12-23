@@ -42,6 +42,11 @@ def test_storage_dependency(tmp_path, monkeypatch, mode):
     monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=files))
     monkeypatch.setattr(m, "solo", solo)
     if mode == "pass":
+        from ozagia.integrations.ozma import storage_isolation
+
+        monkeypatch.setattr(
+            storage_isolation, "propose", lambda *a: dict(status="review_required", revision=rev)
+        )
         monkeypatch.setattr(events, "storage_check", storage)
     r = events.wake(tmp_path)
     assert r["status"] == ("held" if mode == "changed" else "passed")
@@ -94,7 +99,7 @@ def test_consumer_source_drift(tmp_path, monkeypatch):
         consumer.check(tmp_path, "a" * 40, lambda: pytest.fail())
 
 
-@pytest.mark.parametrize("mode", ["role", "storage", "drift"])
+@pytest.mark.parametrize("mode", ["role", "storage", "drift", "isolation", "wrong_proposal"])
 def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
     import subprocess
     from ozagia.integrations.ozma import sdk_integration as job
@@ -138,6 +143,14 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
             git("rev-parse", ":" + job.sdk_events.SUPPLEMENT)
             == "00ab5e78d5e2be99d3a215333ec5210c045ab8b9"
         )
+        if mode in ("isolation", "wrong_proposal"):
+            from ozagia.integrations.ozma import storage_isolation
+
+            git("commit", "-qm", "supplement")
+            path.write_text(job.storage_product() + storage_isolation.ADDITION)
+            git("add", "--", path)
+            assert git("rev-parse", ":" + job.sdk_events.SUPPLEMENT) == storage_isolation.EXPANDED
+            product = job.case.checksum(path.read_bytes())
         if mode == "drift":
             path.write_text("drift\n")
     git("add", "--", path)
@@ -162,6 +175,17 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
         current = job.git(root, "rev-parse", "HEAD").decode().strip()
         calls.append(current)
         if current == parent:
+            if mode in ("isolation", "wrong_proposal"):
+                return dict(
+                    status="passed",
+                    revision=parent,
+                    task="verify",
+                    proposal=dict(
+                        status="review_required",
+                        candidate_tree=tree,
+                        product=product if mode == "isolation" else "wrong",
+                    ),
+                )
             if mode != "role":
                 return dict(status="passed", task="verify", revision=parent, storage=None)
             return dict(status="passed", task="preview", candidate_tree=tree)
@@ -187,6 +211,11 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
         return original(repo, *args)
 
     monkeypatch.setattr(job, "git", strict_git)
+    if mode == "wrong_proposal":
+        with pytest.raises(PermissionError):
+            job.rehearse(tmp_path)
+        assert calls == [parent]
+        return
     if mode == "drift":
         with pytest.raises(PermissionError):
             job.rehearse(tmp_path)

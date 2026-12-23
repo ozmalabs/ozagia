@@ -88,6 +88,7 @@ def storage_check(root, revision, current):
     """Run only the reviewed receipt and storage tests in a disposable projection."""
     import tempfile
     from ozagia.core import diagnostic_suite, sdk_receipt_tests as receipts
+    from . import storage_isolation
 
     git = workers.retention.migration_delivery.original
     supplement = SUPPLEMENT
@@ -97,6 +98,12 @@ def storage_check(root, revision, current):
         receipts.PATH: "45f537d5753855a76198470f05794911d537db40",
     }
     inventory = git(root, "ls-tree", "-rz", revision, "--", *sorted(expected))
+    expanded = (
+        git(root, "rev-parse", revision + ":" + supplement).decode().strip()
+        == storage_isolation.EXPANDED
+    )
+    if expanded:
+        expected[supplement] = storage_isolation.EXPANDED
     if inventory != b"".join(
         f"100644 blob {expected[p]}\t{p}\0".encode() for p in sorted(expected)
     ):
@@ -116,7 +123,7 @@ def storage_check(root, revision, current):
         modules = [receipts.MODULE, "test_storage_supplement"]
         baseline = run(modules)
         require(
-            baseline["count"] == 9
+            baseline["count"] == 9 + int(expanded)
             and not any(baseline[k] for k in ("errors", "failures", "excluded"))
         )
         detected = {}
@@ -240,6 +247,7 @@ def wake(root):
         )
         match = readback(root, folder, revision, result.get("passed")) if task == "verify" else None
         storage = None
+        proposal = None
         if (
             task == "verify"
             and "consumer" in result
@@ -266,9 +274,33 @@ def wake(root):
             storage = dict(storage, record=extra)
             if storage["status"] != "passed":
                 result = dict(result, status="held", role_status=result["status"])
+            else:
+                from . import storage_isolation
+
+                follow = work.add(
+                    "ozma-sdk",
+                    "storage-isolation",
+                    [digest(Path(storage_isolation.__file__).read_bytes().hex())],
+                    lambda: storage_isolation.propose(root, revision, current, storage),
+                    heavy=True,
+                    parents=[extra],
+                )
+                executed = work.execute() or executed
+                proposal = dict(
+                    work.results.get(follow, dict(status="held", revision=revision)), record=follow
+                )
+                require(proposal["revision"] == revision)
+                if proposal["status"] == "held":
+                    result = dict(result, status="held", role_status=result["status"])
         require(current() == revision)
         return dict(
-            result, record=key, task=task, reused=not executed, readback=match, storage=storage
+            result,
+            record=key,
+            task=task,
+            reused=not executed,
+            readback=match,
+            storage=storage,
+            proposal=proposal,
         )
     finally:
         os.close(fd)

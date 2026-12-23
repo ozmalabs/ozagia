@@ -137,6 +137,12 @@ consumer event unlocks a separate storage check. It verifies the three Git
 blobs, runs nine tests in a read-only projection, and exercises seven
 comparison mutations. A changed projection holds the storage result and
 preserves the role result. Older revisions report `storage: null`.
+When the storage supplement passes, a separate scratch check aliases two
+callers' commit keys. If the seven cases miss the collision, Ozagia previews
+one regression and checks that only the added case detects it. The expanded
+suite runs ten cases including receipt recovery. The proposal remains local
+and requires review. `--rehearse` also recognizes the isolated addition to
+the supplement and checks the parent proposal against the integrated tree.
 
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
