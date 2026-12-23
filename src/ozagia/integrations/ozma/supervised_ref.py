@@ -1,7 +1,7 @@
 """Reconcile one supervised merge on a coordinator's tracking-ref update."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import fcntl
 import json
 import os
@@ -15,7 +15,24 @@ from .supervised_ci import digest, hosted, load, parse, require
 REF = "refs/remotes/origin/dev/supervised-execution"
 
 
-def observe(root, path, pin, merged, lock, controls, *, on_capture=None, tests=None):
+def observe(
+    root,
+    path,
+    pin,
+    merged,
+    lock,
+    controls,
+    *,
+    on_capture=None,
+    tests=None,
+    save_tests=False,
+    replay_tests=None,
+    wait_capacity=False,
+):
+    require(
+        not (save_tests and replay_tests is not None)
+        and (tests is not None or not save_tests and replay_tests is None)
+    )
     root, path = Path(root).absolute(), Path(path).absolute()
     repo = root / ".git"
     require(
@@ -56,6 +73,55 @@ def observe(root, path, pin, merged, lock, controls, *, on_capture=None, tests=N
         guard()
         return git(root, "rev-parse", "--verify", REF).decode().strip()
 
+    @contextmanager
+    def capacity():
+        if not wait_capacity:
+            with Path(lock).open("rb") as heavy:
+                fcntl.flock(heavy, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                require(os.path.samestat(lock_info, os.fstat(heavy.fileno())))
+                yield
+            return
+        from .sdk_events import _capacity
+
+        with subprocess.Popen(
+            [
+                "setpriv",
+                "--pdeathsig",
+                "TERM",
+                "--",
+                "inotifywait",
+                "-m",
+                "-e",
+                "close_write,moved_to,moved_from,delete,create,move_self,delete_self",
+                "--format",
+                "%e",
+                "--",
+                *sorted(dirs),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={"PATH": "/usr/bin", "LC_ALL": "C"},
+            bufsize=0,
+        ) as monitor:
+            try:
+                for _ in range(2):
+                    require(select.select([monitor.stderr], [], [], 10)[0])
+                    line = monitor.stderr.readline()
+                require(line.strip() == b"Watches established.")
+                while True:
+                    guard()
+                    with _capacity((Path(lock), lock_info), monitor.stdout) as acquired:
+                        if acquired:
+                            guard()
+                            monitor.terminate()
+                            yield
+                            return
+                    event = monitor.stdout.readline()
+                    require(event and b"SELF" not in event)
+            finally:
+                if monitor.poll() is None:
+                    monitor.terminate()
+
     with ExitStack() as scope:
         owner = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
         scope.callback(os.close, owner)
@@ -66,9 +132,7 @@ def observe(root, path, pin, merged, lock, controls, *, on_capture=None, tests=N
             def before_merge():
                 require(tip() == plan["base_revision"])
 
-            with Path(lock).open("rb") as heavy:
-                fcntl.flock(heavy, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                require(os.path.samestat(lock_info, os.fstat(heavy.fileno())))
+            with capacity():
                 before_merge()
                 captured = hosted(path, pin, save=True, checkpoint=before_merge)
                 before_merge()
@@ -113,9 +177,7 @@ def observe(root, path, pin, merged, lock, controls, *, on_capture=None, tests=N
                     require(event and b"SELF" not in event)
             finally:
                 proc.terminate()
-        with Path(lock).open("rb") as heavy:
-            fcntl.flock(heavy, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            require(os.path.samestat(lock_info, os.fstat(heavy.fileno())))
+        with capacity():
 
             def checkpoint():
                 require(tip() == revision)
@@ -136,7 +198,12 @@ def observe(root, path, pin, merged, lock, controls, *, on_capture=None, tests=N
                 from . import merge_tests
 
                 try:
-                    check = merge_tests.verify(root, plan, result, *tests, checkpoint)
+                    options = {}
+                    if save_tests:
+                        options["save"] = path.parent
+                    if replay_tests is not None:
+                        options["replay"] = replay_tests
+                    check = merge_tests.verify(root, plan, result, *tests, checkpoint, **options)
                 except (
                     OSError,
                     ValueError,
@@ -165,12 +232,31 @@ if __name__ == "__main__":
     parser.add_argument("inputs", nargs="+")
     parser.add_argument("--follow", action="store_true")
     parser.add_argument(
+        "--wait-capacity",
+        action="store_true",
+        help="wait for shared capacity while monitoring controls",
+    )
+    parser.add_argument(
         "--verify-tests",
         nargs=2,
         metavar=("REPORT", "SHA256"),
         help="execute trusted merged tests privately and compare with the pinned branch report",
     )
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument(
+        "--save-tests",
+        action="store_true",
+        help="save matched merge report privately beside the plan",
+    )
+    reports.add_argument(
+        "--replay-tests",
+        nargs=2,
+        metavar=("REPORT", "SHA256"),
+        help="compare retained merge evidence without executing the checkout",
+    )
     args = parser.parse_args()
+    if (args.save_tests or args.replay_tests) and not args.verify_tests:
+        parser.error("test retention and replay require --verify-tests")
     if len(args.inputs) != (2 if args.follow else 5):
         parser.error(
             "expected [RUN JOBS CAPTURE_PIN] LOCK CONTROLS; omit capture arguments with --follow"
@@ -183,6 +269,9 @@ if __name__ == "__main__":
         *args.inputs[-2:],
         on_capture=lambda row: print(json.dumps(row), flush=True),
         tests=args.verify_tests,
+        wait_capacity=args.wait_capacity,
+        save_tests=args.save_tests,
+        replay_tests=args.replay_tests,
     )
     print(json.dumps(result), flush=True)
     passed = result.get("integration") == "matched" and (

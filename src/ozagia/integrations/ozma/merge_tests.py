@@ -37,11 +37,84 @@ def inventory(report, base, head):
     return result
 
 
-def verify(root, plan, merged, report, pin, checkpoint):
+def retain(folder, data, checkpoint):
+    folder = Path(folder).absolute()
+    info = folder.lstat()
+
+    def guard():
+        checkpoint()
+        current = folder.lstat()
+        require(
+            folder.resolve(strict=True) == folder
+            and folder.is_dir()
+            and os.path.samestat(info, current)
+        )
+        require(current.st_uid == os.geteuid() and not current.st_mode & 0o077)
+        require(not any(os.path.lexists(folder / n) for n in ("STOP", "PAUSE")))
+
+    guard()
+    pin = sha256(data).hexdigest()
+    dest = folder / (pin + "-tests.json")
+    if not os.path.lexists(dest):
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            source = Path(tmp) / "report"
+            with source.open("xb") as f:
+                os.fchmod(f.fileno(), 0o600)
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            guard()
+            os.link(source, dest)
+        fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    saved, recheck = pinned_report(dest, pin, guard)
+    require(saved == data)
+    recheck()
+    return dest.name
+
+
+def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=None):
+    require(save is None or replay is None)
     raw, recheck = pinned_report(report, pin, checkpoint)
     base, head = plan["base_revision"], plan["revision"]
     before = json.loads(raw, object_pairs_hook=unique)
     expected = inventory(before, base, head)
+    revision = merged["merge"]
+    if replay is None:
+        output = execute(root, merged, base, head, recheck)
+    else:
+        output, check_saved = pinned_report(*replay, checkpoint)
+    require(len(output) <= 4 * 1024 * 1024)
+    after = json.loads(output, object_pairs_hook=unique)
+    require(inventory(after, base, revision) == dict(expected, revision=revision))
+    require(before["selection"]["changed_files"] == after["selection"]["changed_files"])
+    recheck()
+    result = dict(
+        status="matched",
+        base=base,
+        head=head,
+        merge=revision,
+        tree=merged["tree"],
+        passed=expected["total"],
+        inventory=expected["inventory"],
+        before=pin,
+        after=sha256(output).hexdigest(),
+        independent_review=False,
+        acceptance=None,
+        dispatch_authorized=False,
+        reused=replay is not None,
+    )
+    if replay is not None:
+        check_saved()
+    if save is not None:
+        result["report_file"] = retain(save, output, recheck)
+    return result
+
+
+def execute(root, merged, base, head, recheck):
     revision = merged["merge"]
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -109,22 +182,4 @@ def verify(root, plan, merged, report, pin, checkpoint):
             timeout=350,
         )
         clean()
-        require(len(output) <= 4 * 1024 * 1024)
-        after = json.loads(output, object_pairs_hook=unique)
-        require(inventory(after, base, revision) == dict(expected, revision=revision))
-        require(before["selection"]["changed_files"] == after["selection"]["changed_files"])
-    recheck()
-    return dict(
-        status="matched",
-        base=base,
-        head=head,
-        merge=revision,
-        tree=merged["tree"],
-        passed=expected["total"],
-        inventory=expected["inventory"],
-        before=pin,
-        after=sha256(output).hexdigest(),
-        independent_review=False,
-        acceptance=None,
-        dispatch_authorized=False,
-    )
+        return output
