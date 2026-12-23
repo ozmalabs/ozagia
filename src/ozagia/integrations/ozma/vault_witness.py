@@ -103,3 +103,27 @@ class Witness:
                     (len(rows), json.dumps(rows[-1], sort_keys=True)),
                 )
         return checksum
+
+    def advance(self, scope, *, count, previous, checksum, entry):
+        """Compare the retained prefix and append at most one independently checked row."""
+        require(scope == self.scope and type(count) is int and count >= 0)
+        with self._db() as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            saved = self._rows(db)
+            current = validate(scope, saved, pending=True)
+            if count == len(saved):
+                require(current == checksum)
+                if entry is not None:
+                    require(
+                        saved
+                        and digest(entry) == digest(saved[-1])
+                        and previous == digest([scope, saved[:-1]])
+                    )
+                else:
+                    require(previous == current)
+                return current
+            require(count == len(saved) + 1 and previous == current and type(entry) is dict)
+            result = validate(scope, [*saved, entry], pending=True)
+            require(result == checksum)
+            db.execute("INSERT INTO events VALUES(?,?)", (count, json.dumps(entry, sort_keys=True)))
+            return result

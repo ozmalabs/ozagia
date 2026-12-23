@@ -154,6 +154,25 @@ signature delivery rechecks the graph, role principal and exact current
 activation. An expired activation still counts for separation of duties.
 The audit alone cannot prove a caller received or used a signature. Subsequent
 `reconcile()` verifies matching complete histories without signing.
+
+For independent retention pass `witness_channel.RemoteWitness` as the vault
+witness. The trusted `connect()` callback returns a fresh, timeout-bounded
+TLS 1.3 client stream with host name verification and a dedicated client
+certificate. `server_pin()` returns the independently pinned SHA-256 of the
+server's DER certificate. The separate witness host calls `witness_channel.answer`
+on a mutually authenticated stream with its own `Witness` and `client_pin()`
+for the authorized vault certificate. Use one vault and client per witness
+scope. Keep both TLS contexts immutable and reject resumed connections.
+No service is started by these helpers. Provision and verify retained history
+before switching; a nonempty vault cannot initialize a blank peer by reading it.
+
+Only the scope, row count, prefix and final digests, fresh nonce and at most
+one audit row cross the channel. The witness checks the previous digest and
+row sequence in a write transaction before acknowledging. An exact repeat
+does not append twice. Missing acknowledgment prevents delivery. A retained
+pending request still requires investigation. These checks cannot establish
+independent administration if both stores remain under the same control.
+
 After independent investigation, `reconcile(append=True)` can copy one missing
 trailing row, never reconstruct a decision or resolve an interrupted request.
 If the witness already recorded the result but the caller lost the response,
@@ -256,6 +275,16 @@ session reference). The checkpoint is its independently authenticated digest.
 Revoke by withdrawing the checkpoint, closing channels and rotating the
 registry epoch. Check controller and parent provenance separately; possession
 of different TLS keys alone does not prove independent control.
+
+For a one-shot writer notification, `role_channel.sdk_wake` owns the accepted
+stream until close. Pass trusted `LeasedSession` constructor settings in `host`
+and the current writer receipt digest in `expected`. The host sends a fresh
+`org.ozagia.sdk-wake/1` challenge and accepts exactly `{"wake": challenge}`
+using the custody protocol's length-prefixed JSON frames. The client cannot
+choose a role, operation, delegation or receipt. The host recovers the lease
+and drains the local notification. Results stay on the host. A disconnect
+before the reply prevents recovery. After the reply, durable host state
+determines completion; a closed connection does not roll back work.
 
 `ozagia.integrations.ozma.leased_session.LeasedSession` composes the pinned
 registry, graph role vault, witness and installed local authority. Construct

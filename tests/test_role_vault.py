@@ -727,7 +727,57 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
         writer.local_review(renewed, point, "inspect", pytest.fail, **second)
     assert len(calls) == 2
     if sandbox:
-        inspected = writer.on_sdk_wake(renewed)
+        import socket
+        from concurrent.futures import ThreadPoolExecutor
+        from test_role_channel import tls_pair
+        from ozagia.integrations.ozma import role_channel, authority_custody
+
+        transport = tmp_path / "transport"
+        transport.mkdir()
+        server, client_tls, fingerprint, _ = tls_pair(transport)
+        doc = dict(
+            schema="org.ozagia.role-peers/1",
+            scope="lab",
+            registry=registry_pin,
+            peers={fingerprint: "first"},
+        )
+        peer_pin = a.digest(doc)
+        host_config = dict(
+            registry=lambda: registry,
+            graph_pin=lambda: pin,
+            vault_directory=vault.path.parent,
+            witness=vault.witness,
+            authority_directory=host,
+            issuer="operator",
+            operator_key=root,
+            checkpoint=common["checkpoint"],
+            export=common["export"],
+            clock=common["clock"],
+        )
+
+        def serve(sock):
+            return role_channel.sdk_wake(
+                server.wrap_socket(sock, server_side=True),
+                context=server,
+                scope="lab",
+                registry_pin=lambda: registry_pin,
+                directory=lambda: doc,
+                checkpoint=lambda: peer_pin,
+                stopped=common["stopped"],
+                host=host_config,
+                expected=renewed,
+                timeout=30,
+            )
+
+        with ThreadPoolExecutor(1) as pool:
+            left, right = socket.socketpair()
+            left.settimeout(5)
+            right.settimeout(5)
+            future = pool.submit(serve, left)
+            with client_tls.wrap_socket(right, server_hostname="host") as remote:
+                send, read, _ = authority_custody._frames(remote, 5)
+                send(dict(wake=read()["challenge"]))
+                inspected = future.result()
     else:
         # Simulate a prior completed review from before completion events existed.
         inspected = writer.inspect_sdk_inventory(renewed, point)
