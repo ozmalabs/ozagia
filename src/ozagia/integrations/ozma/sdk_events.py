@@ -858,6 +858,7 @@ def _watch(
     os_ci=None,
     workflow_event=None,
     heavy_lock=None,
+    once=False,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -1008,6 +1009,8 @@ def _watch(
                         print(json.dumps(result, sort_keys=True), flush=True)
                         if result["status"] != "passed":
                             return 2
+                        if once:
+                            return 0
                         last = revision
                 if (primary, paths) != inputs():
                     continue

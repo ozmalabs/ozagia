@@ -631,6 +631,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--events', action='store_true', help='with --sdk-roles, read local wake lines and select preview or verification from HEAD')
     ap.add_argument('--watch', action='store_true', help='with --sdk-roles, process local Git HEAD changes in the foreground')
     ap.add_argument('--standby', action='store_true', help='with --watch, wait for the current checkout listener to release ownership')
+    ap.add_argument('--once', action='store_true', help='with --watch, release checkout ownership after one assessment')
     ap.add_argument('--heavy-lock',metavar='FILE',help='with --watch, take an existing shared lock during each SDK assessment')
     ap.add_argument('--rehearse',action='store_true',help='reconstruct and verify a committed SDK role change in private Git state')
     ap.add_argument('--media',metavar='CONTROLLER',help='with SDK events or watch, compare the controller checkout and run reviewed media tests')
@@ -676,6 +677,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error('--media requires --events or --watch')
     if args.standby and not args.watch:
         ap.error('--standby requires --watch')
+    if args.once and not args.watch:
+        ap.error('--once requires --watch')
     if args.rehearse and (not args.sdk_roles or args.watch or args.events or args.preview_reverse):
         ap.error('--rehearse requires --sdk-roles alone')
     if args.watch and (not args.sdk_roles or args.preview_reverse or args.events):
@@ -762,6 +765,8 @@ def main(argv: list[str] | None = None) -> int:
                              reviewer=reviewer(local_key) if args.local_review else None,
                              coordinator=args.coordinator_checkout)
                 if args.watch:
+                    if args.once:
+                        options['once']=True
                     if args.heavy_lock:
                         options['heavy_lock']=args.heavy_lock
                     if args.workflow_event:
