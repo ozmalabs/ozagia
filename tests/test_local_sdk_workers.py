@@ -7,6 +7,78 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("fault", ["none", "extra", "changed", "missing"])
+def test_event_readback(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import sdk_events as events
+    import difflib
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    parent = "a" * 40
+    head = "b" * 40
+    rev = parent
+    path = events.case.PATH
+    before = b"one\ntwo\nthree\n"
+    after = b"one\ntwo\nadded\nthree\n"
+    patch = "".join(
+        difflib.unified_diff(
+            before.decode().splitlines(True),
+            after.decode().splitlines(True),
+            "a/" + path,
+            "b/" + path,
+        )
+    )
+
+    def git(root, command, *args):
+        if command == "rev-parse":
+            return rev.encode()
+        if command == "rev-list":
+            return (head + " " + parent).encode()
+        if command == "show":
+            return before if args[0].startswith(parent) else after
+        assert command == "diff"
+        return path.encode() + b"\0" + (b"extra\0" if fault == "extra" else b"")
+
+    def files(*_):
+        data = m.retention.FILES.copy()
+        if rev == head:
+            data[path] = m.retention.REVERSE_TEST
+        return dict(files=data)
+
+    def solo(root, preview):
+        return dict(
+            revision=rev,
+            **files(),
+            status="passed",
+            acceptance=None,
+            independent_review=False,
+            dispatch_authorized=False,
+            preview=patch,
+            rollback=events.case.checksum(before),
+            negative_control=True,
+            passed=[events.case.CASE] + [str(i) for i in range(12)],
+        )
+
+    monkeypatch.setattr(m.retention.migration_delivery, "original", git)
+    monkeypatch.setattr(m.retention, "compare", files)
+    monkeypatch.setattr(m, "solo", solo)
+    if fault != "missing":
+        prior = events.wake(tmp_path)
+    rev = head
+    if fault == "changed":
+        after += b"different\n"
+        with pytest.raises(PermissionError):
+            events.wake(tmp_path)
+        return
+    result = events.wake(tmp_path)["readback"]
+    if fault == "missing":
+        assert result is None
+    else:
+        assert result["preview_record"] == prior["record"] and result["exact_single_file"] == (
+            fault == "none"
+        )
+        assert events.wake(tmp_path)["readback"] == result
+
+
 def test_local_git_events(tmp_path, monkeypatch):
     import subprocess
     import shutil

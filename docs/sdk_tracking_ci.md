@@ -97,6 +97,13 @@ Create `PAUSE` in the checkout to suspend selection and remove it to recheck;
 refs or uncommitted edits. An unsupported revision or failed check stops the
 command for inspection. Use only in a trusted checkout.
 
+When verification follows a single-parent commit and the checkout retains
+one preview for its parent, `readback` links that record to the tested
+revision. Ozagia replays the saved patch against the parent, compares the
+committed bytes and test identities, and reports whether any other paths
+changed. `null` means there is no unique direct preview to compare. No
+local comparison establishes remote publication, hosted CI or acceptance.
+
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state

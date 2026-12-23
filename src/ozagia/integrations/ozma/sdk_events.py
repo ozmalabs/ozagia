@@ -11,6 +11,67 @@ from . import local_sdk_workers as workers, sdk_reverse_case as case
 from .local_authority import require
 
 
+def readback(root, folder, revision, passed):
+    """Compare a single-parent integration to a recorded local preview, if present."""
+    from ozagia.core.bootstrap_review import read_record
+    from ozagia.core.proposal_reconciliation import replay
+    from ozagia.core.work_generation import StartHistory, prior_selections
+
+    git = workers.retention.migration_delivery.original
+    chain = git(root, "rev-list", "--parents", "-n", "1", revision).decode().split()
+    if len(chain) != 2 or chain[0] != revision:
+        return None
+    parent = chain[1]
+    snapshot = digest([str(root), parent, workers.retention.FILES])
+    selected = prior_selections(folder, snapshot)
+    if len(selected) != 1:
+        return None
+    history = StartHistory(folder, snapshot, readonly=True)
+    for key, count in selected.items():
+        require(count == 1 and type(passed) is list and len(passed) == 13 and case.CASE in passed)
+        row = read_record(folder / ("generated-" + snapshot), key, snapshot)
+        history.check(key, row, readonly=True)
+        old = row["result"]
+        require(
+            row["scope"]["kind"] == "local-sdk-preview"
+            and row["scope"]["project"] == "ozma-sdk"
+            and old["dispatch_authorized"] is False
+            and old["independent_review"] is False
+            and old["revision"] == parent
+            and old["files"] == workers.retention.FILES
+            and old["status"] == "passed"
+            and old["negative_control"] is True
+            and old["passed"] == passed
+            and old["acceptance"] is None
+        )
+        base = git(root, "show", parent + ":" + case.PATH)
+        actual = git(root, "show", revision + ":" + case.PATH)
+        require(
+            old["rollback"] == case.checksum(base)
+            and replay(base.decode(), old["preview"], case.PATH, plan=True).encode() == actual
+        )
+        paths = git(
+            root,
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--ignore-submodules=none",
+            "--name-only",
+            "-z",
+            parent,
+            revision,
+        )
+        return dict(
+            preview_record=key,
+            base=parent,
+            revision=revision,
+            product=case.checksum(actual),
+            exact_single_file=paths == case.PATH.encode() + b"\0",
+            path=case.PATH,
+            acceptance=None,
+        )
+
+
 def wake(root):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
@@ -100,7 +161,9 @@ def wake(root):
             and result["dispatch_authorized"] is False
             and result["acceptance"] is None
         )
-        return dict(result, record=key, task=task, reused=not executed)
+        match = readback(root, folder, revision, result.get("passed")) if task == "verify" else None
+        require(current() == revision)
+        return dict(result, record=key, task=task, reused=not executed, readback=match)
     finally:
         os.close(fd)
 
