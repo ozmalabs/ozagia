@@ -37,10 +37,18 @@ def storage_candidate(root, parent):
     import difflib
 
     path = sdk_events.SUPPLEMENT
-    require(not git(root, "ls-tree", parent, "--", path))
     text = storage_product()
+    lines = []
+    source = "/dev/null"
+    if git(root, "ls-tree", parent, "--", path):
+        from .storage_isolation import ADDITION
+
+        require(git(root, "show", parent + ":" + path) == text.encode())
+        lines = text.splitlines(True)
+        source = "a/" + path
+        text += ADDITION
     patch = "".join(
-        difflib.unified_diff([], text.splitlines(True), "/dev/null", "b/" + path)
+        difflib.unified_diff(lines, text.splitlines(True), source, "b/" + path)
     ).encode()
     tree = case.candidate_tree(root, parent, patch, text.encode(), path=path)
     return dict(
@@ -145,11 +153,16 @@ def rehearse(root):
             proposal = sdk_events.wake(repo)
             require(proposal["status"] == "passed")
             if storage:
-                require(
-                    proposal["revision"] == parent
-                    and proposal["task"] == "verify"
-                    and proposal["storage"] is None
-                )
+                require(proposal["revision"] == parent and proposal["task"] == "verify")
+                if git(root, "ls-tree", parent, "--", target):
+                    proposed = proposal["proposal"]
+                    require(
+                        proposed["status"] == "review_required"
+                        and proposed["candidate_tree"] == tree
+                        and proposed["product"] == candidate["product"]
+                    )
+                else:
+                    require(proposal["storage"] is None)
             else:
                 require(proposal["task"] == "preview" and proposal["candidate_tree"] == tree)
             guard()

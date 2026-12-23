@@ -7,6 +7,122 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record"])
+def test_isolation_event_chain(tmp_path, monkeypatch, fault):
+    import difflib
+    from ozagia.integrations.ozma import sdk_events as events, storage_isolation as iso
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    parent = "a" * 40
+    head = "b" * 40
+    rev = parent
+    files = {**m.retention.FILES, m.retention.TEST_PATH: m.retention.REVERSE_TEST}
+    base = "header\nfirst\n"
+    product = base + "second\n"
+    patch = "".join(
+        difflib.unified_diff(
+            base.splitlines(True), product.splitlines(True), "a/" + iso.TARGET, "b/" + iso.TARGET
+        )
+    )
+
+    def git(root, command, *args):
+        if command == "rev-list":
+            return (head + " " + parent).encode() if rev == head else parent.encode()
+        if command == "rev-parse":
+            return rev.encode()
+        if command == "ls-tree":
+            return b"present"
+        if command == "show":
+            return (base if args[0].startswith(parent) else product).encode()
+        assert command == "diff"
+        return iso.TARGET.encode() + b"\0"
+
+    def propose(*args):
+        row = dict(
+            revision=rev,
+            detected=[iso.TEST],
+            product=iso.case.checksum(product.encode()),
+            acceptance=None,
+        )
+        if rev == parent:
+            return dict(
+                row,
+                status="review_required",
+                passed=[iso.TEST],
+                candidate_tree=head if fault != "tree" else parent,
+                preview=patch,
+                dispatch_authorized=False,
+                independent_review=False,
+            )
+        return dict(row, status="verified")
+
+    monkeypatch.setattr(m.retention.migration_delivery, "original", git)
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=files))
+    monkeypatch.setattr(
+        m,
+        "solo",
+        lambda *a, **kw: dict(
+            status="passed",
+            revision=rev,
+            consumer={},
+            files=files,
+            acceptance=None,
+            dispatch_authorized=False,
+            independent_review=False,
+        ),
+    )
+    monkeypatch.setattr(
+        events,
+        "storage_check",
+        lambda *_: dict(status="passed", revision=rev, tests=["one", "two", iso.TEST]),
+    )
+    monkeypatch.setattr(iso, "propose", propose)
+    old = events.wake(tmp_path)
+    rev = head
+    if fault == "product":
+        product += "drift\n"
+    if fault == "parent-record":
+        (record,) = tmp_path.rglob(old["storage"]["record"] + ".json")
+        record.write_text(record.read_text().replace("passed", "changed"))
+    if fault != "none":
+        with pytest.raises((ValueError, PermissionError)):
+            events.wake(tmp_path)
+        return
+    result = events.wake(tmp_path)
+    assert result["proposal"]["readback"]["preview_record"] == old["proposal"]["record"]
+    assert events.wake(tmp_path) == dict(result, reused=True)
+
+
+@pytest.mark.parametrize(
+    "line,exception,caller,site", [(31, "Refused", 77, 32), (48, "KeyError", 67, 50)]
+)
+def test_storage_repair_only_exact_diagnostic(line, exception, caller, site):
+    from ozagia.integrations.ozma import storage_isolation as isolation, sdk_integration
+
+    source = sdk_integration.storage_product() + isolation.INITIAL
+    detail = dict(
+        test=isolation.TEST,
+        stage="test",
+        exception=exception,
+        frames=[[isolation.TARGET, caller], [isolation.MODEL, site]],
+    )
+    row = dict(errors=[isolation.TEST], details=[detail])
+    assert isolation.diagnose(line, row, source) == f"control-{line}:{exception}"
+    for change in (
+        dict(stage="setup"),
+        dict(exception="ValueError"),
+        dict(test="other"),
+        dict(frames=[[isolation.MODEL, site]]),
+    ):
+        with pytest.raises(PermissionError):
+            isolation.diagnose(line, dict(row, details=[dict(detail, **change)]), source)
+    with pytest.raises(PermissionError):
+        isolation.diagnose(line, row, "\n" + source)
+    with pytest.raises(PermissionError):
+        isolation.diagnose(29, row, source)
+    assert isolation.repair([line]) != isolation.ADDITION
+
+
 @pytest.mark.parametrize("mode", ["missing", "changed", "pass"])
 def test_storage_dependency(tmp_path, monkeypatch, mode):
     from ozagia.integrations.ozma import sdk_events as events
@@ -42,6 +158,11 @@ def test_storage_dependency(tmp_path, monkeypatch, mode):
     monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=files))
     monkeypatch.setattr(m, "solo", solo)
     if mode == "pass":
+        from ozagia.integrations.ozma import storage_isolation
+
+        monkeypatch.setattr(
+            storage_isolation, "propose", lambda *a: dict(status="review_required", revision=rev)
+        )
         monkeypatch.setattr(events, "storage_check", storage)
     r = events.wake(tmp_path)
     assert r["status"] == ("held" if mode == "changed" else "passed")
@@ -94,7 +215,7 @@ def test_consumer_source_drift(tmp_path, monkeypatch):
         consumer.check(tmp_path, "a" * 40, lambda: pytest.fail())
 
 
-@pytest.mark.parametrize("mode", ["role", "storage", "drift"])
+@pytest.mark.parametrize("mode", ["role", "storage", "drift", "isolation", "wrong_proposal"])
 def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
     import subprocess
     from ozagia.integrations.ozma import sdk_integration as job
@@ -138,6 +259,14 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
             git("rev-parse", ":" + job.sdk_events.SUPPLEMENT)
             == "00ab5e78d5e2be99d3a215333ec5210c045ab8b9"
         )
+        if mode in ("isolation", "wrong_proposal"):
+            from ozagia.integrations.ozma import storage_isolation
+
+            git("commit", "-qm", "supplement")
+            path.write_text(job.storage_product() + storage_isolation.ADDITION)
+            git("add", "--", path)
+            assert git("rev-parse", ":" + job.sdk_events.SUPPLEMENT) == storage_isolation.EXPANDED
+            product = job.case.checksum(path.read_bytes())
         if mode == "drift":
             path.write_text("drift\n")
     git("add", "--", path)
@@ -162,6 +291,17 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
         current = job.git(root, "rev-parse", "HEAD").decode().strip()
         calls.append(current)
         if current == parent:
+            if mode in ("isolation", "wrong_proposal"):
+                return dict(
+                    status="passed",
+                    revision=parent,
+                    task="verify",
+                    proposal=dict(
+                        status="review_required",
+                        candidate_tree=tree,
+                        product=product if mode == "isolation" else "wrong",
+                    ),
+                )
             if mode != "role":
                 return dict(status="passed", task="verify", revision=parent, storage=None)
             return dict(status="passed", task="preview", candidate_tree=tree)
@@ -187,6 +327,11 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
         return original(repo, *args)
 
     monkeypatch.setattr(job, "git", strict_git)
+    if mode == "wrong_proposal":
+        with pytest.raises(PermissionError):
+            job.rehearse(tmp_path)
+        assert calls == [parent]
+        return
     if mode == "drift":
         with pytest.raises(PermissionError):
             job.rehearse(tmp_path)
