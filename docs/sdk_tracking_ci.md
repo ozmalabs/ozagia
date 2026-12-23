@@ -343,6 +343,11 @@ Restart rechecks the same ref. A conflicting ref holds intake. The coordinator
 still decides publication; neither the advisory text nor this local ref is
 approval. HEAD and the working tree stay at the base.
 
+When the worker observes a matching integration, `coordinator_readback`
+checks the coordinator ref and both parent/tree pairs under the checkout
+lock. A mismatched ref holds this comparison independently of CI. A matched
+report includes `hosted_capture` only for verified CI at the same revision.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,

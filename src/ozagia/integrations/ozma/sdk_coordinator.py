@@ -9,6 +9,93 @@ from .local_authority import require
 from . import sdk_review_packet
 
 
+def reconcile(checkout, destination, event):
+    """Compare an integrated private candidate with the actual coordinator ref."""
+    from .sdk_events import owner, git_inputs
+
+    readback = (event.get("proposal") or {}).get("readback") or {}
+    candidate = readback.get("private_candidate")
+    if not candidate:
+        return event
+    try:
+        base = readback["base"]
+        revision = event["revision"]
+        tree = readback["integrated_tree"]
+        commit = candidate["commit"]
+        ref = "refs/ozagia/review/" + base
+        require(
+            event["status"] == "passed"
+            and readback["revision"] == revision
+            and readback["candidate_tree_match"] is True
+            and readback["exact_single_file"] is True
+        )
+        with owner(destination) as root:
+            identity = root.stat()
+
+            def check():
+                now = root.stat(follow_symlinks=False)
+                require(
+                    os.path.samestat(identity, now)
+                    and now.st_uid == os.geteuid()
+                    and not now.st_mode & 0o077
+                )
+                require(
+                    not any(
+                        os.path.lexists(d / n)
+                        for d in (root, root / ".ozagia", root.parent)
+                        for n in ("STOP", "PAUSE")
+                    )
+                )
+                require(
+                    not any(
+                        os.path.lexists(p)
+                        for p in git_inputs(checkout)
+                        if p.name in ("STOP", "PAUSE")
+                    )
+                )
+                require(git(checkout, "rev-parse", "HEAD").decode().strip() == revision)
+                require(
+                    git(root, "for-each-ref", "--format=%(objectname) %(refname)%(symref)", ref)
+                    .decode()
+                    .splitlines()
+                    == [commit + " " + ref]
+                )
+
+            check()
+            require(
+                (root / ".git").is_dir()
+                and not (root / ".git").is_symlink()
+                and not os.path.lexists(root / ".git/commondir")
+                and not os.path.lexists(root / ".git/objects/info/alternates")
+                and not git(root, "remote")
+            )
+            for repo, tip in ((root, commit), (checkout, revision)):
+                require(
+                    git(repo, "rev-list", "--parents", "-n", "1", tip).decode().split()
+                    == [tip, base]
+                )
+                require(git(repo, "rev-parse", tip + "^{tree}").decode().strip() == tree)
+            check()
+        ci = event.get("hosted_ci") or {}
+        result = dict(
+            status="matched",
+            commit=commit,
+            revision=revision,
+            tree=tree,
+            ref=ref,
+            assessment_digest=candidate["assessment_digest"],
+            hosted_capture=ci.get("capture")
+            if ci.get("verified") is True and ci.get("revision") == revision
+            else None,
+            approval=None,
+            acceptance=None,
+            dispatch_authorized=False,
+        )
+    except (KeyError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        result = dict(status="held", error=type(exc).__name__, approval=None)
+    return dict(event, coordinator_readback=result)
+
+
 def transfer(prepared, destination, reviewer, guard):
     from .sdk_events import owner
 

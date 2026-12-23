@@ -598,6 +598,10 @@ def _listen(
             result = _discover(root, result, hosted)
         if os_ci:
             result = _os_inventory(root, result, options["ozmaos"], os_ci)
+        if coordinator:
+            from .sdk_coordinator import reconcile
+
+            result = reconcile(root, coordinator, result)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -709,6 +713,21 @@ def _plan_input(plan):
         return target, ("unavailable", exc.errno)
 
 
+def _intake_inputs(coordinator, checkout):
+    from ozagia.core.media_delivery import git
+    import re
+
+    path = Path(coordinator).absolute()
+    try:
+        base = git(checkout, "rev-parse", "--verify", "HEAD^1").decode().strip()
+        require(re.fullmatch("[a-f0-9]{40}", base))
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    return tuple(
+        _plan_input(path / ".git" / name) for name in ("refs/ozagia/review/" + base, "packed-refs")
+    )
+
+
 def _watch(
     root,
     *,
@@ -733,6 +752,8 @@ def _watch(
         secondary = set()
         if hosted:
             secondary.add(_plan_input(hosted[1])[0])
+        if coordinator:
+            secondary.update(p for p, _ in _intake_inputs(coordinator, root))
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
             if checkout is None:
                 continue
@@ -809,6 +830,11 @@ def _watch(
                                 if p.name in ("STOP", "PAUSE") and os.path.lexists(p)
                             ),
                         )
+                    if coordinator:
+                        revision = (
+                            revision,
+                            tuple(stamp for _, stamp in _intake_inputs(coordinator, root)),
+                        )
                     if revision != last:
                         try:
                             result = (
@@ -822,6 +848,10 @@ def _watch(
                                 result = _discover(root, result, hosted)
                             if os_ci:
                                 result = _os_inventory(root, result, ozmaos, os_ci)
+                            if coordinator:
+                                from .sdk_coordinator import reconcile
+
+                                result = reconcile(root, coordinator, result)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)
