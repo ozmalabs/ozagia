@@ -243,6 +243,23 @@ current role and custodian's exact reviewed request before and after signing.
 Only the reviewer can `inspect_pending`. `local_review` scopes a writer's
 short host-selected inspection, verification or proposal to a resource lease
 and releases it on return. Never dispatch a member edit through this API.
+Supply a stable `request_id` and the `subject` SHA-256 of the exact inputs,
+including the operation implementation and its arguments. The host callback
+returns only the SHA-256 of its retained result. A fenced intent commits
+before invocation. A second fenced transaction records the outcome. Retrying
+the same request under the same role revision returns the original digest
+without invoking the callback. A missing outcome requires independent
+reconciliation; never replace the request ID to force a retry. Expiry or
+revocation before result publication can leave such an unresolved intent.
+
+For the bounded B0 check, the host calls `inspect_sdk_inventory(handle, point)`
+on the writer session after independent inspection. The installed delegation
+must allow `inspect` on `sdk` / `inventory`. The method derives a stable
+request from the delegation point and binds the inventory subject and source
+hashes of the session and inventory readers. Run from an immutable, trusted
+installation. It reopens the writer comparison and checks its result digest
+even on replay. A new role revision cannot replay the prior request. This
+check covers the B0 writer inventory only; it grants no SDK edit or acceptance.
 
 ### Alternative: operator root and separate Unix custodians
 

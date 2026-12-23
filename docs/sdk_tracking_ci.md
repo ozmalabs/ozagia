@@ -23,6 +23,18 @@ and results. New commits and new attempts need independent review. The report
 is separate from the watcher journal. It gives no comparison, acceptance,
 deployment or dispatch credit and leaves the source queue unchanged.
 
+For subsequent revisions the read-only CLI also accepts `--review FILE
+--review-pin DIGEST`. A trusted reviewer must independently establish the
+canonical `work_generation.digest` of the review document after checking the
+exact push workflow set, job inventory, ordered step identities and outcomes
+against authenticated provider data. Do not obtain the pin from the evidence
+submission. The document contains exactly `schema` (`org.ozagia.sdk-ci-review/1`),
+`revision`, `capture` (digest of the full capture sorted by run ID), and
+`runs` (workflow name to unique positive run ID). Only the existing three- or
+four-workflow profiles are supported. Built-in pins cannot be overridden.
+Both files and the active tracking packet are reread. The CLI does not
+authenticate a reviewer, promote a candidate or write the watcher journal.
+
 For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
 checks ancestry from the reviewed renewal merge and compares exact Git blob
 IDs and modes for the role lease, ledger, lease tests, schema and specification.

@@ -1,3 +1,4 @@
+import json
 import pytest
 
 from ozagia.core import bootstrap_review, review_portfolio, sdk_tracking_ci as ci
@@ -30,31 +31,37 @@ def test_capture_requires_exact_revision_and_complete_reviewed_results(monkeypat
 
 def test_successor_does_not_inherit_previous_capture(monkeypatch):
     rows = [dict(databaseId=n) for n in range(4)]
-    monkeypatch.setattr(ci, 'CAPTURE', ci.digest(rows))
-    with pytest.raises(ValueError, match='changed'):
+    monkeypatch.setattr(ci, "CAPTURE", ci.digest(rows))
+    with pytest.raises(ValueError, match="changed"):
         ci.inspect(rows, tracking=ci.SUCCESSOR)
+
     def check(received, revision, workflows):
         assert revision == ci.SUCCESSOR and received == rows
         assert {name: item[1] for name, item in workflows.items()} == ci.SUCCESSOR_RUNS
         assert all(item[1] != ci.WORKFLOWS[name][1] for name, item in workflows.items())
         return dict(verified=True)
-    monkeypatch.setattr(ci.delivery_ci, 'inspect_commit', check)
-    monkeypatch.setattr(ci, 'SUCCESSOR_CAPTURE', ci.digest(rows))
-    assert ci.inspect(rows, tracking=ci.SUCCESSOR)['revision'] == ci.SUCCESSOR
+
+    monkeypatch.setattr(ci.delivery_ci, "inspect_commit", check)
+    monkeypatch.setattr(ci, "SUCCESSOR_CAPTURE", ci.digest(rows))
+    assert ci.inspect(rows, tracking=ci.SUCCESSOR)["revision"] == ci.SUCCESSOR
+
 
 def test_role_lease_has_distinct_reviewed_workflow_set(monkeypatch):
     rows = [dict(databaseId=n) for n in sorted(ci.ROLE_RUNS.values())]
-    monkeypatch.setattr(ci, 'ROLE_CAPTURE', ci.digest(rows))
+    monkeypatch.setattr(ci, "ROLE_CAPTURE", ci.digest(rows))
+
     def check(received, revision, workflows):
         assert received == rows and revision == ci.ROLE_LEASE
-        assert set(workflows) == set(ci.WORKFLOWS) - {'Live projections'}
+        assert set(workflows) == set(ci.WORKFLOWS) - {"Live projections"}
         assert sum(sum(jobs.values()) for _, _, jobs in workflows.values()) == 69
         return dict(verified=True)
-    monkeypatch.setattr(ci.delivery_ci, 'inspect_commit', check)
-    assert ci.inspect(rows, tracking=ci.ROLE_LEASE)['revision'] == ci.ROLE_LEASE
+
+    monkeypatch.setattr(ci.delivery_ci, "inspect_commit", check)
+    assert ci.inspect(rows, tracking=ci.ROLE_LEASE)["revision"] == ci.ROLE_LEASE
     for changed in (rows[:-1], rows + [dict(databaseId=51190338120)]):
-        with pytest.raises(ValueError, match='scope'):
+        with pytest.raises(ValueError, match="scope"):
             ci.inspect(changed, tracking=ci.ROLE_LEASE)
+
 
 def test_renewal_requires_distinct_capture_even_for_same_job_inventory(monkeypatch):
     original, previous = ci.reviewed(ci.ROLE_LEASE)
@@ -65,12 +72,96 @@ def test_renewal_requires_distinct_capture_even_for_same_job_inventory(monkeypat
         assert (workflow, jobs) == (previous[name][0], previous[name][2])
         assert run == ci.RENEWAL_RUNS[name] != previous[name][1]
     rows = [dict(databaseId=n) for n in sorted(ci.ROLE_RUNS.values())]
-    monkeypatch.setattr(ci, 'ROLE_CAPTURE', ci.digest(rows))
-    with pytest.raises(ValueError, match='changed'):
+    monkeypatch.setattr(ci, "ROLE_CAPTURE", ci.digest(rows))
+    with pytest.raises(ValueError, match="changed"):
         ci.inspect(rows, tracking=ci.RENEWAL)
 
-@pytest.mark.parametrize('revision', [ci.REVISION, ci.SUCCESSOR, ci.ROLE_LEASE, ci.RENEWAL])
-@pytest.mark.parametrize("fault", ["none", "stale", "packet", "capture", "ref", "comparison", "rotation"])
+
+def external_plan(revision):
+    return dict(
+        schema="org.ozagia.sdk-ci-review/1",
+        revision=revision,
+        capture="b" * 64,
+        runs=dict(ci.ROLE_RUNS),
+    )
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "pin",
+        "revision",
+        "capture",
+        "duplicate",
+        "boolean",
+        "partial",
+        "extra",
+        "override",
+        "schema",
+    ],
+)
+def test_review_pin_and_profile(fault):
+    revision = "a" * 40
+    plan = external_plan(revision)
+    if fault == "override":
+        revision = plan["revision"] = ci.RENEWAL
+    if fault == "capture":
+        plan["capture"] = "invalid"
+    if fault == "duplicate":
+        plan["runs"]["Core draft conformance"] = plan["runs"]["Controller HTTP snapshot"]
+    if fault == "boolean":
+        plan["runs"]["Core draft conformance"] = True
+    if fault == "partial":
+        plan["runs"].pop("Protocol compatibility")
+    if fault == "extra":
+        plan["acceptance"] = True
+    if fault == "schema":
+        plan["schema"] = "unsupported"
+    if fault == "revision":
+        revision = "f" * 40
+    with pytest.raises(ValueError):
+        ci.reviewed_input(plan, "0" * 64 if fault == "pin" else ci.digest(plan), revision)
+
+
+@pytest.mark.parametrize("fault", ["none", "changed", "deleted"])
+def test_external_review_reread(tmp_path, monkeypatch, fault):
+    revision = "a" * 40
+    plan = external_plan(revision)
+    pin = ci.digest(plan)
+    path = tmp_path / "plan"
+    path.write_text(json.dumps(plan))
+    capture = tmp_path / "capture"
+    capture.write_text("[]")
+    monkeypatch.setattr(review_portfolio, "current_portfolio", lambda root: root / "portfolio-v79")
+    queue = dict(snapshot=ci.V79, sdk_tip=dict(ci.sdk_tracking.report(revision), record="k"))
+    monkeypatch.setattr(bootstrap_review, "read_pair", lambda _: (queue, {}))
+    monkeypatch.setattr(ci.sdk_tracking, "audit", lambda *_: None)
+    monkeypatch.setattr(ci.sdk_tip, "observe", lambda _: revision)
+
+    def inspect(rows, **kwargs):
+        assert kwargs == dict(tracking=revision, plan=plan, pin=pin)
+        if fault == "changed":
+            path.write_text(json.dumps(plan) + " ")
+        if fault == "deleted":
+            path.unlink()
+        return dict(verified=True)
+
+    monkeypatch.setattr(ci, "inspect", inspect)
+
+    def run():
+        return ci.reconcile(tmp_path, capture, plan_path=path, pin=pin)
+
+    if fault == "none":
+        assert run()["review_digest"] == pin
+    else:
+        with pytest.raises((ValueError, ci.consumer_intake.InputChanged)):
+            run()
+
+
+@pytest.mark.parametrize("revision", [ci.REVISION, ci.SUCCESSOR, ci.ROLE_LEASE, ci.RENEWAL])
+@pytest.mark.parametrize(
+    "fault", ["none", "stale", "packet", "capture", "ref", "comparison", "rotation"]
+)
 def test_reconcile_reopens_host_evidence(monkeypatch, tmp_path, fault, revision):
     state = tmp_path / "rounds"
     state.mkdir()
@@ -89,9 +180,9 @@ def test_reconcile_reopens_host_evidence(monkeypatch, tmp_path, fault, revision)
 
     def verify(rows, tracking):
         assert rows == [] and tracking == revision
-        if fault == 'rotation':
+        if fault == "rotation":
             other = ci.SUCCESSOR if revision == ci.REVISION else ci.REVISION
-            queue['sdk_tip'] = dict(ci.sdk_tracking.report(other), record='new')
+            queue["sdk_tip"] = dict(ci.sdk_tracking.report(other), record="new")
         if fault == "packet":
             queue["changed"] = True
         if fault == "capture":

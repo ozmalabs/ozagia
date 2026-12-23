@@ -471,7 +471,25 @@ def test_graph_cli_preview_and_review(tmp_path, monkeypatch, capsys):
     assert len(vault.audit()) == 10
 
 
-def test_leased_host_lifecycle(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "sandbox",
+    [
+        False,
+        pytest.param(
+            True,
+            marks=pytest.mark.skipif(
+                "OZAGIA_AUTHORITY_TEST_SDK" not in os.environ,
+                reason="requires pinned SDK and bubblewrap",
+            ),
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "target", [("sdk", "inventory"), ("consumer", "inventory"), ("sdk", "other")]
+)
+def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
+    from pathlib import Path
+    from ozagia.core import inventory_brief
     from ozagia.integrations.ozma import operator_delegation as op
     from ozagia.integrations.ozma.leased_session import LeasedSession
 
@@ -481,27 +499,58 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch):
     pin = state["pin"]
     state["actor"] = "operator"
     root = v.resolve(doc, "lab")["operator"]["key"]
-    binding = dict(run="a" * 64)
-    monkeypatch.setattr(a.inventory, "subject", lambda x: x)
-    monkeypatch.setattr(a.inventory, "verify", lambda _, pairs: [a.verify(*pair) for pair in pairs])
+    brief = dict(
+        task=inventory_brief.TASK,
+        packet="a" * 64,
+        snapshot="b" * 64,
+        owner=None,
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+        live_handover=False,
+        evidence=dict.fromkeys(inventory_brief.LABELS, "observed"),
+        inventory=dict(
+            revision="c" * 40,
+            writer_evidence=dict(
+                boundaries={"source edits": {}}, project_journal=dict(authority=None)
+            ),
+        ),
+    )
+    item = inventory_brief.review_subject(
+        brief, dict(sha256=a.digest(brief)), brief["packet"], "d" * 64, dict(runtime="e" * 40)
+    )
+    export = dict(
+        subject=item,
+        inventory_brief=brief,
+        writer_comparison={
+            k: dict(unchanged=True, inventory="x", runtime="x")
+            for k in ("source edits", "project journal documentation")
+        },
+    )
+    binding = a.inventory.subject(export)
+    repo = Path(os.environ["OZAGIA_AUTHORITY_TEST_SDK"]) if sandbox else None
+    if not sandbox:
+        monkeypatch.setattr(
+            a.inventory, "verify", lambda _, pairs: [a.verify(*pair) for pair in pairs]
+        )
     cfg = dict(
         scope="lab",
         epoch=1,
         valid_from=1,
         expires_at=99,
         revoked=[],
-        project="sdk",
-        resource="inventory",
+        project=target[0],
+        resource=target[1],
         operations=["inspect"],
         ttl=5,
         why="session drill",
         binding=binding,
     )
-    proposal = op.prepare(cfg, None, root, lambda: binding, lambda: 10, role_graph=doc)
+    proposal = op.prepare(cfg, None, root, lambda: export, lambda: 10, role_graph=doc)
     event = op.issue_vault(
         cfg,
         root,
-        lambda: binding,
+        lambda: export,
         lambda: 10,
         vault=vault,
         reviewed_digest=a.digest(proposal),
@@ -517,7 +566,7 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch):
         root_key=root,
         scope="lab",
         checkpoint=lambda: (1, point),
-        export=lambda: binding,
+        export=lambda: export,
         stopped=lambda: False,
         clock=lambda: 10**10,
     )
@@ -525,6 +574,8 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch):
         host, **common, enrollment=vault.public_graph, principal=lambda: "operator"
     )
     assert provider.install(event) == point
+    now = 10**10
+    common["clock"] = lambda: now
     agents = {
         k: dict(
             controller="controller." + k,
@@ -570,8 +621,9 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch):
 
     writer = session("first", "writer")
     claim = writer.acquire(ttl_ms=2000, request_id="write")
+    job = dict(request_id="inspect.inventory", subject=a.digest(binding))
     with pytest.raises(PermissionError):
-        writer.local_review(claim, point, "inspect", pytest.fail)
+        writer.local_review(claim, point, "inspect", pytest.fail, **job)
     for name in ["first", "child"]:
         with pytest.raises(PermissionError):
             session(name, "review").acquire(ttl_ms=2000, request_id=name)
@@ -603,8 +655,12 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch):
         )
         parent = response["record"]["point"]
         if role == "review":
-            assert client.inspect_pending(handle, None)["status"] == "matched_external_evidence"
-            assert client.inspect_pending(handle, None) is None
+            client = session(name, role)
+            assert client.recover(handle) == handle
+            report = client.inspect_pending(handle, repo)
+            assert report["status"] == "matched_external_evidence" and report["binding"] == binding
+            assert not report["dispatch_authorized"] and report["acceptance"] is None
+            assert client.inspect_pending(handle, repo) is None
         client.release(handle, request_id="done." + role)
     writer = session("first", "writer")
     assert writer.acquire(ttl_ms=2000, request_id="write") == claim
@@ -615,10 +671,88 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         session("second", "writer").recover(renewed)
     assert writer.recover(renewed) == renewed
+    if target != ("sdk", "inventory"):
+        with pytest.raises(PermissionError):
+            writer.inspect_sdk_inventory(renewed, point)
+        writer.release(renewed, request_id="done.writer")
+        return
     with pytest.raises(PermissionError):
-        writer.local_review(claim, point, "inspect", pytest.fail)
-    assert writer.local_review(renewed, point, "inspect", lambda fence: fence) == 1
-    writer.release(renewed, request_id="done.writer")
+        writer.local_review(claim, point, "inspect", pytest.fail, **job)
+    calls = []
+
+    def inspect(fence):
+        calls.append(fence)
+        return a.digest([binding, fence])
+
+    result = writer.local_review(renewed, point, "inspect", inspect, **job)
+    assert result == a.digest([binding, 1]) and calls == [1]
+    writer = session("first", "writer")
+    writer.recover(renewed)
+    assert writer.local_review(renewed, point, "inspect", pytest.fail, **job) == result
+    with pytest.raises(PermissionError):
+        writer.local_review(
+            renewed, point, "inspect", pytest.fail, request_id=job["request_id"], subject="b" * 64
+        )
+
+    def interrupted(fence):
+        calls.append(fence)
+        raise InterruptedError
+
+    second = dict(request_id="inspect.other", subject="c" * 64)
+    with pytest.raises(InterruptedError):
+        writer.local_review(renewed, point, "inspect", interrupted, **second)
+    writer = session("first", "writer")
+    writer.recover(renewed)
+    with pytest.raises(RuntimeError, match="reconciliation"):
+        writer.local_review(renewed, point, "inspect", pytest.fail, **second)
+    assert len(calls) == 2
+    inspected = writer.inspect_sdk_inventory(renewed, point)
+    assert inspected["binding"] == binding and not inspected["dispatch_authorized"]
+    writer = session("first", "writer")
+    writer.recover(renewed)
+    assert writer.inspect_sdk_inventory(renewed, point) == inspected
+    with pytest.raises(PermissionError):
+        writer.inspect_sdk_inventory(renewed, "wrong")
+    with pytest.raises(PermissionError):
+        session("third", "review").inspect_sdk_inventory(renewed, point)
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(host / "authority.sqlite")) as db, db:
+        assert (
+            db.execute(
+                "UPDATE local_reviews SET outcome=? WHERE request LIKE 'sdk.inventory.%'",
+                ("0" * 64,),
+            ).rowcount
+            == 1
+        )
+    with pytest.raises(PermissionError):
+        writer.inspect_sdk_inventory(renewed, point)
+    if sandbox:
+
+        def expire(fence):
+            nonlocal now
+            now += 3 * 10**9
+            return a.digest(fence)
+
+        with pytest.raises(PermissionError):
+            writer.local_review(
+                renewed, point, "inspect", expire, request_id="expires", subject=a.digest("expires")
+            )
+        with closing(sqlite3.connect(host / "authority.sqlite")) as db:
+            assert db.execute(
+                "SELECT outcome FROM local_reviews WHERE request='expires'"
+            ).fetchone() == (None,)
+    else:
+        with closing(sqlite3.connect(host / "authority.sqlite")) as db, db:
+            db.execute(
+                "UPDATE local_reviews SET outcome=? WHERE request LIKE 'sdk.inventory.%'",
+                (inspected["result"],),
+            )
+        successor = writer.renew(renewed, ttl_ms=4000, request_id="renew.again")
+        with pytest.raises(PermissionError):
+            writer.inspect_sdk_inventory(successor, point)
+        writer.release(successor, request_id="done.writer")
     with pytest.raises(PermissionError):
         session("first", "review").acquire(ttl_ms=2000, request_id="late")
 
