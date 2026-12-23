@@ -42,7 +42,21 @@ def test_successor_does_not_inherit_previous_capture(monkeypatch):
     monkeypatch.setattr(ci, 'SUCCESSOR_CAPTURE', ci.digest(rows))
     assert ci.inspect(rows, tracking=ci.SUCCESSOR)['revision'] == ci.SUCCESSOR
 
-@pytest.mark.parametrize('revision', [ci.REVISION, ci.SUCCESSOR])
+def test_role_lease_has_distinct_reviewed_workflow_set(monkeypatch):
+    rows = [dict(databaseId=n) for n in sorted(ci.ROLE_RUNS.values())]
+    monkeypatch.setattr(ci, 'ROLE_CAPTURE', ci.digest(rows))
+    def check(received, revision, workflows):
+        assert received == rows and revision == ci.ROLE_LEASE
+        assert set(workflows) == set(ci.WORKFLOWS) - {'Live projections'}
+        assert sum(sum(jobs.values()) for _, _, jobs in workflows.values()) == 69
+        return dict(verified=True)
+    monkeypatch.setattr(ci.delivery_ci, 'inspect_commit', check)
+    assert ci.inspect(rows, tracking=ci.ROLE_LEASE)['revision'] == ci.ROLE_LEASE
+    for changed in (rows[:-1], rows + [dict(databaseId=51190338120)]):
+        with pytest.raises(ValueError, match='scope'):
+            ci.inspect(changed, tracking=ci.ROLE_LEASE)
+
+@pytest.mark.parametrize('revision', [ci.REVISION, ci.SUCCESSOR, ci.ROLE_LEASE])
 @pytest.mark.parametrize("fault", ["none", "stale", "packet", "capture", "ref", "comparison", "rotation"])
 def test_reconcile_reopens_host_evidence(monkeypatch, tmp_path, fault, revision):
     state = tmp_path / "rounds"

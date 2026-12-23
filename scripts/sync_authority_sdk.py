@@ -6,7 +6,9 @@ from pathlib import Path
 import subprocess
 
 REVISION = "e0c3c40b8d8bf3afb9e6bccedc2cd2d266c33dcb"
+ROLE_REVISION = "5fa4f82f693ab7bb29d31598eab4dfb4ad337d9b"
 FILES = {
+    "delta_role_lease.py": "3a9bab2decb067e7602cb7df9b9ee468f4af5a27f5067fe40ae686e83888c94b",
     "LICENSE": "ced3c8d4e041ca3920abb09d692d804f4ed7cd3cb6dd3bf8f21e5409c093f7b8",
     "delta_evidence.py": "8c69063cb49a6aea2dc739fc05d417681065a2cd6a9271a5270a6e2c6077b3d0",
     "delta_lease.py": "10968203b28ec85332f67e2e84782fa0a3fb2eb3c2f4572fa2c43ee6a6b4a120",
@@ -20,8 +22,9 @@ args = parser.parse_args()
 target = Path(__file__).resolve().parents[1] / "src/ozagia/integrations/ozma/_authority_sdk"
 for name, pin in FILES.items():
     source = name if name == "LICENSE" else "python/ozma_sdk/" + name
+    revision = ROLE_REVISION if name == "delta_role_lease.py" else REVISION
     data = subprocess.check_output(
-        ["git", "--no-replace-objects", "-C", args.sdk, "show", REVISION + ":" + source]
+        ["git", "--no-replace-objects", "-C", args.sdk, "show", revision + ":" + source]
     )
     if hashlib.sha256(data).hexdigest() != pin:
         raise SystemExit("changed SDK source: " + name)

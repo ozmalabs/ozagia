@@ -15,7 +15,18 @@ def setup_vault(tmp_path):
     store.mkdir(mode=0o700)
     audit = tmp_path / "audit"
     audit.mkdir(mode=0o700)
-    state = dict(actor="operator", stop=False)
+    state = dict(actor="operator", stop=False, now=100, receipts={})
+
+    def authenticate():
+        name = state.get("agent")
+        if name is not None:
+            return dict(
+                agent=name,
+                controller=state.get("controller", "control." + name),
+                lineage=[state.get("root", "root." + name)],
+                session="session." + name,
+                expiresAt=1000,
+            )
 
     def open_vault(create=False):
         return v.Vault(
@@ -23,8 +34,13 @@ def setup_vault(tmp_path):
             witness=Witness(audit, "lab", create=create),
             scope="lab",
             principal=lambda: state["actor"],
-            agent=lambda: state.get("agent"),
-            eligible=lambda actor, role, pin: state.get("allowed", True),
+            agent=authenticate,
+            eligible=lambda actor, role, epoch: 900 if state.get("allowed", True) else 1,
+            activation=state["receipts"].get,
+            control=lambda: dict(
+                graph=state["pin"], epoch=1, control="test", maxTtl=100, expiresAt=950
+            ),
+            clock=lambda: state["now"],
             stopped=lambda: state["stop"],
             create=create,
         )
@@ -34,7 +50,20 @@ def setup_vault(tmp_path):
     for role in v.KINDS:
         state["actor"] = role
         vault.enroll(role, lambda: passwords[role])
+    state["pin"] = a.digest(vault.public_graph())
     return open_vault, state, passwords
+
+
+def assume(vault, state, role):
+    receipt = vault.assume(
+        role, graph_pin=lambda: state["pin"], ttl_ms=20, request_id=os.urandom(8).hex()
+    )
+    state["receipts"][role] = receipt
+    return role
+
+
+def release(vault, state, role):
+    vault.release(state["receipts"][role], request_id=os.urandom(8).hex())
 
 
 @pytest.mark.parametrize(
@@ -203,27 +232,107 @@ def test_assumption_separation_survives_release_and_restart(tmp_path, first, sec
     vault = reopen()
     pin = a.digest(vault.public_graph())
     state["agent"] = "agent.a"
-    assert vault.assume(first, graph_pin=lambda: pin) == first
+    assert assume(vault, state, first) == first
     original = vault.holder(first, pin)
     state["actor"] = second
     with pytest.raises(PermissionError):
-        reopen().assume(second, graph_pin=lambda: pin)
+        assume(reopen(), state, second)
     state["agent"] = "agent.b"
     with pytest.raises(PermissionError):
-        reopen().release(first)
+        release(reopen(), state, first)
     with pytest.raises(PermissionError):
-        reopen().assume(first, graph_pin=lambda: pin)
+        assume(reopen(), state, first)
     state["agent"] = "agent.a"
-    vault.release(first)
+    release(vault, state, first)
     with pytest.raises(PermissionError):
-        reopen().assume(second, graph_pin=lambda: pin)
+        assume(reopen(), state, second)
     state["agent"] = "agent.b"
-    reopen().assume(second, graph_pin=lambda: pin)
+    assume(reopen(), state, second)
     assert reopen().holder(second, pin) != original
     state["allowed"] = False
     with pytest.raises(PermissionError):
         vault.holder(second, pin)
     assert any(row["actor"] == "agent.a" and row["phase"] == "denied" for row in vault.audit())
+
+
+@pytest.mark.parametrize("fault", ["expiry", "ineligible", "session", "principal"])
+def test_role_must_survive_final_witness_ack(tmp_path, fault):
+    reopen, state, passwords = setup_vault(tmp_path)
+    state.update(agent="checker", actor="review")
+    vault = reopen()
+    assume(vault, state, "review")
+    ledger = a.Ledger(tmp_path / "test.sqlite")
+    ledger.append("lab", v.KINDS["review"], dict(test=True))
+    record = ledger.feed()[0]
+    original = vault.witness.check
+
+    def delayed(scope, rows, *, append):
+        result = original(scope, rows, append=append)
+        if append and rows[-1]["phase"] == "completed":
+            if fault == "expiry":
+                state["now"] = 120
+            if fault == "ineligible":
+                state["allowed"] = False
+            if fault == "session":
+                state["receipts"].clear()
+            if fault == "principal":
+                state["actor"] = "writer"
+        return result
+
+    vault.witness.check = delayed
+    with pytest.raises(PermissionError):
+        vault.sign(
+            "review",
+            record,
+            reviewed_digest=a.digest(record),
+            graph_pin=lambda: state["pin"],
+            unlock=lambda: passwords["review"],
+        )
+    assert reopen().audit()[-1]["phase"] == "completed"
+
+
+def test_activation_expiring_during_ack_cannot_be_delivered_or_replayed(tmp_path):
+    reopen, state, _ = setup_vault(tmp_path)
+    state["agent"] = "writer.a"
+    vault = reopen()
+    original = vault.witness.check
+
+    def delayed(scope, rows, *, append):
+        checksum = original(scope, rows, append=append)
+        if append and rows[-1]["phase"] == "completed":
+            state["now"] = 120
+        return checksum
+
+    vault.witness.check = delayed
+    for current in (vault, reopen()):
+        with pytest.raises(PermissionError):
+            current.assume("writer", graph_pin=lambda: state["pin"], ttl_ms=20, request_id="first")
+    with pytest.raises(PermissionError):
+        assume(reopen(), state, "review")
+    state["agent"] = "writer.b"
+    assume(reopen(), state, "writer")
+    assert state["receipts"]["writer"]["generation"] == 2
+
+
+def test_expiry_delayed_release_and_related_agent(tmp_path):
+    reopen, state, _ = setup_vault(tmp_path)
+    state["agent"] = "producer"
+    vault = reopen()
+    pin = state["pin"]
+    assume(vault, state, "writer")
+    previous = state["receipts"]["writer"]
+    state["now"] = 120
+    with pytest.raises(PermissionError):
+        reopen().holder("writer", pin)
+    state.update(agent="fork", root="root.producer")
+    with pytest.raises(PermissionError):
+        assume(reopen(), state, "review")
+    state.update(agent="producer")
+    assume(reopen(), state, "writer")
+    assert state["receipts"]["writer"]["generation"] == 2
+    with pytest.raises(PermissionError):
+        vault.release(previous, request_id="late")
+    assert vault.holder("writer", pin) == state["receipts"]["writer"]["id"]
 
 
 def test_concurrent_claims_and_agent_operator_denial(tmp_path):
@@ -240,7 +349,7 @@ def test_concurrent_claims_and_agent_operator_denial(tmp_path):
         session = reopen()
         barrier.wait(timeout=5)
         try:
-            return session.assume(role, graph_pin=lambda: pin)
+            return assume(session, state, role)
         except (BlockingIOError, PermissionError):
             return None
 
@@ -249,7 +358,7 @@ def test_concurrent_claims_and_agent_operator_denial(tmp_path):
     assert vault.holder(winner, pin)
     state["actor"] = "operator"
     with pytest.raises(PermissionError):
-        vault.assume("operator", graph_pin=lambda: pin)
+        assume(vault, state, "operator")
     ledger = a.Ledger(tmp_path / "ops.sqlite")
     ledger.append("lab", a.DELEGATION, dict(enrollment=pin))
     record = ledger.feed()[0]
@@ -262,9 +371,9 @@ def test_concurrent_claims_and_agent_operator_denial(tmp_path):
             unlock=pytest.fail,
         )
     state["allowed"] = False
-    vault.release(winner)
+    release(vault, state, winner)
     with pytest.raises(PermissionError):
-        vault.assume(winner, graph_pin=lambda: pin)
+        assume(vault, state, winner)
 
 
 def test_graph_cli_preview_and_review(tmp_path, monkeypatch, capsys):
@@ -394,7 +503,7 @@ def test_graph_delegation(tmp_path, monkeypatch):
     for role in ("designation", "review"):
         state["actor"] = role
         state["agent"] = "agent." + role
-        vault.assume(role, graph_pin=lambda: pin)
+        assume(vault, state, role)
 
         def exchange(request):
             return custody.sign_inventory(
@@ -426,13 +535,13 @@ def test_graph_delegation(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         provider.acquire(point, "inspect")
     state["agent"] = "agent.writer"
-    vault.assume("writer", graph_pin=lambda: pin)
+    assume(vault, state, "writer")
     assert vault.assumed_principal("writer", pin) == "writer"
     lease = provider.acquire(point, "inspect")
     assert provider.fenced(lease, point, "inspect", lambda fence: fence) == 1
-    vault.release("writer")
+    release(vault, state, "writer")
     state["agent"] = "agent.successor"
-    vault.assume("writer", graph_pin=lambda: pin)
+    assume(vault, state, "writer")
     with pytest.raises(PermissionError):
         provider.fenced(lease, point, "inspect", pytest.fail)
     provider.release(lease)
