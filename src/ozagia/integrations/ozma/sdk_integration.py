@@ -328,11 +328,11 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     import time
     from . import sdk_storage_verifier, local_sdk_workers
 
-    builtin = event is not None
-    require(not builtin or review is sdk_storage_verifier.review)
+    builtin = review is sdk_storage_verifier.review
+    require(event is None or builtin)
     base = git(checkout, "rev-parse", "HEAD").decode().strip()
     folder = state_path(checkout, "sdk-candidates", base)
-    if event is not None:
+    if builtin:
         # A custom host's assessment cannot substitute for the built-in checker.
         folder = candidate_folder(checkout, base)
     require(not os.environ.get("OZAGIA_STATE_DIR") and folder.resolve() == folder)
