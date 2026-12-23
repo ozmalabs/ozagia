@@ -318,6 +318,11 @@ the separate verifier skips the authorization check on matching content.
 The new test requires denial and then the original outcome once access is
 restored. Both this increment and the preceding side-effect check start
 with 13 verifier cases. The parent blob and test identity distinguish them.
+Before export, the revocation proposal also runs the existing comparison
+control at model line 31. Only the observed `Refused` at the restored replay
+and its exact three frames permit a second strategy. This converts the
+unexpected exception into an explicit test failure. The repaired case must
+still pass the normal model and detect both faults. Other diagnostics hold.
 
 A trusted Python host may pass `reviewer=callback` to `sdk_events.listen`
 or `watch` with `prepare=True` and a private `review_dir`. The callback

@@ -192,6 +192,30 @@ REVOCATION_CASE = """
 """
 
 
+REPLAY_DIAGNOSTIC = "control-31:Refused on restored exact replay"
+
+
+def replay_obligations(row, expected, initial):
+    require(not row["excluded"] and sorted(row["tests"]) == sorted([*expected, REVOCATION_TEST]))
+    require(row["failures"] == len(row["failed_tests"]) and row["failures"] > 0)
+    if not initial:
+        require(not row["errors"] and not row["details"] and REVOCATION_TEST in row["failed_tests"])
+        return []
+    require(
+        row["errors"] == [REVOCATION_TEST]
+        and row["details"]
+        == [
+            dict(
+                test=REVOCATION_TEST,
+                stage="test",
+                exception="Refused",
+                frames=[[TARGET, 116], [TARGET, 16], [MODEL, 32]],
+            )
+        ]
+    )
+    return [REPLAY_DIAGNOSTIC]
+
+
 def revoked_retry(model):
     anchor = b"        self.check(caller, 'commit', item)"
     require(model.count(anchor) == 1)
@@ -245,6 +269,18 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
     else:
         changed = retry_control(model, revision_field)
     expected = storage["tests"][2:]
+    strategies = [(kind, lambda src, _: src + addition)]
+    if test == REVOCATION_TEST:
+        from ozagia.core import sdk_receipt_tests as receipts
+
+        replay_model = dict(receipts.controls(folder))[31]
+        initial = addition.split("        try:", 1)[0] + "        self.seed()\n"
+
+        def repair(src, failed):
+            require(failed == (REPLAY_DIAGNOSTIC,))
+            return src + addition
+
+        strategies = [(kind, lambda src, _: src + initial), ("assert-restored-replay", repair)]
 
     def check(data):
         with tempfile.TemporaryDirectory(dir=folder) as attempt:
@@ -264,6 +300,13 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
                     require(not row["failures"])
                 else:
                     require(row["failures"] == 1 and row["failed_tests"] == [test])
+            if test == REVOCATION_TEST and data != original:
+                require(current() == revision)
+                replay = diagnostic_suite.run_suite(
+                    mounts, [MODULE], [], folder, overlay=(MODEL, replay_model)
+                )
+                require(current() == revision)
+                return replay_obligations(replay, expected, data == original + initial.encode())
         return [kind + " omission survived"] if data == original else []
 
     packet = dict(
@@ -277,7 +320,7 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         case.checksum(original),
         packet,
         check,
-        [(kind, lambda src, _: src + addition)],
+        strategies,
     )
     require(report["status"] == "review_required" and current() == revision)
     patch = report["diff"].replace(

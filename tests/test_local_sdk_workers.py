@@ -495,6 +495,44 @@ def test_contract_selection(tmp_path, monkeypatch, fault):
         assert scan()["pending"] == ([] if fault == "already" else ["item"])
 
 
+@pytest.mark.parametrize("fault", ["none", "line", "exception", "extra", "excluded", "failure"])
+def test_repair_only_exact_replay_failure(fault):
+    from ozagia.integrations.ozma import storage_isolation as iso
+
+    test = iso.REVOCATION_TEST
+    detail = dict(
+        test=test,
+        stage="test",
+        exception="Refused",
+        frames=[[iso.TARGET, 116], [iso.TARGET, 16], [iso.MODEL, 32]],
+    )
+    row = dict(
+        tests=["old", test],
+        errors=[test],
+        details=[detail],
+        failures=1,
+        failed_tests=["old"],
+        excluded=[],
+    )
+    if fault == "line":
+        detail["frames"][0][1] += 1
+    if fault == "exception":
+        detail["exception"] = "KeyError"
+    if fault == "extra":
+        row["errors"].append("unexpected")
+    if fault == "excluded":
+        row["excluded"] = ["old"]
+    if fault == "failure":
+        row["failures"] = 0
+    if fault == "none":
+        assert iso.replay_obligations(row, ["old"], True) == [iso.REPLAY_DIAGNOSTIC]
+        row.update(errors=[], details=[], failures=2, failed_tests=["old", test])
+        assert iso.replay_obligations(row, ["old"], False) == []
+    else:
+        with pytest.raises(PermissionError):
+            iso.replay_obligations(row, ["old"], True)
+
+
 def test_revocation_and_orphan_have_distinct_controls():
     from ozagia.integrations.ozma import sdk_storage_verifier as verifier, storage_isolation as iso
 
