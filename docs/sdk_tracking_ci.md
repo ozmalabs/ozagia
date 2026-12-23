@@ -302,6 +302,15 @@ Restart reuses a clean matching checkout and refuses to replace edits.
 `STOP` or `PAUSE` in the destination prevents transfer. The export does
 not authorize publication.
 
+The `review_packet` in the prepared result binds the exported commit and
+tree to its fixture, test addition, contract excerpt, reference model,
+separate verifier measurements and rollback revision. A local reviewer can
+inspect these without receiving credentials or an entire checkout. The
+packet gives no approval. `proposal.effect_check` extends the existing item
+conflict test to catch unintended writes. One control publishes a rejected
+item; the separate verifier stores an orphan value without a visible head.
+The test checks the page and next revision, so the test count stays the same.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,

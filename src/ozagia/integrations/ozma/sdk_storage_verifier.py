@@ -16,6 +16,11 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    "31801fc01ff8fcd38e1d9fc10afc638fa193c8f6": (
+        "bae48b78021afe81f18a5b92aed1a4ef7356aa29",
+        13,
+        "test_retry_item_conflict",
+    ),
     "358cd91a9bf47a42ee85e151edbefd67907bb98b": (
         "31801fc01ff8fcd38e1d9fc10afc638fa193c8f6",
         12,
@@ -43,6 +48,12 @@ def control(source, count):
     if count == 9:
         old = b"if key in self.receipts:"
         new = b"if caller == 'b' and ('a', request_id) in self.receipts:\n            raise Refused('conflict')\n        if key in self.receipts:"
+    elif count == 13:
+        old = b"                raise Refused('conflict')"
+        new = (
+            b"                if item != original[0]:\n                    self.values[item, 'orphan'] = media_type, value\n"
+            + old
+        )
     elif count == 12:
         old = b"if content != original:"
         new = b"if content[1:] != original[1:]:"
@@ -111,7 +122,9 @@ def verify(root, base, patch):
 
         before = run(True)
         require(
-            before["count"] == count and not before["failures"] and expected not in before["tests"]
+            before["count"] == count
+            and not before["failures"]
+            and (expected in before["tests"]) == (count == 13)
         )
         target.write_bytes(data)
         require(
@@ -122,8 +135,8 @@ def verify(root, base, patch):
         hit = run(True)
         require(
             not after["failures"]
-            and after["count"] == count + 1
-            and sorted(after["tests"]) == sorted([*before["tests"], expected])
+            and after["count"] == count + int(count != 13)
+            and sorted(after["tests"]) == sorted(set(before["tests"]) | {expected})
         )
         require(
             hit["tests"] == after["tests"]
@@ -136,6 +149,11 @@ def verify(root, base, patch):
             tree=tree,
             product=case.checksum(data),
             verified=True,
+            results=dict(
+                parent_with_fault_passed=before["count"],
+                candidate_passed=after["count"],
+                candidate_with_fault_failed=hit["failed_tests"],
+            ),
             tests=after["tests"],
             detected=expected,
             pid=os.getpid(),

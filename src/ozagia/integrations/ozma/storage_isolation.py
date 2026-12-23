@@ -175,6 +175,26 @@ def retry_control(model, revision_field=False):
     return omit(model, 1 if revision_field else 2)
 
 
+EFFECT_BLOB = "bae48b78021afe81f18a5b92aed1a4ef7356aa29"
+EFFECT_CASE = """        self.assertEqual(self.store.page('a', None), ((('item', '1'),), None))
+        self.assertEqual(self.store.commit('a', 'next', 'other', None, b'x'), ('committed', '2'))
+"""
+
+
+def effect_control(model):
+    target = b"                raise Refused('conflict')"
+    require(model.count(target) == 1)
+    return model.replace(
+        target,
+        b"""                if item != original[0]:
+                    rev = str(len(self.values)+1)
+                    self.values[item, rev] = media_type, value
+                    self.heads[item] = rev
+"""
+        + target,
+    )
+
+
 def retry_proposal(root, revision, current, storage, folder, original, model):
     revision_field = storage["files"][TARGET] == MEDIA_BLOB
     test, addition, kind = (
@@ -182,7 +202,11 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         if revision_field
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
-    if storage["files"][TARGET] == REVISION_BLOB:
+    extending = storage["files"][TARGET] == ITEM_BLOB
+    if extending:
+        test, addition, kind = ITEM_TEST, EFFECT_CASE, "conflict-side-effect"
+        changed = effect_control(model)
+    elif storage["files"][TARGET] == REVISION_BLOB:
         test, addition, kind = ITEM_TEST, ITEM_CASE, "retry-item"
         changed = omit(model, 0)
     else:
@@ -200,7 +224,8 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
                 row = diagnostic_suite.run_suite(mounts, [MODULE], [], folder, overlay=overlay)
                 require(not row["errors"] and not row["excluded"])
                 require(
-                    sorted(row["tests"]) == sorted(expected + ([] if data == original else [test]))
+                    sorted(row["tests"])
+                    == sorted(expected + ([] if data == original or extending else [test]))
                 )
                 if not overlay or data == original:
                     require(not row["failures"])
@@ -232,7 +257,7 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         preview=patch,
         attempts=report["attempts"],
         candidate_tree=tree,
-        passed=sorted([*expected, test]),
+        passed=sorted(expected if extending else [*expected, test]),
         detected=[test],
         product=case.checksum(text.encode()),
         acceptance=None,
@@ -267,6 +292,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         MEDIA_BLOB: ("followup", MEDIA_TEST),
         REVISION_BLOB: ("revision_check", REVISION_TEST),
         ITEM_BLOB: ("item_check", ITEM_TEST),
+        EFFECT_BLOB: ("effect_check", ITEM_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -400,14 +426,20 @@ def propose(root, revision, current, storage):
         baseline = run(False)
         require(baseline["tests"] == storage["tests"][2:] and not baseline["failures"])
         control = run(True)
-        if storage["files"][TARGET] in (EXPANDED, MEDIA_BLOB, REVISION_BLOB, ITEM_BLOB):
+        if storage["files"][TARGET] in (
+            EXPANDED,
+            MEDIA_BLOB,
+            REVISION_BLOB,
+            ITEM_BLOB,
+            EFFECT_BLOB,
+        ):
             require(
                 control["failed_tests"] == [TEST]
                 and control["failures"] == 1
                 and TEST in baseline["tests"]
             )
             extra = {}
-            if storage["files"][TARGET] in (MEDIA_BLOB, REVISION_BLOB, ITEM_BLOB):
+            if storage["files"][TARGET] in (MEDIA_BLOB, REVISION_BLOB, ITEM_BLOB, EFFECT_BLOB):
                 changed = retry_control(model)
                 result = run(True)
                 require(result["failed_tests"] == [MEDIA_TEST] and result["failures"] == 1)
@@ -418,18 +450,29 @@ def propose(root, revision, current, storage):
                     product=case.checksum(original),
                     acceptance=None,
                 )
-                if storage["files"][TARGET] in (REVISION_BLOB, ITEM_BLOB):
+                if storage["files"][TARGET] in (REVISION_BLOB, ITEM_BLOB, EFFECT_BLOB):
                     changed = retry_control(model, True)
                     result = run(True)
                     require(result["failed_tests"] == [REVISION_TEST] and result["failures"] == 1)
                     extra["revision_check"] = dict(followup, detected=[REVISION_TEST])
                     scan = contract_scan(root, revision, current, folder, model, baseline["tests"])
                     extra["contract_scan"] = scan
-                    if storage["files"][TARGET] == ITEM_BLOB:
+                    if storage["files"][TARGET] in (ITEM_BLOB, EFFECT_BLOB):
                         require(
                             scan["status"] == "observed" and scan["detected"]["item"] == [ITEM_TEST]
                         )
                         extra["item_check"] = dict(followup, detected=[ITEM_TEST])
+                        if storage["files"][TARGET] == EFFECT_BLOB:
+                            changed = effect_control(model)
+                            result = run(True)
+                            require(
+                                result["failed_tests"] == [ITEM_TEST] and result["failures"] == 1
+                            )
+                            extra["effect_check"] = dict(followup, detected=[ITEM_TEST])
+                        else:
+                            extra["effect_check"] = retry_proposal(
+                                root, revision, current, storage, folder, original, model
+                            )
                     elif scan.get("selected") == "item":
                         extra["item_check"] = retry_proposal(
                             root, revision, current, storage, folder, original, model

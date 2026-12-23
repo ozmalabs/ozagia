@@ -175,7 +175,9 @@ with owner(sys.argv[1], standby=True):
             proc.wait()
 
 
-@pytest.mark.parametrize("retry", [None, "followup", "revision_check", "item_check"])
+@pytest.mark.parametrize(
+    "retry", [None, "followup", "revision_check", "item_check", "effect_check"]
+)
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
     import difflib
@@ -211,6 +213,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
         "followup": (iso.MEDIA_TEST, iso.MEDIA_BLOB),
         "revision_check": (iso.REVISION_TEST, iso.REVISION_BLOB),
         "item_check": (iso.ITEM_TEST, iso.ITEM_BLOB),
+        "effect_check": (iso.ITEM_TEST, iso.EFFECT_BLOB),
     }[retry]
 
     def propose(*args):
@@ -491,7 +494,7 @@ def test_contract_selection(tmp_path, monkeypatch, fault):
         assert scan()["pending"] == ([] if fault == "already" else ["item"])
 
 
-@pytest.mark.parametrize("count", [9, 10, 11, 12])
+@pytest.mark.parametrize("count", [9, 10, 11, 12, 13])
 def test_storage_verifier_rejects_changed_model(count):
     from ozagia.integrations.ozma import sdk_storage_verifier as verifier
 
@@ -551,6 +554,82 @@ def test_private_candidate_readback(tmp_path, monkeypatch, fault):
     else:
         with pytest.raises(PermissionError):
             job.candidate_readback(tmp_path, match, ["test"], "test", None)
+
+
+def test_review_effect_extension_keeps_identity(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma import (
+        sdk_review_packet as packet,
+        storage_isolation as iso,
+        sdk_integration as job,
+    )
+    import json
+
+    old = (
+        job.storage_product() + iso.ADDITION + iso.MEDIA_CASE + iso.REVISION_CASE + iso.ITEM_CASE
+    ).encode()
+    data = old + iso.EFFECT_CASE.encode()
+    blobs = {
+        iso.TARGET: iso.EFFECT_BLOB,
+        iso.CONTRACT: iso.CONTRACT_BLOB,
+        iso.MODEL: "45f537d5753855a76198470f05794911d537db40",
+    }
+
+    def git(root, cmd, *args):
+        if cmd == "rev-list":
+            return b"commit base"
+        if cmd == "diff":
+            return iso.TARGET.encode() + b"\0"
+        if cmd == "rev-parse":
+            return iso.ITEM_BLOB.encode() if args[0].startswith("base:") else b"tree"
+        if cmd == "ls-tree":
+            return f"100644 blob {blobs[args[-1]]}\t{args[-1]}\n".encode()
+        ref, path = args[0].split(":")
+        if path == iso.MODEL:
+            return b"                raise Refused('conflict')\n"
+        if path == iso.CONTRACT:
+            return json.dumps(
+                dict(operations=dict(commit=dict(guarantees=["a", "b", "c", "d"])))
+            ).encode()
+        return old if ref == "base" else data
+
+    monkeypatch.setattr(packet, "git", git)
+    tests = [iso.ITEM_TEST, *map(str, range(12))]
+    product = iso.case.checksum(data)
+    local = dict(
+        revision="commit",
+        rollback_revision="base",
+        status="passed",
+        storage=dict(status="passed", revision="commit", tests=tests),
+        readback=dict(product=product, integrated_tree="tree"),
+    )
+    assessment = dict(
+        verified=True,
+        approval=None,
+        base="base",
+        verification="local process",
+        tree="tree",
+        tests=tests,
+        product=product,
+        detected=iso.ITEM_TEST,
+        results=dict(
+            parent_with_fault_passed=13,
+            candidate_passed=13,
+            candidate_with_fault_failed=[iso.ITEM_TEST],
+        ),
+    )
+    prepared = dict(
+        review_checkout=dict(path=str(tmp_path), commit="commit"),
+        candidate="commit",
+        base="base",
+        tree="tree",
+        local=local,
+        assessment=assessment,
+    )
+    report = packet.packet(prepared)
+    assert report["addition"] == iso.EFFECT_CASE and "orphan" in report["fault_only"]
+    assessment["results"]["candidate_passed"] = 14
+    with pytest.raises(PermissionError):
+        packet.packet(prepared)
 
 
 def test_private_storage_candidate(tmp_path, monkeypatch):

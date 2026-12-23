@@ -144,6 +144,7 @@ def storage_check(root, revision, current):
         storage_isolation.MEDIA_BLOB: 2,
         storage_isolation.REVISION_BLOB: 3,
         storage_isolation.ITEM_BLOB: 4,
+        storage_isolation.EFFECT_BLOB: 4,
     }
     if blob in additions:
         expected[supplement] = blob
@@ -429,7 +430,8 @@ def _prepare(root, event, review_dir=None):
     proposal = event.get("proposal") or {}
     if proposal.get("status") == "verified":
         proposal = (
-            proposal.get("item_check")
+            proposal.get("effect_check")
+            or proposal.get("item_check")
             or proposal.get("revision_check")
             or proposal.get("followup")
             or {}
@@ -445,7 +447,10 @@ def _prepare(root, event, review_dir=None):
         root, review=sdk_storage_verifier.review, stopped=stopped, event=event
     )
     if review_dir:
+        from . import sdk_review_packet
+
         result["review_checkout"] = sdk_integration.stage_review(root, result, review_dir, stopped)
+        result["review_packet"] = sdk_review_packet.packet(result)
     return dict(event, prepared=result)
 
 
