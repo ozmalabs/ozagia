@@ -22,6 +22,7 @@ def completed_selection(folder, snapshot, key, history):
     if (row["scope"]["project"], row["scope"]["kind"]) in {
         ("ozma-media", "media-sdk-comparison"),
         ("ozma-controller", "media-hls-comparison"),
+        ("ozmaos", "sdk-os-lease-check"),
     }:
         require(
             digest(row["scope"]) == key
@@ -185,7 +186,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root, *, media=None):
+def wake(root, *, media=None, ozmaos=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -358,11 +359,20 @@ def wake(root, *, media=None):
                 comparison = dict(
                     status="held", revision=revision, reason="controller checkout unavailable"
                 )
+        os_check = None
+        if ozmaos is not None and task == "verify" and result.get("consumer"):
+            from . import sdk_os
+
+            try:
+                os_check = sdk_os.follow(work, key, revision, current, ozmaos)
+            except (OSError, subprocess.SubprocessError):
+                os_check = dict(status="held", reason="OS checkout unavailable or paused")
         require(current() == revision)
         return dict(
             result,
             record=key,
             media=comparison,
+            ozmaos=os_check,
             task=task,
             reused=not executed,
             readback=match,
@@ -395,16 +405,16 @@ def owner(root, *, standby=False):
         os.close(fd)
 
 
-def listen(root, stream, *, media=None):
+def listen(root, stream, *, media=None, ozmaos=None):
     with owner(root) as checkout:
-        return _listen(checkout, stream, media=media)
+        return _listen(checkout, stream, media=media, ozmaos=ozmaos)
 
 
-def _listen(root, stream, *, media=None):
+def _listen(root, stream, *, media=None, ozmaos=None):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
-        result = wake(root, media=media) if media is not None else wake(root)
+        result = wake(root, media=media, ozmaos=ozmaos)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -441,12 +451,12 @@ def git_inputs(root):
     return watched
 
 
-def watch(root, *, standby=False, media=None):
+def watch(root, *, standby=False, media=None, ozmaos=None):
     with owner(root, standby=standby) as checkout:
-        return _watch(checkout, media=media)
+        return _watch(checkout, media=media, ozmaos=ozmaos)
 
 
-def _watch(root, *, media=None):
+def _watch(root, *, media=None, ozmaos=None):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
 
@@ -455,9 +465,11 @@ def _watch(root, *, media=None):
     def inputs():
         primary = git_inputs(root)
         secondary = set()
-        if media is not None:
+        for checkout in (media, ozmaos):
+            if checkout is None:
+                continue
             try:
-                secondary = git_inputs(Path(media).resolve(strict=True))
+                secondary.update(git_inputs(Path(checkout).resolve(strict=True)))
             except (OSError, subprocess.SubprocessError, PermissionError):
                 pass
         return primary, primary | secondary
@@ -509,24 +521,31 @@ def _watch(root, *, media=None):
                     revision = workers.retention.migration_delivery.original(
                         root, "rev-parse", "--verify", "HEAD"
                     )
-                    if media is not None:
+                    for checkout in (media, ozmaos):
+                        if checkout is None:
+                            continue
                         from . import sdk_media
 
                         try:
-                            tip = sdk_media.head(media)
+                            tip = sdk_media.head(checkout)
                         except (OSError, subprocess.SubprocessError):
                             tip = None
                         revision = (
                             revision,
                             tip,
-                            any(
-                                p.name in ("STOP", "PAUSE") and os.path.lexists(p)
+                            sorted(
+                                str(p)
                                 for p in paths - primary
+                                if p.name in ("STOP", "PAUSE") and os.path.lexists(p)
                             ),
                         )
                     if revision != last:
                         try:
-                            result = wake(root, media=media) if media is not None else wake(root)
+                            result = (
+                                wake(root, media=media, ozmaos=ozmaos)
+                                if media is not None or ozmaos is not None
+                                else wake(root)
+                            )
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)

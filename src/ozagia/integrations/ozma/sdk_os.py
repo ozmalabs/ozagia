@@ -1,0 +1,104 @@
+"""Optional offline OS lease verification after SDK role checks."""
+
+import io
+import os
+from pathlib import Path
+import re
+import tarfile
+import tempfile
+
+from ozagia.core import os_lease_review as leases
+from ozagia.core.work_generation import digest
+from .local_authority import require
+
+ARCHIVES = {
+    "110e4f1b938ee2f9d9baaf0c1a6a77eeec9fef0f": "622cd31beccc9caee415a9ee9020e5ec362498e9c8f9ea8130f19f853ed8244e",
+    "abce6d2217cf005fbf791e352fbb00de29210483": "c3a2cda145e4fd21fd68a3d4379a43bd0b42521aa3abdf8948a1577acd26dc48",
+}
+TESTS = [
+    *leases.TESTS,
+    "local_lease_coordinator::tests::successful_native_style_drain_persists_sampled_reclamation_without_extra_capacity",
+    "local_lease_coordinator::tests::native_process_adapter_rejects_best_effort_mode_before_start",
+]
+
+
+def completed(proc):
+    text = proc.stdout.decode()
+    names = re.findall(r"^test (\S+) \.\.\. ok$", text, re.M)
+    require(
+        proc.returncode == 0
+        and sorted(names) == sorted(TESTS)
+        and re.findall(r"^running (\d+) tests?$", text, re.M) == ["14"]
+        and re.findall(r"^test result: (.*?); finished in ", text, re.M)
+        == ["ok. 14 passed; 0 failed; 0 ignored; 0 measured; 826 filtered out"]
+    )
+    return sorted(names)
+
+
+def follow(work, parent, revision, current, checkout):
+    root = Path(checkout).resolve(strict=True)
+    git = leases.delivery.original
+
+    def head():
+        return git(root, "rev-parse", "--verify", "HEAD").decode().strip()
+
+    tip = head()
+
+    def guard():
+        require(
+            not any(
+                os.path.lexists(d / n) for d in (root, root / ".ozagia") for n in ("STOP", "PAUSE")
+            )
+            and head() == tip
+            and current() == revision
+        )
+
+    if tip not in ARCHIVES:
+        return dict(status="held", revision=tip, reason="unreviewed OS revision")
+
+    def run():
+        guard()
+        raw = git(root, "archive", tip, "--", *leases.PATHS)
+        require(leases.sha256(raw).hexdigest() == ARCHIVES[tip])
+        with tempfile.TemporaryDirectory(dir=work.state) as scratch:
+            tmp = Path(scratch)
+            with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+                require(all(m.isfile() or m.isdir() for m in archive))
+                archive.extractall(tmp / "src", filter="data")
+            guard()
+            passed = completed(leases.execute(tmp, selectors=TESTS))
+        guard()
+        return dict(
+            status="passed",
+            revision=tip,
+            sdk_revision=revision,
+            archive=ARCHIVES[tip],
+            tests=passed,
+            host_lease=None,
+            acceptance=None,
+            dispatch_authorized=False,
+            live_handover=False,
+        )
+
+    guard()
+    key = work.add(
+        "ozmaos",
+        "sdk-os-lease-check",
+        [
+            str(root),
+            tip,
+            ARCHIVES[tip],
+            digest(Path(__file__).read_text()),
+            digest(Path(leases.__file__).read_text()),
+        ],
+        run,
+        heavy=True,
+        parents=[parent],
+    )
+    executed = work.execute()
+    guard()
+    result = work.results.get(
+        key, dict(status="held", revision=tip, reason=work.records[key]["status"])
+    )
+    require(result["revision"] == tip)
+    return dict(result, record=key, reused=not executed)

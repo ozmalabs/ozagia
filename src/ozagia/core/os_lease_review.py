@@ -34,7 +34,7 @@ TESTS = [
 ]
 
 
-def execute(tmp):
+def execute(tmp, *, selectors=None):
     cargo = Path(subprocess.check_output(['rustup', 'which', '--toolchain', 'stable', 'cargo'], text=True).strip())
     registry = Path.home() / '.cargo/registry'
     cmd = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr',
@@ -51,7 +51,7 @@ def execute(tmp):
     cmd.extend(['--ro-bind', registry / 'index', '/cargo/registry/index',
                 '--ro-bind', registry / 'cache', '/cargo/registry/cache', '--chdir', '/src',
                 'cargo', 'test', '--offline', '--locked', '-p', 'ozmad', '--lib', '--', '--exact',
-                '--test-threads=1', *TESTS])
+                '--test-threads=1', *(TESTS if selectors is None else selectors)])
     return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=240)
 
 
