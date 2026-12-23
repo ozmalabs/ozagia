@@ -615,7 +615,75 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", default=None)
     ap.add_argument("--timeout", type=float, default=300)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument('--changed', action='store_true', help='plan and run local Python tests for workspace changes since HEAD')
+    ap.add_argument(
+        "--sdk-roles",
+        action="store_true",
+        help="self-check committed Ozma SDK role files locally without watcher setup",
+    )
+    ap.add_argument(
+        "--preview-reverse",
+        action="store_true",
+        help="with --sdk-roles, preview and test missing reverse coverage in scratch",
+    )
     args = ap.parse_args(argv)
+    selection = None
+    if args.changed:
+        from ozagia.core import testing
+        if args.sdk_roles or args.selectors:
+            ap.error('--changed selects its own test paths')
+        root = Path(args.root).resolve()
+        def held():
+            return any(os.path.lexists(d / marker) for d in (root, root / '.ozagia')
+                       for marker in ('STOP', 'PAUSE'))
+        try:
+            if held():
+                raise ValueError('STOP or PAUSE is set')
+            changed = testing.changed_files(root)
+            policy = testing.load_policy(root, paths=changed)
+            if policy.sources.get('fallback') == 'default' and policy.mode == 'affected':
+                policy = testing.with_overrides(policy, fallback='affected_with_warning')
+            selection = testing.plan(root, policy=policy, changed=changed)
+            if selection['refused'] or not selection['changed_files']:
+                raise ValueError('test plan refused or no workspace changes')
+            selected = [p for p in selection['selected_files'] if p.endswith('.py')]
+            unavailable = sorted(set(selection['selected_files']) - set(selected))
+            if not selected or any('::' in p or
+                                   not (root / p).is_file() or (root / p).resolve() != root / p
+                                   or not (root / p).is_relative_to(root) for p in selected):
+                raise ValueError('no runnable Python selection')
+            args.selectors = ['./' + p for p in selected]
+            args.timeout = min(selection['timeout_s'], args.timeout)
+            if held():
+                raise ValueError('STOP or PAUSE is set')
+        except (ValueError, OSError) as exc:
+            print(f'Local check not started: {exc}', file=sys.stderr)
+            return 2
+
+    if args.preview_reverse and not args.sdk_roles:
+        ap.error("--preview-reverse needs --sdk-roles")
+    if args.sdk_roles:
+        if args.selectors or args.python or args.timeout != 300:
+            ap.error("--sdk-roles uses the fixed SDK suite and sandbox")
+        from ozagia.integrations.ozma.local_sdk_workers import solo
+        from ozagia.core.code_review import CodeReviewError
+
+        try:
+            report = solo(args.root, preview=args.preview_reverse)
+        except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
+            print(f"SDK self-check incomplete: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(
+                f"SDK self-check at {report['revision']}: {report['status']}; "
+                f"{len(report['files'])} committed files matched, {len(report.get('passed', []))} tests passed. "
+                + report.get("reason", "")
+            )
+            if report.get("preview"):
+                print(report["preview"], end="")
+        return 0 if report["status"] == "passed" else 2
 
     plain = [s for s in args.selectors
              if not s.startswith(("test:", "file:", "sym:", "doc:", "text:"))]
@@ -630,12 +698,27 @@ def main(argv: list[str] | None = None) -> int:
     result = run_tests(args.root, selectors, python=args.python,
                        timeout_s=args.timeout)
     result["ignored_keys"] = resolved["ignored"]
+    result['verification'] = 'self-check'
+    result['independent_review'] = False
+    if selection is not None:
+        result['selection'] = selection
+        result['unsupported_files'] = unavailable
+        if unavailable and result['ok']:
+            result.update(ok=False, status='incomplete')
+        if not args.json:
+            print(f"Self-check: {len(args.selectors)} test files; "
+                  f"mode {selection['mode']}; fallback {selection['fallback_used']}; "
+                  f"{len(unavailable)} unsupported files")
+            for warning in selection['warnings']:
+                print(warning, file=sys.stderr)
     if args.json:
         print(json.dumps(result, indent=2))
     else:
         print(_summary(result, resolved["ignored"]))
     if result["timed_out"]:
         return 124
+    if selection is not None and unavailable and result['exit_code'] == 0:
+        return 2
     return int(result["exit_code"] or 0)
 
 

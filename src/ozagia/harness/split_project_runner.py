@@ -309,7 +309,7 @@ class SplitProjectRunner(ProjectRunner):
             Admission(self.store, self.intent, self.revision).check()
             self.authorize()
             self.finish(attempt, 'succeeded' if verdict else 'failed',
-                        'Independently verified.' if verdict else f"Verification {receipt['status']}.",
+                        'Verifier checks passed.' if verdict else f"Verification {receipt['status']}.",
                         [evidence['evidence_ref']])
         except (ValueError, OSError, subprocess.SubprocessError, OutcomeError, LogInspectError) as exc:
             self.finish(attempt, 'failed', str(exc))

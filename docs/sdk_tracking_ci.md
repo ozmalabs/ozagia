@@ -43,6 +43,65 @@ failure report was produced. It supplies no passing CI evidence. The default
 reader still rejects the failed push. Inspect the provider logs separately
 before proposing a repair; later skipped steps do not identify a cause.
 
+For the optional Qt failure, `sdk_discovery_repair.preview` accepts a
+host-selected `ozma-sdk:ci:test_program_table` review packet and a separately
+pinned diagnostic. Both Python discovery jobs must have failed on the same
+run. The host supplies an isolated reproduction callback for each set of
+source bytes. Return `[FAILURE]` only for the confirmed module-level Qt skip,
+`[]` for a clean import, and raise on infrastructure failure. The single
+strategy moves the guard to Qt tests and keeps GTK independently eligible.
+It produces a preview only. Discovery can run zero pytest cases, so verify
+native test identities separately before considering the change for review.
+No member checkout, journal or workflow is updated by this helper.
+
+`sdk_repair_worklist.register` schedules that preview on a private Worklist
+with `require_journal=True`. Re-register on each drain. The allocator must
+durably record each selection before returning. Use a private state directory:
+the proposal record contains source. Pin the diagnostic and base separately,
+and bind `verifier_pin` to the reviewed reproduction and native test harness.
+The host supplies isolated callbacks, immutable source and integration commits,
+current STOP/PAUSE checks and resource limits. The verification callback must
+report the candidate SHA-256 and all four sorted native case names without
+skips or failures. The dependent readback compares the exact test file at
+the integration commit. Reopening completed records does not rerun tests.
+This checks one file; the host remains responsible for authenticating the
+independent reviewer and reconciling the complete merged tree and CI.
+
+### Local SDK workers
+
+For one person, run `ozagia check --sdk-roles` in a supported SDK checkout.
+It compares the five committed files at HEAD and runs the pinned tests in
+Bubblewrap. No accounts, separate agents, watcher, CI capture or enrollment
+are needed. If Bubblewrap is missing, the file comparison remains available
+and the command exits 2. `--json` records self-check status. Uncommitted
+files are outside this check. For ordinary Python projects use `ozagia check`
+with optional test paths. Local checks do not claim independent approval.
+Add `--preview-reverse` to generate, test and reverse the missing coverage
+in temporary storage. The patch goes to stdout. On a checkout that already
+has the new case, the command runs the suite and produces no patch.
+
+Under the shared heavy lock, run `python -IB -m
+ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
+using absolute paths. Use an empty mode-0700 directory outside watcher state
+for the first run; reuse it on restart. The local mock registry assigns each
+worker one role. Separate processes use SDK leases to project reviewed Git
+paths, run the pinned role tests in a network-isolated Linux sandbox, then
+compare the saved push capture. The Worklist records selections and parent
+results. Reopening rechecks the inputs without repeating completed jobs.
+STOP or PAUSE in either directory holds work. Inspect interrupted records
+before retrying. The mock registry is only for local evidence; controller
+labels are simulated. No portfolio acceptance, membership grant, production
+identity, network access or SDK checkout write is required.
+
+Append `--reverse-case` with a fresh private directory for the original
+12-test SDK tree. The writer derives the reviewer-first case from the
+existing author-first case. The reviewer runs the baseline and candidate,
+then requires the new case to fail against a disposable negative control.
+The final worker checks patch application and byte-identical rollback in
+scratch space and leaves `sdk-review.patch` for supervised integration.
+The normal read-only mode also recognizes the exact reviewed 13-test blob.
+The candidate never inherits the base revision's CI result.
+
 For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
 checks ancestry from the reviewed renewal merge and compares exact Git blob
 IDs and modes for the role lease, ledger, lease tests, schema and specification.

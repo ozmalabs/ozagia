@@ -13,6 +13,33 @@ from ozagia import check
 from ozagia.check import parse_junit, resolve_selectors, run_tests, selectors_for_keys
 
 
+@pytest.mark.parametrize('mode', ['pass', 'fail', 'mixed', 'pause', 'empty'])
+def test_changed_self_check_without_registry(tmp_path, capsys, mode):
+    import subprocess
+    def git(*args):
+        subprocess.run(['git', '-c', 'user.email=test@example.invalid', '-c', 'user.name=test',
+                        '-c', 'commit.gpgsign=false', *args], cwd=tmp_path, check=True)
+    git('init', '-q', '--template=')
+    git('commit', '--allow-empty', '-qm', 'base')
+    if mode != 'empty':
+        _write(tmp_path, 'tests/test_sample.py', f"def test_one(): assert {mode != 'fail'}\n")
+    if mode == 'mixed':
+        _write(tmp_path, 'tests/test_other.rs', '')
+    if mode == 'pause':
+        (tmp_path / 'PAUSE').touch()
+    rc = check.main(['--root', str(tmp_path), '--changed', '--json'])
+    assert rc == {'pass': 0, 'fail': 1}.get(mode, 2)
+    if mode in ('pause', 'empty'):
+        assert 'not started' in capsys.readouterr().err
+        return
+    result = json.loads(capsys.readouterr().out)
+    assert result['verification'] == 'self-check' and not result['independent_review']
+    assert result['counts']['passed'] == int(mode != 'fail')
+    if mode == 'mixed':
+        assert result['unsupported_files'] == ['tests/test_other.rs']
+        assert result['status'] == 'incomplete' and not result['ok']
+
+
 def _write(root: Path, rel: str, text: str) -> None:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)

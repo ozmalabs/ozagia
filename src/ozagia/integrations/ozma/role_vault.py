@@ -159,6 +159,10 @@ class Vault:
         rows = self.audit()
         checksum = validate(self.scope, rows, pending=append)
         require(self.witness.check(self.scope, deepcopy(rows), append=append) == checksum)
+        if not append:
+            from .role_continuity import check
+
+            check(self, rows)
         return checksum
 
     def _access(self, role, action, target, work, release_check=None):
@@ -183,9 +187,7 @@ class Vault:
         require(label(actor))
         return actor
 
-    def _leases(self, pin):
-        from ._authority_sdk.delta_role_lease import RoleLeases
-
+    def _lease_path(self):
         path = self.path.parent / "role-leases.sqlite"
         require(
             path.resolve(strict=True) == path
@@ -194,6 +196,12 @@ class Vault:
             and path.stat().st_uid == os.geteuid()
             and not path.stat().st_mode & 0o077
         )
+        return path
+
+    def _leases(self, pin):
+        from ._authority_sdk.delta_role_lease import RoleLeases
+
+        path = self._lease_path()
 
         def policy():
             rule = self.control()

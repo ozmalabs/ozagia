@@ -11,6 +11,22 @@ executor for interactive shell commands; a captured `cargo test` uses
 the graph-aware planner and the integration points for bounded tasks and code
 review.
 
+## Check a local change
+
+In a trusted Python checkout, run `ozagia check --changed`. The command
+selects tests for tracked and untracked changes since HEAD and runs pytest.
+One user can run it without identity setup, a graph build or another agent.
+If no fallback is configured, affected mode uses best-effort selection with
+a warning when coverage is uncertain. Explicit fallback settings still apply.
+Use `--json` for the plan, test results and unsupported files. Missing tests,
+refused plans and STOP/PAUSE prevent a broad implicit run. A mixed selection
+runs the Python files and returns 2 if those pass but other files remain.
+`ozagia check` without selectors still runs the ordinary pytest suite.
+
+These are self-checks. A local verifier exit can advance an authorized
+project task under its existing policy. It cannot establish separate reviewer
+identity or satisfy an explicit independent approval requirement.
+
 ## Tests as a first-class worker capability
 
 A worker asking for a failing test's output is asking for evidence about the

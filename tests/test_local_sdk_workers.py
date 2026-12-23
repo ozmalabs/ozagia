@@ -1,0 +1,141 @@
+import sqlite3
+import time
+from contextlib import closing
+
+import pytest
+
+from ozagia.integrations.ozma import local_sdk_workers as m
+
+
+@pytest.mark.parametrize("mode", ["ok", "missing", "pause", "changed"])
+def test_solo_checkout(tmp_path, monkeypatch, capsys, mode):
+    import json
+    from ozagia import check
+
+    revision = "a" * 40
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: revision.encode())
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=m.retention.FILES))
+
+    def run(root, rev):
+        nonlocal revision
+        if mode == "missing":
+            raise FileNotFoundError()
+        if mode == "changed":
+            revision = "b" * 40
+        assert mode != "pause"
+        return dict(passed=["test"])
+
+    monkeypatch.setattr(m, "checkout_tests", run)
+    if mode == "pause":
+        (tmp_path / "PAUSE").touch()
+    rc = check.main(["--sdk-roles", "--json", "--root", str(tmp_path)])
+    assert rc == (0 if mode == "ok" else 2)
+    assert not (tmp_path / ".ozagia").exists()
+    if mode in ("missing", "ok"):
+        result = json.loads(capsys.readouterr().out)
+        assert result["verification"] == "self-check" and not result["independent_review"]
+        assert result["ci"] is None and result["acceptance"] is None and len(result["files"]) == 5
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("OZAGIA_MOCK_START_MS", str(time.time_ns() // 1000000))
+    root = tmp_path / "private"
+    root.mkdir(mode=0o700)
+    return root
+
+
+def test_local_role_exclusion(folder):
+    writer = m.local_session(folder, "writer", lambda: False)
+    lease = writer.acquire("writer", 30000, request_id="first")
+    with pytest.raises(PermissionError):
+        writer.acquire("writer", 30000, request_id="overlap")
+    writer.release(lease, request_id="done")
+    with pytest.raises(PermissionError):
+        writer.acquire("review", 30000, request_id="self")
+    with pytest.raises(PermissionError):
+        writer.fenced(lease, "project", lambda *_: pytest.fail())
+    checked = m.leased(folder, "review", lambda: False, lambda: "checked")
+    assert checked["agent"] == "mock.review" and checked["acceptance"] is None
+
+
+def test_private_candidate_and_rollback(folder, monkeypatch):
+    from ozagia.integrations.ozma import sdk_reverse_case as case
+
+    base = b"""class RoleTests:
+    def test_writer_and_checker_conflict_survives_restart_and_aliases(self):
+        self.claim("author", "reviewer")
+
+    def test_revision_replay_and_takeover(self):pass
+"""
+    monkeypatch.setattr(m.retention.sdk_tip, "tracking", lambda _: folder / "a/b/c/d/e")
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: base)
+    calls = []
+
+    def test(state, rev, *, candidate=None, control=False):
+        calls.append((candidate is not None, control))
+        if candidate:
+            assert b'self.claim("reviewer", "author")' in candidate
+        return True if control else dict(passed=["a", case.CASE] if candidate else ["a"])
+
+    monkeypatch.setattr(m, "sdk_tests", test)
+    rows = []
+    for role in m.ROLES:
+        rows.append(case.run(role, folder, None, "b" * 40, lambda: False, rows))
+    case.reopen(folder, rows)
+    assert calls == [(False, False), (True, False), (True, True)]
+    assert rows[-1]["rollback"] == case.checksum(base) and not rows[-1]["integrated"]
+    (folder / "sdk-review.patch").write_bytes(b"changed")
+    with pytest.raises(PermissionError):
+        case.reopen(folder, rows)
+
+
+@pytest.mark.parametrize("fault", ["none", "failure", "pause", "changed"])
+def test_local_restart(folder, monkeypatch, fault):
+    state = folder.parent / "state"
+    state.mkdir()
+    observation = dict(snapshot="a" * 64, revision="b" * 40, record="c" * 64)
+    monkeypatch.setattr(m.retention, "reconcile", lambda state: observation)
+    calls = []
+
+    def verify(state, rev):
+        calls.append("test")
+        if fault == "failure":
+            raise ValueError("failed")
+        return dict(revision=rev)
+
+    report = dict(observation, verified=True)
+
+    def compare(*args, **kwargs):
+        calls.append("compare")
+        return report.copy()
+
+    monkeypatch.setattr(m, "sdk_tests", verify)
+    monkeypatch.setattr(m.ci, "reconcile", compare)
+
+    def step():
+        return m.stage(folder, state, None, None, "d" * 64)
+
+    assert not step()
+    if fault == "pause":
+        (state / "PAUSE").touch()
+    if fault in ("failure", "pause"):
+        for _ in range(2):
+            with pytest.raises(PermissionError):
+                step()
+        assert calls == (["test"] if fault == "failure" else [])
+        return
+    assert not step() and not step() and step()
+    if fault == "changed":
+        report["verified"] = False
+        with pytest.raises(PermissionError):
+            step()
+    else:
+        assert step()
+    assert calls.count("test") == 1
+    assert len((folder / "stream-events.jsonl").read_text().splitlines()) == 3
+    with closing(sqlite3.connect(folder / "mock-leases.sqlite")) as db:
+        assert db.execute("SELECT count(*) FROM delta_ledger").fetchone() == (6,)
+        assert db.execute(
+            "SELECT count(*) FROM role_current WHERE lease IS NOT NULL"
+        ).fetchone() == (0,)

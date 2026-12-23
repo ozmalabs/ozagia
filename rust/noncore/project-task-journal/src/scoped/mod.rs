@@ -26,6 +26,33 @@ pub enum JournalHead {
 }
 
 impl JournalHead {
+    /// Catch up one persisted host checkpoint from an independently retained
+    /// event and append acknowledgement. Never infer either from local replay.
+    /// The caller holds the external fence through checkpoint persistence.
+    pub fn recover_acknowledged(
+        &mut self,
+        journal: &FileJournal,
+        event: &Event,
+        receipt: &AppendReceipt,
+    ) -> Result<(), JournalError> {
+        let key = crate::idempotency_key(event).ok_or(JournalError::Fenced)?;
+        let mut next = self.clone();
+        next.confirm(receipt)?;
+        let access = crate::JournalAccess::new(journal.path())?;
+        let _guard = crate::JournalLock::acquire(&access)?;
+        let state = journal.replay_unlocked(&access, true)?;
+        next.check(&state)?;
+        let (stored, ack) = state
+            .idempotency_records
+            .get(key)
+            .ok_or(JournalError::Fenced)?;
+        if stored != event || ack != receipt || state.events.last() != Some(event) {
+            return Err(JournalError::Fenced);
+        }
+        *self = next;
+        Ok(())
+    }
+
     pub fn confirm(&mut self, receipt: &AppendReceipt) -> Result<(), JournalError> {
         if receipt.duplicate {
             return Err(JournalError::Fenced);
