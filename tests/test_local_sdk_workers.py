@@ -696,6 +696,42 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
     assert calls == ([] if fault in ("local", "stop") else [rev])
 
 
+@pytest.mark.parametrize("fault", ["paused", "interrupted", "blocked", "passed"])
+def test_media_recovery_one_replacement(fault):
+    from ozagia.integrations.ozma import sdk_media as media
+    from types import SimpleNamespace
+
+    calls = []
+
+    def run():
+        if fault == "paused":
+            raise media.ControllerPaused()
+        if fault == "blocked":
+            raise PermissionError()
+        return dict(status="passed")
+
+    def add(project, kind, inputs, callback, **kwargs):
+        key = "retry" if len(inputs) > 1 else "first"
+        if key not in work.records:
+            calls.append(key)
+            if fault == "interrupted":
+                work.records[key] = dict(status="interrupted")
+            else:
+                try:
+                    work.results[key] = callback()
+                    work.records[key] = dict(status="observed")
+                except PermissionError:
+                    work.records[key] = dict(status="blocked")
+        return key
+
+    work = SimpleNamespace(add=add, records={}, results={})
+    for _ in range(3):
+        media._selection(
+            work, "ozma-media", "media-sdk-comparison", ["input"], run, "parent", lambda: None
+        )
+    assert calls == (["first", "retry"] if fault in ("paused", "interrupted") else ["first"])
+
+
 def test_consumer_source_drift(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import sdk_consumer as consumer
 

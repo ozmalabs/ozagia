@@ -130,6 +130,13 @@ requires Python 3.13, a trusted controller `.venv`, the reviewed FFmpeg tools
 and unchanged projected controller files. Missing dependencies hold delivery
 separately. Results describe the isolated test server only.
 
+If a controller marker interrupts a running media or HLS comparison, the
+listener records the hold. After the marker clears, one replacement may run
+on the next event. The same limit applies to an interrupted disposable
+comparison after process exit. Both selections remain in the journal. A
+second interruption holds the check; ordinary verification errors never
+trigger this retry. This recovery does not replay any publication.
+
 `--ozmaos /path/to/ozmaos` adds offline lease checks to `--watch` or
 `--events`, independently of `--media`. For example, in the SDK checkout:
 
