@@ -1,6 +1,7 @@
 """Offline CI evidence for independently captured SDK tracking observations."""
 
 from pathlib import Path
+import re
 from ozagia.core import consumer_intake, delivery_ci, sdk_tip, sdk_tracking
 from ozagia.core.connected_fixture import V79
 from ozagia.core.work_generation import digest
@@ -66,9 +67,27 @@ def reviewed(tracking):
         }
     raise ValueError('unreviewed SDK tracking scope')
 
-def inspect(rows, *, tracking):
+def reviewed_input(plan, pin, revision):
+    """Accept only separately pinned review metadata for an existing job profile."""
+    if (type(plan) is not dict or set(plan) != {'schema','revision','capture','runs'}
+            or plan['schema']!='org.ozagia.sdk-ci-review/1' or digest(plan)!=pin
+            or plan['revision']!=revision or type(revision) is not str
+            or not re.fullmatch('[a-f0-9]{40}',revision) or type(plan['capture']) is not str
+            or not re.fullmatch('[a-f0-9]{64}',plan['capture'])):
+        raise ValueError('unbound SDK CI review')
+    runs=plan['runs']
+    if (type(runs) is not dict or set(runs) not in (set(WORKFLOWS),set(ROLE_RUNS))
+            or not all(type(i) is int and i>0 for i in runs.values())
+            or len(set(runs.values()))!=len(runs)):
+        raise ValueError('invalid SDK workflow inventory')
+    profile=plan['capture'],{k:(WORKFLOWS[k][0],i,WORKFLOWS[k][2]) for k,i in runs.items()}
+    if revision in (REVISION,SUCCESSOR,ROLE_LEASE,RENEWAL) and profile!=reviewed(revision):
+        raise ValueError('conflicting SDK CI review')
+    return profile
+
+def inspect(rows, *, tracking, plan=None, pin=None):
     """Bind ordered step identities and results to the reviewed main push."""
-    capture, workflows = reviewed(tracking)
+    capture, workflows = reviewed(tracking) if plan is None and pin is None else reviewed_input(plan,pin,tracking)
     if type(rows) is not list or len(rows) != len(workflows):
         raise ValueError("unreviewed SDK tracking scope")
     try:
@@ -92,7 +111,7 @@ def inspect(rows, *, tracking):
     )
 
 
-def reconcile(state, capture):
+def reconcile(state, capture, *, plan_path=None, pin=None):
     """Reopen the queue, tracking record and ref. No writes to watcher state."""
     from ozagia.core.bootstrap_review import read_pair, read_record
     from ozagia.core.review_portfolio import current_portfolio
@@ -101,6 +120,12 @@ def reconcile(state, capture):
     state, capture = Path(state), Path(capture)
     if state.resolve() != state or capture.resolve() != capture:
         raise ValueError("indirect evidence path")
+    if (plan_path is None)!=(pin is None):
+        raise ValueError('review and independent pin required together')
+    if plan_path is not None:
+        plan_path=Path(plan_path)
+        if plan_path.resolve(strict=True)!=plan_path or plan_path==capture:
+            raise ValueError('indirect or reused review path')
 
     def inputs():
         if current_portfolio(state.parent).name != "portfolio-v79":
@@ -110,7 +135,13 @@ def reconcile(state, capture):
             raise ValueError("unverified portfolio packet")
         tracking = queue["sdk_tip"]
         revision = tracking['tracking']
-        reviewed(revision)
+        plan_raw=None
+        if plan_path is None:
+            reviewed(revision)
+        else:
+            plan_raw=consumer_intake.load(plan_path)
+            if not plan_raw:raise ValueError('missing SDK CI review')
+            reviewed_input(consumer_intake.parse(plan_raw),pin,revision)
         if digest(tracking) != digest(
             dict(sdk_tracking.report(revision), record=tracking["record"])
         ):
@@ -129,10 +160,12 @@ def reconcile(state, capture):
         raw = consumer_intake.load(capture)
         if raw is None:
             raise ValueError("missing SDK capture")
-        return digest([queue, review]), tracking["record"], raw, revision
+        return digest([queue, review]), tracking["record"], raw, revision, plan_raw
 
     before = inputs()
-    report = inspect(consumer_intake.parse(before[2]), tracking=before[3])
+    options={} if before[4] is None else dict(plan=consumer_intake.parse(before[4]),pin=pin)
+    report = inspect(consumer_intake.parse(before[2]), tracking=before[3],**options)
+    if options:report['review_digest']=pin
     if before != inputs() or sdk_tip.observe(sdk_tip.tracking(state)) != before[3]:
         raise consumer_intake.InputChanged("changed SDK tracking evidence")
     return dict(report, snapshot=V79, record=before[1], portfolio_packet=before[0])
@@ -145,5 +178,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("state", type=Path)
     parser.add_argument("capture", type=Path)
+    parser.add_argument('--review',type=Path)
+    parser.add_argument('--review-pin')
     args = parser.parse_args()
-    print(json.dumps(reconcile(args.state.absolute(), args.capture.absolute()), sort_keys=True))
+    print(json.dumps(reconcile(args.state.absolute(), args.capture.absolute(),
+        plan_path=args.review.absolute() if args.review else None,pin=args.review_pin), sort_keys=True))
