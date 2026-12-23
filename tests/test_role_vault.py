@@ -875,6 +875,39 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
     import sqlite3
     from contextlib import closing
 
+    if not sandbox:
+        with closing(sqlite3.connect(host / "authority.sqlite")) as db:
+            (original,) = db.execute(
+                "SELECT payload FROM outbox WHERE kind='sdk_inventory_completed'"
+            ).fetchone()
+            for bad in (
+                "{",
+                json.dumps(dict(json.loads(original), subject="f" * 64), sort_keys=True),
+            ):
+                with db:
+                    db.execute(
+                        "UPDATE outbox SET payload=? WHERE kind='sdk_inventory_completed'", (bad,)
+                    )
+                with pytest.raises(PermissionError):
+                    writer.on_sdk_wake(renewed)
+                with pytest.raises(PermissionError):
+                    writer.inspect_sdk_inventory(renewed, point)
+            with db:
+                db.execute(
+                    "UPDATE outbox SET payload=? WHERE kind='sdk_inventory_completed'", (original,)
+                )
+                saved = db.execute(
+                    "SELECT * FROM local_reviews WHERE request LIKE 'sdk.inventory.%'"
+                ).fetchone()
+                db.execute("DELETE FROM local_reviews WHERE request LIKE 'sdk.inventory.%'")
+            with pytest.raises(PermissionError):
+                writer.on_sdk_wake(renewed)
+            with pytest.raises(PermissionError):
+                writer.inspect_sdk_inventory(renewed, point)
+            with db:
+                db.execute("INSERT INTO local_reviews VALUES(?,?,?,?,?)", saved)
+        assert writer.on_sdk_wake(renewed) is None
+
     with closing(sqlite3.connect(host / "authority.sqlite")) as db, db:
         assert (
             db.execute(
@@ -885,6 +918,8 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
         )
     with pytest.raises(PermissionError):
         writer.inspect_sdk_inventory(renewed, point)
+    with pytest.raises(PermissionError):
+        writer.on_sdk_wake(renewed)
     if sandbox:
 
         def expire(fence):

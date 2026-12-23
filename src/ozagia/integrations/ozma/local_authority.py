@@ -631,6 +631,42 @@ class LocalAuthority:
             raise
         return lease
 
+    def _sdk_completion(self, db, point, binding):
+        event = db.execute(
+            "SELECT payload FROM outbox WHERE scope=? AND point=? AND kind='sdk_inventory_completed'",
+            (self.scope, point),
+        ).fetchone()
+        if event is None:
+            return None
+        try:
+            subject = json.loads(event[0])["subject"]
+        except (TypeError, ValueError, KeyError) as exc:
+            raise PermissionError("invalid SDK completion") from exc
+        require(type(subject) is str and re.fullmatch("[0-9a-f]{64}", subject))
+        request = "sdk.inventory." + digest(point)
+        result = digest(
+            dict(
+                subject=subject,
+                binding=binding,
+                point=point,
+                scope="SDK writer inventory only",
+                approval=None,
+                acceptance=None,
+                dispatch_authorized=False,
+                live_handover=False,
+            )
+        )
+        payload = dict(subject=subject, result=result, request=request)
+        require(event[0] == json.dumps(payload, sort_keys=True))
+        require(
+            db.execute(
+                "SELECT outcome FROM local_reviews WHERE scope=? AND request=?",
+                (self.scope, request),
+            ).fetchone()
+            == (result,)
+        )
+        return payload
+
     def pending_sdk_inventory(self, expected):
         """Look up only the current inspection notification. Never consume other scopes."""
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -639,8 +675,7 @@ class LocalAuthority:
                 """SELECT d.point FROM delegation d JOIN inspected i ON i.point=d.point
                 JOIN outbox o ON o.scope=d.scope AND o.point=d.point AND o.kind='inspection_matched'
                 WHERE d.scope=? AND NOT EXISTS (SELECT 1 FROM withdrawn WHERE point=d.point)
-                AND NOT EXISTS (SELECT 1 FROM outbox WHERE scope=d.scope AND point=d.point
-                AND kind='sdk_inventory_completed')""",
+                """,
                 (self.scope,),
             ).fetchone()
             if not pending:
@@ -658,7 +693,9 @@ class LocalAuthority:
                 and expected is not None
                 and expected == self._assumption("writer", grant)
             )
-            return pending[0]
+            if self._sdk_completion(db, pending[0], grant["binding"]) is None:
+                return pending[0]
+            return None
 
     def sdk_inventory(self, point):
         """Resolve only the installed SDK inventory inspection, never a caller's grant."""
@@ -700,7 +737,14 @@ class LocalAuthority:
                 "sdk_inventory_completed",
                 dict(subject=subject, result=result, request=request_id),
             )
-            return result, db.total_changes > changed
+            published = db.total_changes > changed
+            record, _ = self._current(db)
+            require(
+                record["point"] == point
+                and self._sdk_completion(db, point, record["ref"]["binding"])
+                == dict(subject=subject, result=result, request=request_id)
+            )
+            return result, published
 
         def reserve(db, fence, assumption):
             require(expected is not None and expected == assumption)
@@ -714,6 +758,14 @@ class LocalAuthority:
                     raise RuntimeError("interrupted local review requires reconciliation")
                 require(re.fullmatch("[a-f0-9]{64}", row[1]))
                 return completed(db, row[1])
+            if sdk_result is not None:
+                require(
+                    db.execute(
+                        "SELECT 1 FROM outbox WHERE scope=? AND point=? AND kind='sdk_inventory_completed'",
+                        (self.scope, point),
+                    ).fetchone()
+                    is None
+                )
             db.execute(
                 "INSERT INTO local_reviews VALUES(?,?,?,?,NULL)",
                 (self.scope, request_id, binding, fence),
