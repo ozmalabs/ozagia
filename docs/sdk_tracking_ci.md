@@ -130,6 +130,18 @@ requires Python 3.13, a trusted controller `.venv`, the reviewed FFmpeg tools
 and unchanged projected controller files. Missing dependencies hold delivery
 separately. Results describe the isolated test server only.
 
+If a controller marker interrupts a running media or HLS comparison, the
+listener records the hold. After the marker clears, one replacement may run
+on the next event. The same limit applies to an interrupted disposable
+comparison after process exit. Both selections remain in the journal. A
+second interruption holds the check; ordinary verification errors never
+trigger this retry. This recovery does not replay any publication.
+
+If a dependent checkout is missing, `--watch` monitors its nearest existing
+parent directory. Moving a ready checkout into place triggers another check
+without an SDK change. Removing it holds only that dependency. Returning the
+same checkout and revision can reuse previous successful results.
+
 `--ozmaos /path/to/ozmaos` adds offline lease checks to `--watch` or
 `--events`, independently of `--media`. For example, in the SDK checkout:
 
@@ -311,6 +323,38 @@ IDs and pinned results. A missing or incorrect plan holds `hosted_ci`
 without discarding the local result. The pin must come from independent
 review. No pins are derived from discovery. Send another `wake` after CI
 finishes; a foreground Git watch does not poll the hosted service.
+
+## OzmaOS hosted inventory
+
+For the Rust Core workflow at `68034c11`, check a complete GitHub run
+capture separately from local lease checks. A successful `gh pr checks`
+exit can omit a cancelled job. Use independently selected run coordinates:
+
+```sh
+gh run view "$RUN" -R ozmalabs/ozmaos --json attempt,conclusion,databaseId,event,headBranch,headSha,jobs,name,status,url,workflowDatabaseId > run.json
+python -IB -m ozagia.integrations.ozma.os_ci "$REV" "$BRANCH" "$EVENT" "$RUN" "$ATTEMPT" < run.json
+```
+
+Use the complete current inventory after a partial rerun. A single attempt
+containing only retried jobs cannot stand in for all 17 jobs. This checks
+the nine StatusRead cases and aggregate, job counts and expected platform
+and diagnostic skips. It reports cancelled jobs separately and grants no
+approval. By default it checks job metadata only.
+
+Add `--matrix CHECKOUT` with a trusted OzmaOS checkout at the stated commit
+to fetch the actual development reports. Budget about 590 MB of downloads
+and up to 4.5 GB of disposable disk. The reader requires all nine artifact
+names exactly once, validates run and revision, checks sizes and SHA-256,
+then runs the pinned strict validators from a temporary source projection.
+Missing, duplicate, expired and changed evidence holds the comparison.
+Incomplete-attempt diagnostics are excluded. Report validation does not
+qualify a deployment or issue a lease.
+
+For a listener already using `--ozmaos CHECKOUT`, add
+`--os-ci BRANCH EVENT RUN ATTEMPT` to read the complete current job
+inventory on an SDK event. It must match the locally checked OS revision.
+An unavailable or cancelled run holds `os_ci` separately. This option
+does not download the artifact matrix or start a retry.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

@@ -529,7 +529,15 @@ def _discover(root, event, hosted=None):
 
 
 def _listen(
-    root, stream, *, prepare=False, review_dir=None, discover=False, hosted=None, **options
+    root,
+    stream,
+    *,
+    prepare=False,
+    review_dir=None,
+    discover=False,
+    hosted=None,
+    os_ci=None,
+    **options,
 ):
     while line := stream.readline(65):
         if line != "wake\n":
@@ -539,6 +547,8 @@ def _listen(
             result = _prepare(root, result, review_dir)
         if discover:
             result = _discover(root, result, hosted)
+        if os_ci:
+            result = _os_inventory(root, result, options["ozmaos"], os_ci)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -583,6 +593,59 @@ def watch(root, *, standby=False, **options):
         return _watch(checkout, **options)
 
 
+def _os_inventory(root, result, checkout, coordinates):
+    from . import os_ci
+    from ozagia.core.media_delivery import git
+
+    local = result.get("ozmaos") or {}
+
+    def guard():
+        for path, rev in (
+            (root, result["revision"]),
+            (Path(checkout).resolve(strict=True), local["revision"]),
+        ):
+            require(
+                not any(os.path.lexists(p) for p in git_inputs(path) if p.name in ("STOP", "PAUSE"))
+            )
+            require(git(path, "rev-parse", "HEAD").decode().strip() == rev)
+
+    try:
+        require(local.get("status") == "passed")
+        report = os_ci.hosted(local["revision"], coordinates, guard)
+        evidence = dict(report, status="passed" if report["verified"] else "held")
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+        evidence = dict(status="held", verified=False, reason=type(exc).__name__)
+    return dict(result, os_ci=evidence)
+
+
+def _secondary_tip(checkout):
+    from . import sdk_media
+
+    path = Path(checkout)
+    before = path.stat()
+    tip = sdk_media.head(path)
+    require(os.path.samestat(before, path.stat()))
+    return before.st_dev, before.st_ino, tip
+
+
+def _secondary_inputs(checkout):
+    """Watch the nearest existing parent while a dependent checkout is absent."""
+    path = Path(checkout).absolute()
+    targets = set()
+    for candidate in (path, path / ".git", path / ".git/HEAD"):
+        while not candidate.parent.is_dir():
+            require(candidate != candidate.parent)
+            candidate = candidate.parent
+        targets.add(candidate)
+        if not candidate.is_dir():
+            break
+    try:
+        targets.update(git_inputs(path.resolve(strict=True)))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return targets
+
+
 def _watch(
     root,
     *,
@@ -593,6 +656,7 @@ def _watch(
     review_dir=None,
     discover=False,
     hosted=None,
+    os_ci=None,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -605,10 +669,7 @@ def _watch(
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
             if checkout is None:
                 continue
-            try:
-                secondary.update(git_inputs(Path(checkout).resolve(strict=True)))
-            except (OSError, subprocess.SubprocessError, PermissionError):
-                pass
+            secondary.update(_secondary_inputs(checkout))
         return primary, primary | secondary
 
     last = None
@@ -666,10 +727,8 @@ def _watch(
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
                         if checkout is None:
                             continue
-                        from . import sdk_media
-
                         try:
-                            tip = sdk_media.head(checkout)
+                            tip = _secondary_tip(checkout)
                         except (OSError, subprocess.SubprocessError):
                             tip = None
                         revision = (
@@ -692,6 +751,8 @@ def _watch(
                                 result = _prepare(root, result, review_dir)
                             if discover:
                                 result = _discover(root, result, hosted)
+                            if os_ci:
+                                result = _os_inventory(root, result, ozmaos, os_ci)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)

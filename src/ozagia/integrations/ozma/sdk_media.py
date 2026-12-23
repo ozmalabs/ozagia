@@ -12,6 +12,31 @@ from ozagia.core.work_generation import digest
 from .local_authority import require
 
 
+class ControllerPaused(PermissionError):
+    """The controller's own marker interrupted a disposable comparison."""
+
+
+def _selection(work, project, kind, inputs, run, parent, guard):
+    def checked():
+        try:
+            return run()
+        except ControllerPaused:
+            return dict(
+                status="held", reason="controller marker during check", dispatch_authorized=False
+            )
+
+    key = work.add(project, kind, inputs, checked, heavy=True, parents=[parent])
+    if (
+        work.records[key]["status"] == "interrupted"
+        or work.results.get(key, {}).get("reason") == "controller marker during check"
+    ):
+        guard()
+        return work.add(
+            project, kind, [*inputs, "retry-once", key], checked, heavy=True, parents=[parent]
+        )
+    return key
+
+
 def head(controller):
     return git(controller, "rev-parse", "--verify", "HEAD").decode().strip()
 
@@ -51,13 +76,19 @@ def delivery(work, parent, controller, tip, guard):
             dispatch_authorized=False,
         )
 
-    key = work.add(
+    key = _selection(
+        work,
         "ozma-controller",
         "media-hls-comparison",
-        [tip, str(env.resolve()), digest(Path(hls.__file__).read_text())],
+        [
+            tip,
+            str(env.resolve()),
+            digest(Path(hls.__file__).read_text()),
+            digest(Path(__file__).read_text()),
+        ],
         run,
-        heavy=True,
-        parents=[parent],
+        parent,
+        guard,
     )
     executed = work.execute()
     guard()
@@ -67,6 +98,7 @@ def delivery(work, parent, controller, tip, guard):
 
 def follow(work, parent, root, revision, current, controller):
     controller = Path(controller).resolve(strict=True)
+    identity = controller.stat()
     tip = head(controller)
     member = dict(
         id="ozma-media",
@@ -76,14 +108,16 @@ def follow(work, parent, root, revision, current, controller):
     )
 
     def guard():
+        if any(
+            os.path.lexists(d / name)
+            for d in (controller, controller / ".ozagia")
+            for name in ("STOP", "PAUSE")
+        ):
+            raise ControllerPaused()
         require(
-            not any(
-                os.path.lexists(d / name)
-                for d in (controller, controller / ".ozagia")
-                for name in ("STOP", "PAUSE")
-            )
-            and current() == revision
+            current() == revision
             and head(controller) == tip
+            and os.path.samestat(identity, controller.stat())
         )
 
     def run():
@@ -123,18 +157,21 @@ def follow(work, parent, root, revision, current, controller):
 
     try:
         guard()
-        key = work.add(
+        key = _selection(
+            work,
             "ozma-media",
             "media-sdk-comparison",
             [
                 str(controller),
+                identity.st_dev,
+                identity.st_ino,
                 tip,
                 digest(Path(__file__).read_text()),
                 digest(Path(suites.__file__).read_text()),
             ],
             run,
-            heavy=True,
-            parents=[parent],
+            parent,
+            guard,
         )
         executed = work.execute()
         guard()
@@ -144,6 +181,8 @@ def follow(work, parent, root, revision, current, controller):
                 status="held", revision=revision, controller=tip, reason=work.records[key]["status"]
             ),
         )
+        if row.get("reason") == "controller marker during check":
+            return dict(row, revision=revision, controller=tip, record=key, reused=not executed)
         require(row["revision"] == revision and row["controller"] == tip)
         result = dict(row, record=key, reused=not executed)
         if row["status"] == "passed":
