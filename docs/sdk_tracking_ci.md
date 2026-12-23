@@ -393,6 +393,16 @@ without discarding the local result. The pin must come from independent
 review. No pins are derived from discovery. Send another `wake` after CI
 finishes; a foreground Git watch does not poll the hosted service.
 
+Alternatively add `--workflow-event FILE` to `--watch --discover-ci`.
+A trusted local receiver can atomically replace this file in a private
+directory with a GitHub `workflow_run` completion payload. Only a completed
+SDK main push at the checked-out revision for a recognized workflow and
+first attempt wakes discovery. Duplicate notices and removal do not wake it.
+The listener remembers at most 16 distinct notices per HEAD per process;
+restart rechecks HEAD once. The file is a wake signal only. Run IDs used to
+fetch evidence still come from the separate review plan. This option does
+not install a webhook or authenticate the sender.
+
 ## OzmaOS hosted inventory
 
 For the Rust Core workflow at `68034c11`, check a complete GitHub run

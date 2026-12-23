@@ -728,6 +728,45 @@ def _intake_inputs(coordinator, checkout):
     )
 
 
+def _workflow_notice(path, revision):
+    """Only a wake hint. The notice cannot supply evidence, commands or a pin."""
+    from ozagia.core import consumer_intake as inputs, sdk_tracking_ci as ci
+
+    path = Path(path).absolute()
+    try:
+        require(
+            path.resolve(strict=True) == path
+            and path.stat().st_size <= 262144
+            and path.parent.stat().st_uid == os.geteuid()
+            and not path.parent.stat().st_mode & 0o077
+        )
+        payload = inputs.parse(inputs.load(path) or b"")
+        require(
+            payload["action"] == "completed"
+            and payload["repository"]["full_name"] == "ozmalabs/ozma-sdk"
+        )
+        run = payload["workflow_run"]
+        require(
+            run["status"] == "completed"
+            and run["event"] == "push"
+            and run["head_branch"] == "main"
+            and run["head_sha"] == revision
+        )
+        require(
+            type(run["id"]) is int
+            and run["id"] > 0
+            and type(run["run_attempt"]) is int
+            and run["run_attempt"] == 1
+        )
+        require(
+            type(run["workflow_id"]) is int and run["workflow_id"] == ci.WORKFLOWS[run["name"]][0]
+        )
+        require(run["html_url"] == f"https://github.com/ozmalabs/ozma-sdk/actions/runs/{run['id']}")
+        return run["name"], run["id"]
+    except (KeyError, TypeError, ValueError, OSError, RecursionError, RuntimeError):
+        return None
+
+
 def _watch(
     root,
     *,
@@ -741,6 +780,7 @@ def _watch(
     discover=False,
     hosted=None,
     os_ci=None,
+    workflow_event=None,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -750,6 +790,8 @@ def _watch(
     def inputs():
         primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
         secondary = set()
+        if workflow_event:
+            secondary.add(_plan_input(workflow_event)[0])
         if hosted:
             secondary.add(_plan_input(hosted[1])[0])
         if coordinator:
@@ -761,6 +803,8 @@ def _watch(
         return primary, primary | secondary
 
     last = None
+    notices = set()
+    notice_tip = None
     while True:
         primary, paths = inputs()
         if any(p.name == "STOP" and os.path.lexists(p) for p in primary):
@@ -808,12 +852,21 @@ def _watch(
                         root, "rev-parse", "--verify", "HEAD"
                     )
                     if discover:
+                        head = revision.decode().strip()
                         try:
                             revision = (revision, _tracking(root))
                         except (OSError, subprocess.SubprocessError):
                             revision = (revision, None)
                         if hosted:
                             revision = (revision, _plan_input(hosted[1]))
+                        if workflow_event:
+                            if notice_tip != head:
+                                notices.clear()
+                                notice_tip = head
+                            notice = _workflow_notice(workflow_event, head)
+                            if notice and len(notices) < 16:
+                                notices.add(notice)
+                            revision = (revision, tuple(sorted(notices)))
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
                         if checkout is None:
                             continue
