@@ -38,7 +38,8 @@ def audit(graph, stages, queue, read, state=None):
     tip = queue['sdk_tip']['tracking']
     result = report(tip)
     key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=graph['snapshot_digest'], inputs=digest(inputs(tip)), parents={}))
-    if graph['snapshot_digest']==V79 and stages['sdk_tip'].get('record')!=key:
+    if (graph['snapshot_digest'] == V79 and tip == 'b9ab5883ab8a86caa43f25588731cd3451219f9f'
+            and stages.get('sdk_tip', {}).get('record') == 'af4f943146268ce7d4107978e053fa3ff48efb50db1a242cd862fbcda8c4222b'):
         # Only the pinned e655cc71 reader's original v79 observation profile.
         # Registration always measures the actual running sources.
         legacy=[tip,'e36bee38774e3427afb2a6f62f21e941f66d34c0da873675789d3a1d7c0259f5',
