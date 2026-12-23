@@ -84,24 +84,27 @@ def follow(work, parent, revision, current, checkout):
         )
 
     guard()
-    key = work.add(
-        "ozmaos",
-        "sdk-os-lease-check",
-        [
-            str(root),
-            tip,
-            ARCHIVES[tip],
-            digest(Path(__file__).read_text()),
-            digest(Path(leases.__file__).read_text()),
-        ],
-        run,
-        heavy=True,
-        parents=[parent],
-    )
+    inputs = [
+        str(root),
+        tip,
+        ARCHIVES[tip],
+        digest(Path(__file__).read_text()),
+        digest(Path(leases.__file__).read_text()),
+    ]
+
+    def select_job(values):
+        return work.add("ozmaos", "sdk-os-lease-check", values, run, heavy=True, parents=[parent])
+
+    key = select_job(inputs)
+    interrupted = []
+    if work.records[key]["status"] == "interrupted":
+        guard()
+        interrupted.append(key)
+        key = select_job([*inputs, "scratch-retry-once", key])
     executed = work.execute()
     guard()
     result = work.results.get(
         key, dict(status="held", revision=tip, reason=work.records[key]["status"])
     )
     require(result["revision"] == tip)
-    return dict(result, record=key, reused=not executed)
+    return dict(result, record=key, reused=not executed, interrupted=interrupted)
