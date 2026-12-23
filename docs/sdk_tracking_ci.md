@@ -200,6 +200,12 @@ Stable drift holds this self-check and returns one `overview` repair diff
 for review. No files are changed. The journal retains that proposal across
 restarts. Other checkout names report `unassessed` because the directory
 name contributes to the overview hash. SDK and media work remain separate.
+For drift in a trusted Ozagia checkout, `overview_verification` also records
+a disposable rehearsal. Two fresh pytest processes must reproduce the two
+stable-hash assertion failures and pass both cases after applying the diff.
+The verifier reverses the patch and checks the original bytes and clean
+status. A different failure, missing case or incomplete rollback holds the
+rehearsal. A successful rehearsal still requires independent review.
 
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested
