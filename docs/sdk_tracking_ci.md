@@ -215,6 +215,16 @@ returns `local` and `hosted` evidence together. If hosted evidence is
 unavailable or mismatched, exit 2 preserves the local result with a held
 status. A retry reuses completed local jobs and reads hosted state afresh.
 The rehearsal writes only to the checkout's default `.ozagia` directory.
+
+For the caller-isolation rehearsal, a trusted Python host may supply
+`joined(..., review=callback)`. The callback receives the SDK checkout,
+parent revision, proposal, candidate tree and a stop guard. It must verify
+the parent, product digest and tree and return those as `base`, `product`
+and `tree` with `verified=True` before the private ref can advance. On
+resume after advancement it receives `None` for the proposal and must reopen
+the previous assessment. The host supplies the verifier and is responsible
+for its independence. An assessment is technical evidence only. No callback
+is loaded from checkout data, and the CLI never grants publication rights.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

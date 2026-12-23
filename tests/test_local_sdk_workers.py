@@ -397,7 +397,10 @@ def test_consumer_source_drift(tmp_path, monkeypatch):
         consumer.check(tmp_path, "a" * 40, lambda: pytest.fail())
 
 
-@pytest.mark.parametrize("mode", ["role", "storage", "drift", "isolation", "wrong_proposal"])
+@pytest.mark.parametrize(
+    "mode",
+    ["role", "storage", "drift", "isolation", "wrong_proposal", "review_rejected", "reviewed"],
+)
 def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
     import subprocess
     from ozagia.integrations.ozma import sdk_integration as job
@@ -441,7 +444,7 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
             git("rev-parse", ":" + job.sdk_events.SUPPLEMENT)
             == "00ab5e78d5e2be99d3a215333ec5210c045ab8b9"
         )
-        if mode in ("isolation", "wrong_proposal"):
+        if mode in ("isolation", "wrong_proposal", "review_rejected", "reviewed"):
             from ozagia.integrations.ozma import storage_isolation
 
             git("commit", "-qm", "supplement")
@@ -473,7 +476,7 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
         current = job.git(root, "rev-parse", "HEAD").decode().strip()
         calls.append(current)
         if current == parent:
-            if mode in ("isolation", "wrong_proposal"):
+            if mode in ("isolation", "wrong_proposal", "review_rejected", "reviewed"):
                 return dict(
                     status="passed",
                     revision=parent,
@@ -481,7 +484,7 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
                     proposal=dict(
                         status="review_required",
                         candidate_tree=tree,
-                        product=product if mode == "isolation" else "wrong",
+                        product=product if mode != "wrong_proposal" else "wrong",
                     ),
                 )
             if mode != "role":
@@ -509,6 +512,27 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
         return original(repo, *args)
 
     monkeypatch.setattr(job, "git", strict_git)
+    if mode.startswith("review"):
+        attempts = []
+
+        def review(repo, base, proposal, observed, guard):
+            guard()
+            assert base == parent and observed == tree
+            attempts.append(proposal is None)
+            return dict(base=parent, tree=tree, product=product, verified=mode == "reviewed")
+
+        if mode == "review_rejected":
+            with pytest.raises(PermissionError):
+                job.rehearse(tmp_path, review=review)
+            (scratch,) = tmp_path.glob(".ozagia/sdk-rehearsals/*/scratch")
+            assert original(scratch, "rev-parse", "HEAD").decode().strip() == parent
+            assert calls == [parent]
+        else:
+            with pytest.raises(InterruptedError):
+                job.rehearse(tmp_path, review=review)
+            assert job.rehearse(tmp_path, review=review)["assessment"]["verified"]
+            assert attempts == [False, True]
+        return
     if mode == "wrong_proposal":
         with pytest.raises(PermissionError):
             job.rehearse(tmp_path)

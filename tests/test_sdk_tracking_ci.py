@@ -13,7 +13,9 @@ def test_joined_checkout_and_hosted(tmp_path, monkeypatch, fault):
     calls = []
     local = dict(revision=rev, status="passed", readback=dict(candidate_tree_match=True))
 
-    def rehearse(root):
+    def rehearse(root, **kwargs):
+        assert kwargs["review"] is None
+        kwargs["check_owner"](rev)
         calls.append("local")
         return local
 

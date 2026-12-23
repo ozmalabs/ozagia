@@ -60,7 +60,7 @@ def storage_candidate(root, parent):
     )
 
 
-def rehearse(root):
+def rehearse(root, *, review=None, check_owner=None):
     root = Path(root).resolve(strict=True)
 
     def head(repo):
@@ -94,6 +94,8 @@ def rehearse(root):
     repo = folder / "scratch"
 
     def guard():
+        if check_owner is not None:
+            check_owner(revision)
         require(
             head(root) == revision
             and not any(
@@ -145,6 +147,11 @@ def rehearse(root):
         transition = folder / "integrated"
         current = head(repo)
         require(current in (parent, revision))
+        assessment = None
+        if review is not None:
+            require(storage and git(root, "ls-tree", parent, "--", target))
+            if current == revision:
+                assessment = review(root, parent, None, tree, guard)
         if storage:
             candidate = storage_candidate(root, parent)
             require(candidate["candidate_tree"] == tree)
@@ -161,6 +168,15 @@ def rehearse(root):
                         and proposed["candidate_tree"] == tree
                         and proposed["product"] == candidate["product"]
                     )
+                    if review is not None:
+                        guard()
+                        assessment = review(root, parent, proposed, tree, guard)
+                        require(
+                            assessment["base"] == parent
+                            and assessment["tree"] == tree
+                            and assessment["product"] == proposed["product"]
+                            and assessment["verified"] is True
+                        )
                 else:
                     require(proposal["storage"] is None)
             else:
@@ -169,6 +185,8 @@ def rehearse(root):
             git(repo, "update-ref", "--no-deref", "HEAD", revision, parent)
         guard()
         require(head(repo) == revision)
+        if review is not None:
+            require(assessment["tree"] == tree and assessment["verified"] is True)
         verified = sdk_events.wake(repo)
         match = verified.get("readback")
         if storage:
@@ -191,6 +209,10 @@ def rehearse(root):
                 "HEAD",
             )
             require(case.checksum(git(repo, "show", "HEAD:" + target)) == candidate["product"])
+            if assessment is not None:
+                require(
+                    assessment["product"] == candidate["product"] and assessment["base"] == parent
+                )
             match = dict(
                 candidate,
                 revision=revision,
@@ -229,6 +251,7 @@ def rehearse(root):
         guard()
         return dict(
             verified,
+            assessment=assessment,
             rollback_revision=parent,
             scope="private SDK integration rehearsal",
             published=False,
