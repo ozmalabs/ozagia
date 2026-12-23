@@ -303,7 +303,7 @@ with owner(sys.argv[1], standby=True):
 
 
 @pytest.mark.parametrize(
-    "retry", [None, "followup", "revision_check", "item_check", "effect_check", "revocation_check"]
+    "retry", [None, "followup", "revision_check", "item_check", "effect_check", "revocation_check", "head_check"]
 )
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
@@ -342,6 +342,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
         "item_check": (iso.ITEM_TEST, iso.ITEM_BLOB),
         "effect_check": (iso.ITEM_TEST, iso.EFFECT_BLOB),
         "revocation_check": (iso.REVOCATION_TEST, iso.REVOCATION_BLOB),
+        "head_check": (iso.HEAD_TEST, iso.HEAD_BLOB),
     }[retry]
 
     def propose(*args):

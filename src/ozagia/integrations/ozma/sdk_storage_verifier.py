@@ -16,6 +16,11 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    "1eba08e12ac0cbd02b75e776c95b475459d211cb": (
+        "382e0babf56c455783b11e898141dc32fa08817c",
+        14,
+        "test_retry_preserves_newer_head",
+    ),
     "bae48b78021afe81f18a5b92aed1a4ef7356aa29": (
         "1eba08e12ac0cbd02b75e776c95b475459d211cb",
         13,
@@ -50,7 +55,14 @@ CASES = {
 
 
 def control(source, count, name=None):
-    if name == "test_exact_retry_after_revocation":
+    if name == "test_retry_preserves_newer_head":
+        require(count == 14)
+        old = b"            return outcome\n"
+        new = (
+            b"            if outcome[0] == 'committed' and self.heads[item] != outcome[1]:\n                self.values[item, 'extra'] = media_type, value\n"
+            + old
+        )
+    elif name == "test_exact_retry_after_revocation":
         require(count == 13)
         old = b"        self.check(caller, 'commit', item)"
         new = b"""        if self.receipts.get((caller, request_id), (None,))[0] != (item, expected, media_type, encoding, value):
