@@ -26,22 +26,37 @@ def context():
         sessions={name: dict(agent=name, expiresAt=450) for name in agents},
     )
     state = dict(session="one", pin=digest(registry), now=100)
-    session = RoleSession(
-        scope="sdk",
-        authenticated=lambda: state["session"],
-        registry=lambda: registry,
-        checkpoint=lambda: state["pin"],
-        clock=lambda: state["now"],
-    )
-    return registry, state, session
+
+    def connect():
+        return RoleSession(
+            scope="sdk",
+            authenticated=lambda: state["session"],
+            registry=lambda: registry,
+            checkpoint=lambda: state["pin"],
+            clock=lambda: state["now"],
+        )
+
+    return registry, state, connect
 
 
 def test_multiple_parents_and_new_session_cannot_review(tmp_path):
-    registry, state, session = context()
+    registry, state, connect = context()
     registry["sessions"]["replacement"] = deepcopy(registry["sessions"]["one"])
     state["pin"] = digest(registry)
 
-    def policy():
+    def open_leases():
+        session = connect()
+        return RoleLeases(
+            tmp_path / "lease.sqlite",
+            scope="sdk",
+            authenticate=session.agent,
+            policy=lambda: policy(session),
+            eligible=session.eligible,
+            stopped=lambda: False,
+            clock=lambda: state["now"],
+        )
+
+    def policy(session):
         return dict(
             session.control(),
             scope="sdk",
@@ -49,31 +64,58 @@ def test_multiple_parents_and_new_session_cannot_review(tmp_path):
             conflicts=[["review", "writer"]],
         )
 
-    leases = RoleLeases(
-        tmp_path / "lease.sqlite",
-        scope="sdk",
-        authenticate=session.agent,
-        policy=policy,
-        eligible=session.eligible,
-        stopped=lambda: False,
-        clock=lambda: state["now"],
-    )
+    leases = open_leases()
     old = leases.acquire("writer", 10, request_id="write")
     leases.release(old, request_id="release")
     for name in ("child", "replacement"):
         state["session"] = name
         with pytest.raises(PermissionError):
-            leases.acquire("review", 10, request_id=name)
+            open_leases().acquire("review", 10, request_id=name)
     state["session"] = "three"
-    assert leases.acquire("review", 10, request_id="independent")["holder"]["agent"] == "three"
+    assert (
+        open_leases().acquire("review", 10, request_id="independent")["holder"]["agent"] == "three"
+    )
+
+
+def test_callbacks_cannot_mix_authenticated_snapshots():
+    registry, state, connect = context()
+    session = connect()
+    assert session.agent()["agent"] == "one"
+    state["session"] = "two"
+    with pytest.raises(PermissionError):
+        session.control()
+    state["session"] = "one"
+    registry["epoch"] = 2
+    state["pin"] = digest(registry)
+    with pytest.raises(PermissionError):
+        session.eligible("one", "review", 2)
+    assert connect().control()["epoch"] == 2
 
 
 @pytest.mark.parametrize(
-    "fault", ["untrusted", "missing", "cycle", "expired", "unknown", "role", "epoch"]
+    "fault",
+    [
+        "untrusted",
+        "missing",
+        "cycle",
+        "expired",
+        "unknown",
+        "role",
+        "epoch",
+        "generation",
+        "ttl",
+        "boolean",
+    ],
 )
 def test_refusal(fault):
-    registry, state, session = context()
+    registry, state, connect = context()
     state["session"] = "child"
+    if fault == "generation":
+        registry["agents"]["two"]["generation"] = False
+    if fault == "ttl":
+        registry["maxTtl"] = 0
+    if fault == "boolean":
+        registry["epoch"] = True
     if fault == "untrusted":
         state["pin"] = "wrong"
     if fault == "missing":
@@ -89,4 +131,4 @@ def test_refusal(fault):
     if fault != "untrusted":
         state["pin"] = digest(registry)
     with pytest.raises(PermissionError):
-        session.eligible("child", "review", 2 if fault == "epoch" else 1)
+        connect().eligible("child", "review", 2 if fault == "epoch" else 1)

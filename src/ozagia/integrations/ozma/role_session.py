@@ -14,6 +14,9 @@ class RoleSession:
     ):
         require(label(scope))
         self.scope = scope
+        self._session = authenticated()
+        self._pin = checkpoint()
+        require(label(self._session) and type(self._pin) is str and len(self._pin) == 64)
         self.authenticated, self.registry, self.checkpoint, self.clock = (
             authenticated,
             registry,
@@ -23,19 +26,29 @@ class RoleSession:
 
     def _resolve(self):
         session = self.authenticated()
-        require(label(session))
+        require(session == self._session and self.checkpoint() == self._pin)
         document = deepcopy(self.registry())
         pin = digest(document)
         require(
-            pin == self.checkpoint()
+            pin == self.checkpoint() == self._pin
+            and type(document) is dict
             and set(document)
             == {"scope", "epoch", "graph", "maxTtl", "expiresAt", "sessions", "agents"}
             and document["scope"] == self.scope
+            and label(document["graph"])
+            and all(
+                type(document[k]) is int and 0 < document[k] <= 9007199254740991
+                for k in ("epoch", "maxTtl")
+            )
         )
         sessions, agents = document["sessions"], document["agents"]
         require(type(sessions) is dict and type(agents) is dict and session in sessions)
         binding = sessions[session]
-        require(set(binding) == {"agent", "expiresAt"} and label(binding["agent"]))
+        require(
+            type(binding) is dict
+            and set(binding) == {"agent", "expiresAt"}
+            and label(binding["agent"])
+        )
         name = binding["agent"]
         require(name in agents)
         seen = set()
@@ -58,12 +71,15 @@ class RoleSession:
                 and type(row["parents"]) is list
                 and (row["generation"] == 0) == (not row["parents"])
                 and type(row["roles"]) is list
+                and all(label(r) for r in row["roles"])
                 and set(row["roles"]) <= {"designation", "writer", "review"}
             )
             for parent in row["parents"]:
                 require(
                     label(parent)
                     and parent in agents
+                    and type(agents[parent]) is dict
+                    and type(agents[parent].get("generation")) is int
                     and agents[parent]["generation"] < row["generation"]
                 )
                 pending.append(parent)
@@ -73,6 +89,7 @@ class RoleSession:
         now = self.clock()
         require(
             type(now) is int
+            and now > 0
             and all(type(end) is int and now < end <= 9007199254740991 for end in deadlines)
         )
         require(session == self.authenticated() and self.checkpoint() == pin)

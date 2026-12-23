@@ -207,6 +207,8 @@ callback returning the current authority graph. `checkpoint()` must return
 the independently authenticated digest of that graph. Never take the pin
 from the session or derive it from the submitted registry. Each registry
 change requires a higher policy epoch and invalidates earlier role leases.
+Create a fresh `RoleSession` after authentication or checkpoint changes. Its
+callbacks refuse to combine identity and policy from different snapshots.
 
 The registry has `scope`, `epoch`, `graph` (vault graph pin), `maxTtl`,
 `expiresAt`, `sessions` and `agents`. Session references map to `agent` and
