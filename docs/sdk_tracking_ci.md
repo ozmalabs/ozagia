@@ -137,11 +137,19 @@ separately. Results describe the isolated test server only.
 ozagia check --sdk-roles --watch --media ../ozma --ozmaos ../ozmaos
 ```
 
-The OS check recognizes the reviewed `110e4f1b` and `abce6d22` archives.
+The OS check recognizes the reviewed `110e4f1b`, `abce6d22` and `1da5b9de` archives.
 It uses the local stable Rust toolchain, cached Cargo registry and one build
 job in a network-isolated sandbox. It verifies all 14 test identities and
 the complete test summary. OS STOP, PAUSE or a different revision holds the
 `ozmaos` result separately. These tests do not acquire a host lease.
+
+To check Ozagia itself, add `--ozagia CHECKOUT FULL_COMMIT` to an SDK
+listener. Use only a trusted, clean Ozagia checkout: this runs its selected
+Python tests locally with the invoking interpreter. It requires an explicit
+40-character commit ID. A different revision, a dirty checkout or a local
+STOP/PAUSE holds the `ozagia` result. After a successful SDK consumer check,
+the job runs `check --integrated` and records the base, selected test files,
+warnings and counts. It provides a self-check, with no independent approval.
 
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested

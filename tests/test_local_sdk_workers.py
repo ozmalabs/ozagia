@@ -7,6 +7,27 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("mode", ["wrong", "dirty", "paused", "missing-package"])
+def test_self_followup_requires_clean_pinned_checkout(tmp_path, monkeypatch, mode):
+    from ozagia.integrations.ozma import sdk_self_check as own
+
+    pin = "a" * 40
+
+    def git(root, command, *args):
+        if command == "rev-parse":
+            return b"b" * 40 if mode == "wrong" else pin.encode()
+        if command == "status":
+            return b"changed" if mode == "dirty" else b""
+        assert command == "ls-tree"
+        return b""
+
+    monkeypatch.setattr(own, "original", git)
+    if mode == "paused":
+        (tmp_path / "PAUSE").touch()
+    with pytest.raises(PermissionError):
+        own.follow(None, "parent", "sdk", lambda: "sdk", (tmp_path, pin))
+
+
 @pytest.mark.parametrize("fault", ["none", "omitted", "failed", "ignored", "duplicate"])
 def test_os_event_exact_results(fault):
     from types import SimpleNamespace

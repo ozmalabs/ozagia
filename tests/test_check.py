@@ -13,7 +13,7 @@ from ozagia import check
 from ozagia.check import parse_junit, resolve_selectors, run_tests, selectors_for_keys
 
 
-@pytest.mark.parametrize('mode', ['pass', 'fail', 'mixed', 'pause', 'empty'])
+@pytest.mark.parametrize('mode', ['pass', 'fail', 'mixed', 'pause', 'empty','integrated','dirty','drift'])
 def test_changed_self_check_without_registry(tmp_path, capsys, mode):
     import subprocess
     def git(*args):
@@ -27,17 +27,47 @@ def test_changed_self_check_without_registry(tmp_path, capsys, mode):
         _write(tmp_path, 'tests/test_other.rs', '')
     if mode == 'pause':
         (tmp_path / 'PAUSE').touch()
-    rc = check.main(['--root', str(tmp_path), '--changed', '--json'])
-    assert rc == {'pass': 0, 'fail': 1}.get(mode, 2)
-    if mode in ('pause', 'empty'):
+    integrated=mode in ('integrated','dirty','drift')
+    if integrated:
+        if mode=='drift':
+            _write(tmp_path,'tests/test_sample.py',"from pathlib import Path\ndef test_one(): Path(__file__).write_text('changed')\n")
+        git('add', 'tests')
+        git('commit', '-qm', 'tested')
+        if mode == 'dirty':
+            _write(tmp_path, 'other.py', '')
+    rc = check.main(['--root', str(tmp_path), '--integrated' if integrated else '--changed', '--json'])
+    assert rc == {'pass': 0, 'fail': 1,'integrated':0}.get(mode, 2)
+    if mode in ('pause', 'empty','dirty'):
         assert 'not started' in capsys.readouterr().err
         return
     result = json.loads(capsys.readouterr().out)
+    if integrated:
+        assert result['integration']['base']!=result['integration']['head']
+        assert result['ok']==(mode=='integrated')
     assert result['verification'] == 'self-check' and not result['independent_review']
     assert result['counts']['passed'] == int(mode != 'fail')
     if mode == 'mixed':
         assert result['unsupported_files'] == ['tests/test_other.rs']
         assert result['status'] == 'incomplete' and not result['ok']
+
+
+def test_integrated_uses_checkout_source(tmp_path, capsys, monkeypatch):
+    import subprocess
+    def git(*args):
+        subprocess.run(['git', '-c', 'user.email=test@example.invalid', '-c', 'user.name=test',
+                        '-c', 'commit.gpgsign=false', *args], cwd=tmp_path, check=True)
+    git('init', '-q', '--template=')
+    _write(tmp_path, 'src/ozagia/__init__.py', 'checkout_only = 123\n')
+    git('add', 'src')
+    git('commit', '-qm', 'base')
+    _write(tmp_path, 'tests/test_import.py', 'import ozagia\ndef test_source(): assert ozagia.checkout_only == 123\n')
+    git('add', 'tests')
+    git('commit', '-qm', 'test')
+    monkeypatch.setenv('PYTHONPATH', str(Path(check.__file__).parents[1]))
+    assert check.main(['--root', str(tmp_path), '--integrated', '--json']) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report['integration']['ozagia_source'] == 'src/ozagia/__init__.py'
+    assert report['counts']['passed'] == 1
 
 
 def _write(root: Path, rel: str, text: str) -> None:
