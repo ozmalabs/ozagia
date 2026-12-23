@@ -16,6 +16,11 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    "bae48b78021afe81f18a5b92aed1a4ef7356aa29": (
+        "1eba08e12ac0cbd02b75e776c95b475459d211cb",
+        13,
+        "test_exact_retry_after_revocation",
+    ),
     "31801fc01ff8fcd38e1d9fc10afc638fa193c8f6": (
         "bae48b78021afe81f18a5b92aed1a4ef7356aa29",
         13,
@@ -44,8 +49,13 @@ CASES = {
 }
 
 
-def control(source, count):
-    if count == 9:
+def control(source, count, name=None):
+    if name == "test_exact_retry_after_revocation":
+        require(count == 13)
+        old = b"        self.check(caller, 'commit', item)"
+        new = b"""        if self.receipts.get((caller, request_id), (None,))[0] != (item, expected, media_type, encoding, value):
+            self.check(caller, 'commit', item)"""
+    elif count == 9:
         old = b"if key in self.receipts:"
         new = b"if caller == 'b' and ('a', request_id) in self.receipts:\n            raise Refused('conflict')\n        if key in self.receipts:"
     elif count == 13:
@@ -106,7 +116,8 @@ def verify(root, base, patch):
             (folder / path).write_bytes(git(root, "show", base + ":" + path))
         target = folder / TARGET
         data = replay(target.read_text(), patch, TARGET, plan=True).encode()
-        changed = control((folder / receipts.PATH).read_bytes(), count)
+        changed = control((folder / receipts.PATH).read_bytes(), count, name)
+        extending = count == 13 and name == "test_retry_item_conflict"
 
         def run(mutated):
             guard()
@@ -124,7 +135,7 @@ def verify(root, base, patch):
         require(
             before["count"] == count
             and not before["failures"]
-            and (expected in before["tests"]) == (count == 13)
+            and (expected in before["tests"]) == extending
         )
         target.write_bytes(data)
         require(
@@ -135,7 +146,7 @@ def verify(root, base, patch):
         hit = run(True)
         require(
             not after["failures"]
-            and after["count"] == count + int(count != 13)
+            and after["count"] == count + int(not extending)
             and sorted(after["tests"]) == sorted(set(before["tests"]) | {expected})
         )
         require(

@@ -311,6 +311,14 @@ conflict test to catch unintended writes. One control publishes a rejected
 item; the separate verifier stores an orphan value without a visible head.
 The test checks the page and next revision, so the test count stays the same.
 
+`proposal.revocation_check` tests an exact replay after access is revoked.
+The original 40 storage cases allowed a model that returned a matching
+receipt before checking access. The worker tests that early return, and
+the separate verifier skips the authorization check on matching content.
+The new test requires denial and then the original outcome once access is
+restored. Both this increment and the preceding side-effect check start
+with 13 verifier cases. The parent blob and test identity distinguish them.
+
 A trusted Python host may pass `reviewer=callback` to `sdk_events.listen`
 or `watch` with `prepare=True` and a private `review_dir`. The callback
 receives a copy of the measured packet and returns bounded advisory text.

@@ -176,7 +176,7 @@ with owner(sys.argv[1], standby=True):
 
 
 @pytest.mark.parametrize(
-    "retry", [None, "followup", "revision_check", "item_check", "effect_check"]
+    "retry", [None, "followup", "revision_check", "item_check", "effect_check", "revocation_check"]
 )
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
@@ -214,6 +214,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
         "revision_check": (iso.REVISION_TEST, iso.REVISION_BLOB),
         "item_check": (iso.ITEM_TEST, iso.ITEM_BLOB),
         "effect_check": (iso.ITEM_TEST, iso.EFFECT_BLOB),
+        "revocation_check": (iso.REVOCATION_TEST, iso.REVOCATION_BLOB),
     }[retry]
 
     def propose(*args):
@@ -492,6 +493,24 @@ def test_contract_selection(tmp_path, monkeypatch, fault):
         assert scan()["status"] == "held"
     else:
         assert scan()["pending"] == ([] if fault == "already" else ["item"])
+
+
+def test_revocation_and_orphan_have_distinct_controls():
+    from ozagia.integrations.ozma import sdk_storage_verifier as verifier, storage_isolation as iso
+
+    anchor = (
+        b"        self.check(caller, 'commit', item)\n                raise Refused('conflict')"
+    )
+    blob, count, name = verifier.CASES[iso.EFFECT_BLOB]
+    assert blob == iso.REVOCATION_BLOB and count == 13 and iso.REVOCATION_TEST.endswith("." + name)
+    assert b"orphan" in verifier.control(anchor, count, "test_retry_item_conflict")
+    assert b"self.receipts.get" in verifier.control(anchor, count, name)
+    assert b"return outcome" in iso.revoked_retry(anchor)
+    for source in (b"", anchor * 2):
+        with pytest.raises(PermissionError):
+            verifier.control(source, count, name)
+        with pytest.raises(PermissionError):
+            iso.revoked_retry(source)
 
 
 @pytest.mark.parametrize("count", [9, 10, 11, 12, 13])
