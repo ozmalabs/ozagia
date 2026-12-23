@@ -185,6 +185,22 @@ Changing planner bytes during a check holds that result.
 The `skipped` list names tests that received no execution credit. A passing
 self-check with skips still needs separate evidence for those tests.
 
+Add `--ozagia-comparison REPORT SHA256` to compare a separately supplied
+`check --integrated --json` result (regular file up to 4 MiB) against the
+listener's original test inventory. Pin the exact report bytes. The base,
+revision, selection, reported files and all test identities must match;
+every test must pass in the comparison. `comparison.separately_passed`
+lists the original skips without changing their status. This is still a
+self-check. A missing or mismatched report holds only the comparison. In
+watch mode replacing the file triggers a new comparison using cached work.
+
+For a checkout named `ozagia` with a tracked `REPO_SHAPE.md`, the same
+self-check runs the overview comparison even when the selected tests pass.
+Stable drift holds this self-check and returns one `overview` repair diff
+for review. No files are changed. The journal retains that proposal across
+restarts. Other checkout names report `unassessed` because the directory
+name contributes to the overview hash. SDK and media work remain separate.
+
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested
 revision. Ozagia replays the saved patch against the parent, compares the
