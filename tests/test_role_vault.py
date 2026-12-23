@@ -268,7 +268,9 @@ def test_concurrent_claims_and_agent_operator_denial(tmp_path):
 
 
 def test_graph_cli_preview_and_review(tmp_path, monkeypatch, capsys):
-    import sys, getpass, time
+    import sys
+    import getpass
+    import time
     from ozagia.integrations.ozma import operator_delegation as op
 
     reopen, state, passwords = setup_vault(tmp_path)
