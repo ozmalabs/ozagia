@@ -9,6 +9,7 @@ import tempfile
 
 from ozagia.core import diagnostic_suite, sdk_receipt_tests as receipts
 from ozagia.core.media_delivery import git
+from ozagia.core.work_generation import digest
 from ozagia.core.proposal_reconciliation import replay
 from . import sdk_reverse_case as case
 from .local_authority import require
@@ -41,6 +42,8 @@ def control(source, count):
 
 
 def verify(root, base, patch):
+    event_folder = root / ".ozagia/sdk-events" / digest(str(root))
+
     def guard():
         require(
             not any(
@@ -48,6 +51,7 @@ def verify(root, base, patch):
                 for d in (
                     root,
                     root / ".ozagia",
+                    event_folder,
                     root / ".ozagia/sdk-candidates",
                     root / ".ozagia/sdk-candidates" / base,
                 )

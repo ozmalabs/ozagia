@@ -405,6 +405,7 @@ def test_consumer_handoff(tmp_path):
 
 @pytest.mark.parametrize("kind", ["direct", "followup", "done", "held"])
 def test_event_preparation(tmp_path, monkeypatch, kind):
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
     from ozagia.integrations.ozma import sdk_events, sdk_integration, sdk_storage_verifier
 
     proposal = dict(status="review_required")
@@ -417,6 +418,11 @@ def test_event_preparation(tmp_path, monkeypatch, kind):
     def prepare(root, **kwargs):
         assert root == tmp_path and kwargs["review"] is sdk_storage_verifier.review
         assert kwargs["event"] is event
+        folder = sdk_events.state_path(root, "sdk-events", sdk_events.digest(str(root)))
+        folder.mkdir(parents=True, exist_ok=True)
+        assert not kwargs["stopped"]()
+        (folder / "PAUSE").touch()
+        assert kwargs["stopped"]()
         return "private"
 
     monkeypatch.setattr(sdk_integration, "_prepare_owned", prepare)

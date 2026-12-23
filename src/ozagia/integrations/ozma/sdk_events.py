@@ -426,8 +426,13 @@ def _prepare(root, event):
         proposal = proposal.get("followup") or {}
     if event["status"] != "passed" or proposal.get("status") != "review_required":
         return event
+    folder = state_path(root, "sdk-events", digest(str(root)))
+
+    def stopped():
+        return any(os.path.lexists(folder / name) for name in ("STOP", "PAUSE"))
+
     result = sdk_integration._prepare_owned(
-        root, review=sdk_storage_verifier.review, stopped=lambda: False, event=event
+        root, review=sdk_storage_verifier.review, stopped=stopped, event=event
     )
     return dict(event, prepared=result)
 
