@@ -5,9 +5,11 @@ using the supervised checkout interpreter. Supply the active rounds directory
 and an authenticated private JSON capture of the reviewed main push runs.
 `ac108f5ca5359378c2ae8ce89e7fafb1b0f5de02` and
 `f314f0926f0150aeaf2ea7ad0910d1ff6b3cf18c` require four workflows.
-`5fa4f82f693ab7bb29d31598eab4dfb4ad337d9b` requires three: protocol,
-controller HTTP and core conformance. Live projections did not run on this
-push. No hosted role-lease test credit follows from these workflow results.
+`5fa4f82f693ab7bb29d31598eab4dfb4ad337d9b` and
+`1de942920c8955a27891b2d24f04dac8a2319a7e` each require three: protocol,
+controller HTTP and core conformance. They have different run IDs and capture
+digests. Live projections did not run on either push. Individual role-lease
+test results require separate job log inspection.
 The active tracking record selects
 the revision. An older successful capture cannot stand in for a newer one.
 Capture each with `gh run view`
@@ -20,3 +22,10 @@ The capture digest binds the complete reviewed response, including step names
 and results. New commits and new attempts need independent review. The report
 is separate from the watcher journal. It gives no comparison, acceptance,
 deployment or dispatch credit and leaves the source queue unchanged.
+
+For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
+checks ancestry from the reviewed renewal merge and compares exact Git blob
+IDs and modes for the role lease, ledger, lease tests, schema and specification.
+The reader reopens the current v79 packet and loose tracking ref. It does not
+execute the new SDK revision. Unchanged paths do not establish compatibility
+of other files, passing CI or authority for a new revision.

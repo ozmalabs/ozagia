@@ -6,9 +6,9 @@ from pathlib import Path
 import subprocess
 
 REVISION = "e0c3c40b8d8bf3afb9e6bccedc2cd2d266c33dcb"
-ROLE_REVISION = "5fa4f82f693ab7bb29d31598eab4dfb4ad337d9b"
+ROLE_REVISION = "2365d0792eaa11128368afcf6b4558b3ef15eab0"
 FILES = {
-    "delta_role_lease.py": "3a9bab2decb067e7602cb7df9b9ee468f4af5a27f5067fe40ae686e83888c94b",
+    "delta_role_lease.py": "3b1f8703b6737e8bc0b9f445e18fd410b3690382351b2edd2cfd6d1a59a9f263",
     "LICENSE": "ced3c8d4e041ca3920abb09d692d804f4ed7cd3cb6dd3bf8f21e5409c093f7b8",
     "delta_evidence.py": "8c69063cb49a6aea2dc739fc05d417681065a2cd6a9271a5270a6e2c6077b3d0",
     "delta_lease.py": "10968203b28ec85332f67e2e84782fa0a3fb2eb3c2f4572fa2c43ee6a6b4a120",

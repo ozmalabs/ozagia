@@ -27,7 +27,7 @@ def validate(scope, rows, *, pending=False):
             and re.fullmatch("[a-f0-9]{64}", row["target"])
             and label(row["actor"])
             and row["role"] in ("operator", "writer", "designation", "review")
-            and row["action"] in ("sign", "enroll", "assume", "release")
+            and row["action"] in ("sign", "enroll", "assume", "renew", "release")
         )
         previous = row["seq"]
         if i % 2 == 0:

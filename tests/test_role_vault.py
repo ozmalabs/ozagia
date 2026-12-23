@@ -332,7 +332,32 @@ def test_expiry_delayed_release_and_related_agent(tmp_path):
     assert state["receipts"]["writer"]["generation"] == 2
     with pytest.raises(PermissionError):
         vault.release(previous, request_id="late")
-    assert vault.holder("writer", pin) == state["receipts"]["writer"]["id"]
+    assert vault.holder("writer", pin) == a.digest(state["receipts"]["writer"])
+
+
+def test_role_renewal_reopens_lost_response_and_rejects_old_receipt(tmp_path):
+    reopen, state, _ = setup_vault(tmp_path)
+    state["agent"] = "agent.a"
+    vault = reopen()
+    assume(vault, state, "review")
+    old = state["receipts"]["review"]
+    state["now"] = 110
+
+    def renew():
+        return reopen().renew(old, graph_pin=lambda: state["pin"], ttl_ms=30, request_id="extend")
+
+    renewed = renew()
+    assert renew() == renewed and renewed["expiresAt"] == 140 and renewed["revision"] == 2
+    with pytest.raises(PermissionError):
+        vault.holder("review", state["pin"])
+    with pytest.raises(PermissionError):
+        vault.release(old, request_id="old")
+    state["receipts"]["review"] = renewed
+    assert vault.holder("review", state["pin"]) == a.digest(renewed)
+    state["now"] = 140
+    with pytest.raises(PermissionError):
+        renew()
+    assert reopen().reconcile()
 
 
 def test_concurrent_claims_and_agent_operator_denial(tmp_path):
@@ -446,6 +471,158 @@ def test_graph_cli_preview_and_review(tmp_path, monkeypatch, capsys):
     assert len(vault.audit()) == 10
 
 
+def test_leased_host_lifecycle(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma import operator_delegation as op
+    from ozagia.integrations.ozma.leased_session import LeasedSession
+
+    reopen, state, passwords = setup_vault(tmp_path)
+    vault = reopen()
+    doc = vault.public_graph()
+    pin = state["pin"]
+    state["actor"] = "operator"
+    root = v.resolve(doc, "lab")["operator"]["key"]
+    binding = dict(run="a" * 64)
+    monkeypatch.setattr(a.inventory, "subject", lambda x: x)
+    monkeypatch.setattr(a.inventory, "verify", lambda _, pairs: [a.verify(*pair) for pair in pairs])
+    cfg = dict(
+        scope="lab",
+        epoch=1,
+        valid_from=1,
+        expires_at=99,
+        revoked=[],
+        project="sdk",
+        resource="inventory",
+        operations=["inspect"],
+        ttl=5,
+        why="session drill",
+        binding=binding,
+    )
+    proposal = op.prepare(cfg, None, root, lambda: binding, lambda: 10, role_graph=doc)
+    event = op.issue_vault(
+        cfg,
+        root,
+        lambda: binding,
+        lambda: 10,
+        vault=vault,
+        reviewed_digest=a.digest(proposal),
+        graph_pin=lambda: pin,
+        unlock=lambda: passwords["operator"],
+    )
+    delegation = a.verify(event, "operator", root)
+    point = delegation["point"]
+    host = tmp_path / "host"
+    host.mkdir(mode=0o700)
+    common = dict(
+        issuer="operator",
+        root_key=root,
+        scope="lab",
+        checkpoint=lambda: (1, point),
+        export=lambda: binding,
+        stopped=lambda: False,
+        clock=lambda: 10**10,
+    )
+    provider = a.LocalAuthority(
+        host, **common, enrollment=vault.public_graph, principal=lambda: "operator"
+    )
+    assert provider.install(event) == point
+    agents = {
+        k: dict(
+            controller="controller." + k,
+            roles=["writer", "designation", "review"],
+            parents=[],
+            generation=0,
+            expiresAt=90000,
+        )
+        for k in ["first", "second", "third"]
+    }
+    agents["child"] = dict(
+        controller="fork", parents=["first"], roles=["review"], generation=1, expiresAt=90000
+    )
+    registry = dict(
+        scope="lab",
+        epoch=1,
+        graph=pin,
+        maxTtl=5000,
+        expiresAt=90000,
+        agents=agents,
+        sessions={k: dict(agent=k, expiresAt=90000) for k in agents},
+    )
+    registry_pin = a.digest(registry)
+
+    def session(name, role):
+        return LeasedSession(
+            scope="lab",
+            role=role,
+            authenticated=lambda: name,
+            registry=lambda: registry,
+            registry_pin=lambda: registry_pin,
+            graph_pin=lambda: pin,
+            vault_directory=vault.path.parent,
+            witness=vault.witness,
+            authority_directory=host,
+            issuer="operator",
+            operator_key=root,
+            checkpoint=common["checkpoint"],
+            export=common["export"],
+            stopped=common["stopped"],
+            clock=common["clock"],
+        )
+
+    writer = session("first", "writer")
+    claim = writer.acquire(ttl_ms=2000, request_id="write")
+    with pytest.raises(PermissionError):
+        writer.local_review(claim, point, "inspect", pytest.fail)
+    for name in ["first", "child"]:
+        with pytest.raises(PermissionError):
+            session(name, "review").acquire(ttl_ms=2000, request_id=name)
+    parent = None
+    for name, role in [("second", "designation"), ("third", "review")]:
+        client = session(name, role)
+        handle = client.acquire(ttl_ms=2000, request_id=role)
+
+        def exchange(request):
+            evidence = dict(delegation=delegation, parent=parent, reviewed_digest=a.digest(request))
+            return client.sign_reviewed(
+                handle, request, reviewed=lambda: evidence, unlock=lambda: passwords[role]
+            )
+
+        with pytest.raises(PermissionError):
+            client.decide(
+                claim,
+                point=point,
+                evidence=a.digest(role),
+                assess=pytest.fail,
+                detached=pytest.fail,
+            )
+        response = client.decide(
+            handle,
+            point=point,
+            evidence=a.digest(role),
+            assess=lambda *_: "designate" if role == "designation" else "accept_inventory",
+            detached=exchange,
+        )
+        parent = response["record"]["point"]
+        if role == "review":
+            assert client.inspect_pending(handle, None)["status"] == "matched_external_evidence"
+            assert client.inspect_pending(handle, None) is None
+        client.release(handle, request_id="done." + role)
+    writer = session("first", "writer")
+    assert writer.acquire(ttl_ms=2000, request_id="write") == claim
+    renewed = writer.renew(claim, ttl_ms=3000, request_id="renew")
+    writer = session("first", "writer")
+    with pytest.raises(PermissionError):
+        writer.recover(claim)
+    with pytest.raises(PermissionError):
+        session("second", "writer").recover(renewed)
+    assert writer.recover(renewed) == renewed
+    with pytest.raises(PermissionError):
+        writer.local_review(claim, point, "inspect", pytest.fail)
+    assert writer.local_review(renewed, point, "inspect", lambda fence: fence) == 1
+    writer.release(renewed, request_id="done.writer")
+    with pytest.raises(PermissionError):
+        session("first", "review").acquire(ttl_ms=2000, request_id="late")
+
+
 def test_graph_delegation(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import operator_delegation as op, authority_custody as custody
 
@@ -539,6 +716,13 @@ def test_graph_delegation(tmp_path, monkeypatch):
     assert vault.assumed_principal("writer", pin) == "writer"
     lease = provider.acquire(point, "inspect")
     assert provider.fenced(lease, point, "inspect", lambda fence: fence) == 1
+    state["receipts"]["writer"] = vault.renew(
+        state["receipts"]["writer"], graph_pin=lambda: pin, ttl_ms=30, request_id="extend-writer"
+    )
+    with pytest.raises(PermissionError):
+        provider.fenced(lease, point, "inspect", pytest.fail)
+    provider.release(lease)
+    lease = provider.acquire(point, "inspect")
     release(vault, state, "writer")
     state["agent"] = "agent.successor"
     assume(vault, state, "writer")

@@ -261,7 +261,7 @@ class LocalAuthority:
             return None
         require(callable(self.holder))
         receipt = self.holder(role, grant["enrollment"])
-        require(type(receipt) is str and re.fullmatch("[a-f0-9]{32}", receipt))
+        require(type(receipt) is str and re.fullmatch("[a-f0-9]{64}", receipt))
         return receipt
 
     def _current(self, db, event=None):
@@ -307,6 +307,14 @@ class LocalAuthority:
             "INSERT OR IGNORE INTO outbox(scope,point,kind,payload) VALUES(?,?,?,?)",
             (self.scope, point, kind, json.dumps(data, sort_keys=True)),
         )
+
+    def check_delegation(self, record):
+        """Check the exact installed record, withdrawal and current host inputs."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            current, now = self._current(db)
+            require(digest(current) == digest(record))
+            return now
 
     def install(self, event):
         """Persist a separately signed grant only at the current host checkpoint."""

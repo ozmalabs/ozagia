@@ -189,7 +189,12 @@ scope. A separate vault cannot detect assignments made elsewhere.
 
 Call `assume(role, graph_pin=current_pin, ttl_ms=duration, request_id=id)`
 and retain the returned SDK receipt in the authenticated session. Supply it
-through `activation(role)`. Call `release(receipt, request_id=release_id)` at
+through `activation(role)`. To renew before expiry, call
+`renew(receipt, graph_pin=current_pin, ttl_ms=duration, request_id=renewal_id)`.
+Keep the returned revision. A lost response can be recovered with the same
+request ID and exact inputs while that revision is current. Old revisions
+cannot authorize operations. Finish and release resource leases before renewal;
+reacquire them under the new revision. Call `release(receipt, request_id=release_id)` at
 handoff. One active agent holds each role. The witnessed history retains
 previous assignments. Preserve `role-leases.sqlite` with the vault; never
 reinitialize it to bypass missing history. The SDK retains controller, agent
@@ -222,6 +227,22 @@ higher generations than every parent. All times are Unix milliseconds except
 and expiry limits of every ancestor. The registry must retain provenance
 through handoff; deleting a parent holds the descendant. The host remains
 responsible for authenticating agents and enrolling truthful relationships.
+
+`ozagia.integrations.ozma.leased_session.LeasedSession` composes the pinned
+registry, graph role vault, witness and installed local authority. Construct
+one host-side instance per authenticated session and role. Keep the object,
+review lookup, assessor, unlock and execution callbacks inside the trusted
+host. Callers must never select identity, supply executable callbacks or
+provide their own receipt. `acquire` returns a digest for subsequent calls;
+it is not a bearer capability. After restart call `recover` with the last
+acknowledged receipt digest and the same authenticated context. A lost
+acquisition reply can be reconciled with the exact same request ID. An expired or superseded
+receipt must not authorize work. `decide` requires an independent assessor
+and a detached exchange. `sign_reviewed` checks the installed delegation,
+current role and custodian's exact reviewed request before and after signing.
+Only the reviewer can `inspect_pending`. `local_review` scopes a writer's
+short host-selected inspection, verification or proposal to a resource lease
+and releases it on return. Never dispatch a member edit through this API.
 
 ### Alternative: operator root and separate Unix custodians
 
