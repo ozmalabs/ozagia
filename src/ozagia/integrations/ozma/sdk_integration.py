@@ -53,10 +53,12 @@ def storage_candidate(root, parent):
         )
 
         previous = git(root, "show", parent + ":" + path)
-        revoked=text+ADDITION+MEDIA_CASE+REVISION_CASE+ITEM_CASE+EFFECT_CASE+REVOCATION_CASE
-        if previous==revoked.encode():
-            text=revoked
-            addition=HEAD_CASE
+        revoked = (
+            text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE + EFFECT_CASE + REVOCATION_CASE
+        )
+        if previous == revoked.encode():
+            text = revoked
+            addition = HEAD_CASE
         elif (
             previous
             == (text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE + EFFECT_CASE).encode()
@@ -110,6 +112,76 @@ def candidate_folder(checkout, base):
     )
 
 
+def check_roles(folder, saved):
+    import sqlite3
+    from contextlib import closing
+    from .local_sdk_workers import SCOPE, ROLES
+
+    path = folder / "mock-leases.sqlite"
+
+    def stable():
+        require(path.is_file() and path.resolve() == path)
+        require(
+            not any(os.path.lexists(str(path) + suffix) for suffix in ("-wal", "-journal", "-shm"))
+        )
+        info = path.stat()
+        return info.st_dev, info.st_ino, info.st_ctime_ns
+
+    before = stable()
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
+        try:
+            rows = [
+                json.loads(r[0])
+                for r in db.execute(
+                    "SELECT ref FROM delta_ledger WHERE scope=? AND kind=? ORDER BY seq",
+                    (SCOPE, "org.ozma.role-transition/1"),
+                )
+            ]
+            require(
+                db.execute(
+                    "SELECT role,generation,lease FROM role_current WHERE scope=? ORDER BY role",
+                    (SCOPE,),
+                ).fetchall()
+                == [("review", 1, None), ("writer", 1, None)]
+            )
+        except sqlite3.Error as exc:
+            raise PermissionError("invalid local lease history") from exc
+    require(stable() == before)
+    pids = saved["writer_pid"], saved["assessment"]["pid"]
+    require(
+        len(rows) == 4 and len(set(pids)) == 2 and all(type(pid) is int and pid > 0 for pid in pids)
+    )
+    for role, proof, claim, release in [
+        ("review", saved["assessment"]["review_lease"], *rows[:2]),
+        ("writer", saved["writer_lease"], *rows[2:]),
+    ]:
+        require(
+            claim["role"] == release["role"] == role
+            and claim["agent"] == release["agent"] == proof["agent"] == "mock." + role
+        )
+        receipt = claim["result"]
+        require(
+            receipt["holder"]["agent"] == proof["agent"]
+            and receipt["role"] == role
+            and receipt["scope"] == SCOPE
+            and receipt["operations"] == [ROLES[role]]
+            and receipt["generation"] == receipt["revision"] == 1
+        )
+        require(
+            claim["action"] == "acquire"
+            and release["action"] == "release"
+            and release["result"] == dict(id=claim["result"]["id"], revision=1, action="release")
+        )
+        require(
+            proof["receipt"] == digest(claim["result"])
+            and proof["provider"] == "local-mock"
+            and proof["generation"] == 1
+            and proof["dispatch_authorized"] is False
+            and proof["acceptance"] is None
+        )
+    require(rows[0]["result"]["epoch"] == rows[2]["result"]["epoch"])
+
+
 def candidate_readback(checkout, match, tests, detected, patch):
     """Link a direct integration to the exact local private commit, when present."""
     base = match["base"]
@@ -127,6 +199,7 @@ def candidate_readback(checkout, match, tests, detected, patch):
         path = folder / name
         require(path.is_file() and not path.is_symlink() and path.stat().st_size < 131072)
     saved = json.loads((folder / "verification.json").read_bytes())
+    check_roles(folder, saved)
     raw = (folder / "change.patch").read_bytes()
     require(case.checksum(raw) == match["patch"] if patch is None else raw == patch.encode())
     assessment = saved["assessment"]
@@ -252,9 +325,14 @@ def stage_review(checkout, prepared, destination, stopped):
 
 
 def _prepare_owned(checkout, *, review, stopped, event=None):
+    import time
+    from . import sdk_storage_verifier, local_sdk_workers
+
+    builtin = review is sdk_storage_verifier.review
+    require(event is None or builtin)
     base = git(checkout, "rev-parse", "HEAD").decode().strip()
     folder = state_path(checkout, "sdk-candidates", base)
-    if event is not None:
+    if builtin:
         # A custom host's assessment cannot substitute for the built-in checker.
         folder = candidate_folder(checkout, base)
     require(not os.environ.get("OZAGIA_STATE_DIR") and folder.resolve() == folder)
@@ -287,7 +365,8 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     proposal = event["proposal"]
     if proposal["status"] == "verified":
         proposal = (
-            proposal.get('head_check') or proposal.get("revocation_check")
+            proposal.get("head_check")
+            or proposal.get("revocation_check")
             or proposal.get("effect_check")
             or proposal.get("item_check")
             or proposal.get("revision_check")
@@ -334,55 +413,83 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     )
     reused = folder.exists()
     if not reused:
-        assessment = review(checkout, base, proposal, tree, guard)
-        guard()
-        validate(assessment)
         with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
             stage = Path(tmp) / "candidate"
             stage.mkdir(mode=0o700)
-            repo = stage / "repo"
-            repo.mkdir(mode=0o700)
-            git(repo, "init", "-q", "--template=")
-            objects = (
-                git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "objects")
-                .decode()
-                .rstrip("\n")
+            epoch = time.time_ns() // 1000000
+            assessment = review(
+                checkout,
+                base,
+                proposal,
+                tree,
+                guard,
+                **(dict(stage=stage, epoch=epoch) if builtin else {}),
             )
-            require(Path(objects).is_absolute() and "\n" not in objects)
-            (repo / ".git/objects/info/alternates").write_text(objects + "\n")
-            git(repo, "read-tree", base)
-            (stage / "change.patch").write_text(proposal["preview"])
-            git(repo, "apply", "--cached", "--whitespace=error", "../change.patch")
-            require(git(repo, "write-tree").decode().strip() == tree)
             guard()
-            commit = (
-                git(
-                    repo,
-                    "-c",
-                    "user.name=Ozagia local worker",
-                    "-c",
-                    "user.email=ozagia@localhost.invalid",
-                    "commit-tree",
-                    tree,
-                    "-p",
-                    base,
-                    "-m",
-                    "Exercise storage retry semantics (private candidate)",
+            validate(assessment)
+
+            def install():
+                guard()
+                repo = stage / "repo"
+                repo.mkdir(mode=0o700)
+                git(repo, "init", "-q", "--template=")
+                objects = (
+                    git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+                    .decode()
+                    .rstrip("\n")
                 )
-                .decode()
-                .strip()
-            )
-            git(repo, "update-ref", "--no-deref", "HEAD", commit)
-            require(inspect(repo) == commit)
-            (stage / "verification.json").write_text(
-                json.dumps(dict(commit=commit, assessment=assessment))
-            )
+                require(Path(objects).is_absolute() and "\n" not in objects)
+                (repo / ".git/objects/info/alternates").write_text(objects + "\n")
+                git(repo, "read-tree", base)
+                (stage / "change.patch").write_text(proposal["preview"])
+                git(repo, "apply", "--cached", "--whitespace=error", "../change.patch")
+                require(git(repo, "write-tree").decode().strip() == tree)
+                guard()
+                commit = (
+                    git(
+                        repo,
+                        "-c",
+                        "user.name=Ozagia local worker",
+                        "-c",
+                        "user.email=ozagia@localhost.invalid",
+                        "commit-tree",
+                        tree,
+                        "-p",
+                        base,
+                        "-m",
+                        "Exercise storage retry semantics (private candidate)",
+                    )
+                    .decode()
+                    .strip()
+                )
+                guard()
+                git(repo, "update-ref", "--no-deref", "HEAD", commit)
+                require(inspect(repo) == commit)
+                return commit
+
+            saved = dict(assessment=assessment)
+            if builtin:
+
+                def blocked():
+                    guard()
+                    return any(os.path.lexists(stage / n) for n in ("STOP", "PAUSE"))
+
+                writer = local_sdk_workers.leased(stage, "writer", blocked, install, epoch=epoch)
+                saved.update(
+                    commit=writer.pop("value"), writer_pid=os.getpid(), writer_lease=writer
+                )
+                check_roles(stage, saved)
+            else:
+                saved["commit"] = install()
+            (stage / "verification.json").write_text(json.dumps(saved))
             guard()
             stage.rename(folder)
     repo = folder / "repo"
     require(repo.resolve() == repo and (repo / ".git").resolve() == repo / ".git")
     commit = inspect(repo)
     saved = json.loads((folder / "verification.json").read_bytes())
+    if builtin:
+        check_roles(folder, saved)
     require(saved["commit"] == commit)
     assessment = saved["assessment"]
     validate(assessment)
@@ -398,6 +505,7 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     )
     return dict(
         candidate=commit,
+        writer_lease=saved.get("writer_lease"),
         base=base,
         tree=tree,
         reused=reused,
@@ -517,7 +625,8 @@ def rehearse(root, *, review=None, check_owner=None):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
                         proposed = (
-                            proposed.get('head_check') or proposed.get("revocation_check")
+                            proposed.get("head_check")
+                            or proposed.get("revocation_check")
                             or proposed.get("effect_check")
                             or proposed.get("item_check")
                             or proposed.get("revision_check")

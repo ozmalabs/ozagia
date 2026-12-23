@@ -20,10 +20,11 @@ ROLES = {"writer": "project", "review": "test", "designation": "compare"}
 MODULE = "ozagia.integrations.ozma.local_sdk_workers"
 
 
-def local_session(folder, role, stopped):
+def local_session(folder, role, stopped, *, epoch=None):
     """A fixed local agent per function. Mock controller labels have no external standing."""
     now = time.time_ns() // 1000000
-    epoch = int(os.environ["OZAGIA_MOCK_START_MS"])
+    if epoch is None:
+        epoch = int(os.environ["OZAGIA_MOCK_START_MS"])
     end = epoch + 300000
     require(epoch <= now < end)
     refs = {r: "local." + r + "." + str(epoch) for r in ROLES}
@@ -66,8 +67,8 @@ def local_session(folder, role, stopped):
     )
 
 
-def leased(folder, role, stopped, operation):
-    leases = local_session(folder, role, stopped)
+def leased(folder, role, stopped, operation, *, epoch=None):
+    leases = local_session(folder, role, stopped, epoch=epoch)
     receipt = leases.acquire(role, 60000, request_id=uuid.uuid4().hex)
     try:
         value = leases.fenced(receipt, ROLES[role], lambda *_: operation())

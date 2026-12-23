@@ -91,6 +91,15 @@ revision and reuse flag. No eligible proposal or a verification failure
 holds `dependents.holds.preparation`. No source branch is moved and the
 candidate still requires independent review before publication.
 
+Built-in private preparation uses the SDK role ledger inside each candidate
+directory. The verifier process claims and releases `mock.review` for its
+tests. The parent claims `mock.writer` for the private Git change and releases
+it before retaining the result. Readback checks both receipts, process IDs,
+the four ordered transitions and the absence of active leases. Reopening
+the same candidate does not claim either role again. These local identities
+share an account and confer no external authority. Custom review callbacks
+remain separate from the built-in candidate cache.
+
 For historical reconciliation add `--sdk-integration FULL_COMMIT` to
 `--prepare-storage`. The SDK checkout stays at the reviewed base. The
 integration commit must already be available locally, differ from the

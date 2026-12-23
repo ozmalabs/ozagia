@@ -185,11 +185,19 @@ def verify(root, base, patch):
         )
 
 
-def review(root, base, proposal, tree, guard):
+def review(root, base, proposal, tree, guard, *, stage=None, epoch=None):
     guard()
     with tempfile.TemporaryDirectory() as tmp:
         raw = subprocess.check_output(
-            [sys.executable, "-IB", "-m", __name__, str(root), base],
+            [
+                sys.executable,
+                "-IB",
+                "-m",
+                __name__,
+                str(root),
+                base,
+                *([] if stage is None else [str(stage), str(epoch)]),
+            ],
             input=proposal["preview"].encode(),
             cwd=tmp,
             env=dict(PATH="/usr/bin:/bin", HOME=tmp, LC_ALL="C.UTF-8"),
@@ -201,5 +209,35 @@ def review(root, base, proposal, tree, guard):
     return result
 
 
+def leased_review(root, base, patch, stage, epoch):
+    from .local_sdk_workers import leased
+
+    require(
+        stage.resolve(strict=True) == stage
+        and stage.is_dir()
+        and stage.stat().st_uid == os.geteuid()
+        and not stage.stat().st_mode & 0o077
+    )
+
+    def stopped():
+        return any(
+            os.path.lexists(d / n)
+            for d in (root, root / ".ozagia", stage, stage.parent.parent)
+            for n in ("STOP", "PAUSE")
+        )
+
+    row = leased(stage, "review", stopped, lambda: verify(root, base, patch), epoch=epoch)
+    result = row.pop("value")
+    return dict(result, review_lease=row)
+
+
 if __name__ == "__main__":
-    print(json.dumps(verify(Path(sys.argv[1]), sys.argv[2], sys.stdin.read())))
+    require(len(sys.argv) in (3, 5))
+    args = (Path(sys.argv[1]), sys.argv[2], sys.stdin.read())
+    print(
+        json.dumps(
+            verify(*args)
+            if len(sys.argv) == 3
+            else leased_review(*args, Path(sys.argv[3]), int(sys.argv[4]))
+        )
+    )
