@@ -17,6 +17,17 @@ other run fields and the entire job inventory to match. It checks ordered
 base and head parents and identical head and merge trees. Squashes and
 rebases require separate reconciliation.
 
+For one event-driven readback on Linux, use
+`python -IB -m ozagia.integrations.ozma.supervised_ref CLONE PLAN PIN RUN JOBS CAPTURE_PIN HEAVY_LOCK CONTROLS`.
+Use a dedicated clone with the supervised branch already fetched from the
+Ozagia HTTPS origin. The reader locks the checkout directory and subscribes
+before inspecting the tracking ref. The coordinator still owns the fetch.
+Once the ref leaves the planned base the reader takes the shared heavy lock,
+checks local parent order and tree, and compares the hosted capture and merge.
+It exits on contention, STOP or PAUSE in the controls directory, or a changed
+input. Restart with the original arguments to inspect an already arrived ref.
+There is no write to Git or the review evidence.
+
 Run `python -m ozagia.integrations.github_ci plan.json run.json jobs.json`
 on an authenticated GitHub REST capture. Supply the workflow run object and
 its **attempt-specific** jobs response with `per_page=100`. Only complete

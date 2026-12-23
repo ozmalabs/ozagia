@@ -1,0 +1,72 @@
+import json
+import shutil
+import subprocess
+import pytest
+from ozagia.integrations.ozma import supervised_ref as ref
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(cmd) for cmd in ("setpriv", "inotifywait")),
+    reason="Linux event tools required",
+)
+@pytest.mark.parametrize(
+    "fault", ["none", "wrong_base", "tree", "pause", "changed", "busy", "remote"]
+)
+def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
+    root = tmp_path / "observer"
+    root.mkdir()
+    monkeypatch.chdir(tmp_path)
+
+    def git(*args):
+        return (
+            subprocess.check_output(
+                ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+                cwd=root,
+                input=b"",
+            )
+            .decode()
+            .strip()
+        )
+
+    git("init", "-q")
+    git("remote", "add", "origin", "https://github.com/ozmalabs/ozagia.git")
+    tree = git("mktree")
+    base = git("commit-tree", tree, "-m", "base")
+    head = git("commit-tree", tree, "-p", base, "-m", "reviewed")
+    if fault == "tree":
+        (root / "file").write_text("extra")
+        git("add", "file")
+        tree = git("write-tree")
+    merge = git("commit-tree", tree, "-p", base, "-p", head, "-m", "integration")
+    git("update-ref", ref.REF, merge)
+    plan = dict(
+        base_branch="dev/supervised-execution",
+        base_revision=head if fault == "wrong_base" else base,
+        revision=head,
+    )
+    path = tmp_path / "plan"
+    path.write_text(json.dumps(plan))
+    lock = tmp_path / "lock"
+    lock.touch()
+
+    def hosted(*a, checkpoint, **kw):
+        if fault == "changed":
+            git("update-ref", ref.REF, base)
+        checkpoint()
+        return dict(merge=base if fault == "remote" else merge, tree=tree)
+
+    monkeypatch.setattr(ref, "hosted", hosted)
+    if fault == "pause":
+        (root / "PAUSE").touch()
+    with lock.open("rb") as busy:
+        if fault == "busy":
+            ref.fcntl.flock(busy, ref.fcntl.LOCK_EX)
+
+        def check():
+            return ref.observe(root, path, ref.digest(plan), ("run", "jobs", "pin"), lock, tmp_path)
+
+        if fault == "none":
+            assert check()["merge"] == merge
+        else:
+            with pytest.raises((PermissionError, BlockingIOError)):
+                check()

@@ -120,11 +120,13 @@ def verify(plan, guard, fetch, *, prior=None):
     )
 
 
-def hosted(path, pin, *, merged=None, save=False):
+def hosted(path, pin, *, merged=None, save=False, checkpoint=None):
     path = Path(path).absolute()
     captures = {}
 
     def guard():
+        if checkpoint is not None:
+            checkpoint()
         require(
             path.resolve(strict=True) == path
             and not any(
