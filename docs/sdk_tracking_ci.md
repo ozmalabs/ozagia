@@ -69,6 +69,17 @@ independent reviewer and reconciling the complete merged tree and CI.
 
 ### Local SDK workers
 
+For one person, run `ozagia check --sdk-roles` in a supported SDK checkout.
+It compares the five committed files at HEAD and runs the pinned tests in
+Bubblewrap. No accounts, separate agents, watcher, CI capture or enrollment
+are needed. If Bubblewrap is missing, the file comparison remains available
+and the command exits 2. `--json` records self-check status. Uncommitted
+files are outside this check. For ordinary Python projects use `ozagia check`
+with optional test paths. Local checks do not claim independent approval.
+Add `--preview-reverse` to generate, test and reverse the missing coverage
+in temporary storage. The patch goes to stdout. On a checkout that already
+has the new case, the command runs the suite and produces no patch.
+
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state

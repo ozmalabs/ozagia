@@ -36,6 +36,18 @@ def run(role, folder, state, revision, stopped, parents):
     from .local_sdk_workers import sdk_tests
 
     repo = retention.sdk_tip.tracking(state).parents[4]
+    return step(
+        role,
+        folder,
+        repo,
+        revision,
+        stopped,
+        parents,
+        lambda **opts: sdk_tests(state, revision, **opts),
+    )
+
+
+def step(role, folder, repo, revision, stopped, parents, tests):
     base = retention.migration_delivery.original(repo, "show", revision + ":" + PATH)
     root = folder / "proposal"
     source = root / PATH
@@ -52,13 +64,11 @@ def run(role, folder, state, revision, stopped, parents):
     raw = source.read_bytes()
     require(parents[0] == dict(revision=revision, base=checksum(base), product=checksum(raw)))
     if role == "review":
-        before = sdk_tests(state, revision)
+        before = tests()
         require(not stopped())
-        after = sdk_tests(state, revision, candidate=raw)
+        after = tests(candidate=raw)
         require(after["passed"] == sorted(before["passed"] + [CASE]) and not stopped())
-        require(
-            sdk_tests(state, revision, candidate=raw, control=True) and source.read_bytes() == raw
-        )
+        require(tests(candidate=raw, control=True) and source.read_bytes() == raw)
         return dict(
             revision=revision, product=checksum(raw), passed=after["passed"], negative_control=True
         )

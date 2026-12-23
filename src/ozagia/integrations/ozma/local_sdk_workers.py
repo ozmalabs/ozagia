@@ -90,6 +90,10 @@ def leased(folder, role, stopped, operation):
 
 def sdk_tests(state, revision, *, candidate=None, control=False):
     repo = retention.sdk_tip.tracking(state).parents[4]
+    return checkout_tests(repo, revision, candidate=candidate, control=control)
+
+
+def checkout_tests(repo, revision, *, candidate=None, control=False):
     git = retention.migration_delivery.original
     files = retention.compare(repo, revision)["files"]
     expanded = files[retention.TEST_PATH] == retention.REVERSE_TEST
@@ -276,7 +280,72 @@ def stage(folder, state, capture, plan, pin, *, reverse=False):
     return True
 
 
+def solo(root, *, preview=False):
+    root = Path(root).resolve(strict=True)
+    git = retention.migration_delivery.original
+
+    def current():
+        require(
+            not any(
+                os.path.lexists(d / n) for d in (root, root / ".ozagia") for n in ("STOP", "PAUSE")
+            )
+        )
+        return git(root, "rev-parse", "--verify", "HEAD").decode().strip()
+
+    revision = current()
+    report = dict(
+        revision=revision,
+        verification="self-check",
+        independent_review=False,
+        ci=None,
+        acceptance=None,
+        dispatch_authorized=False,
+        scope="committed SDK role files only",
+    )
+    report["files"] = retention.compare(root, revision)["files"]
+    try:
+        if preview and report["files"] == retention.FILES:
+            from . import sdk_reverse_case as case
+
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                results = []
+                for phase in ROLES:
+                    results.append(
+                        case.step(
+                            phase,
+                            folder,
+                            root,
+                            revision,
+                            lambda: current() != revision,
+                            results,
+                            lambda **opts: checkout_tests(root, revision, **opts),
+                        )
+                    )
+                case.reopen(folder, results)
+                report.update(
+                    passed=results[1]["passed"],
+                    preview=(folder / "sdk-review.patch").read_text(),
+                    negative_control=True,
+                    rollback=results[2]["rollback"],
+                    integrated=False,
+                )
+        else:
+            report["passed"] = checkout_tests(root, revision)["passed"]
+            if preview:
+                report["preview"] = None
+        report["status"] = "passed"
+    except FileNotFoundError:
+        report.update(status="incomplete", reason="sandbox unavailable; source comparison only")
+    require(current() == revision)
+    return report
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        result = solo(Path.cwd())
+        print(json.dumps(result))
+        sys.exit(0 if result["status"] == "passed" else 2)
     reverse = "--reverse-case" in sys.argv
     if reverse:
         sys.argv.remove("--reverse-case")

@@ -7,6 +7,36 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("mode", ["ok", "missing", "pause", "changed"])
+def test_solo_checkout(tmp_path, monkeypatch, capsys, mode):
+    import json
+    from ozagia import check
+
+    revision = "a" * 40
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: revision.encode())
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=m.retention.FILES))
+
+    def run(root, rev):
+        nonlocal revision
+        if mode == "missing":
+            raise FileNotFoundError()
+        if mode == "changed":
+            revision = "b" * 40
+        assert mode != "pause"
+        return dict(passed=["test"])
+
+    monkeypatch.setattr(m, "checkout_tests", run)
+    if mode == "pause":
+        (tmp_path / "PAUSE").touch()
+    rc = check.main(["--sdk-roles", "--json", "--root", str(tmp_path)])
+    assert rc == (0 if mode == "ok" else 2)
+    assert not (tmp_path / ".ozagia").exists()
+    if mode in ("missing", "ok"):
+        result = json.loads(capsys.readouterr().out)
+        assert result["verification"] == "self-check" and not result["independent_review"]
+        assert result["ci"] is None and result["acceptance"] is None and len(result["files"]) == 5
+
+
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
     monkeypatch.setenv("OZAGIA_MOCK_START_MS", str(time.time_ns() // 1000000))

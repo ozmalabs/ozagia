@@ -615,7 +615,42 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", default=None)
     ap.add_argument("--timeout", type=float, default=300)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument(
+        "--sdk-roles",
+        action="store_true",
+        help="self-check committed Ozma SDK role files locally without watcher setup",
+    )
+    ap.add_argument(
+        "--preview-reverse",
+        action="store_true",
+        help="with --sdk-roles, preview and test missing reverse coverage in scratch",
+    )
     args = ap.parse_args(argv)
+
+    if args.preview_reverse and not args.sdk_roles:
+        ap.error("--preview-reverse needs --sdk-roles")
+    if args.sdk_roles:
+        if args.selectors or args.python or args.timeout != 300:
+            ap.error("--sdk-roles uses the fixed SDK suite and sandbox")
+        from ozagia.integrations.ozma.local_sdk_workers import solo
+        from ozagia.core.code_review import CodeReviewError
+
+        try:
+            report = solo(args.root, preview=args.preview_reverse)
+        except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
+            print(f"SDK self-check incomplete: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(
+                f"SDK self-check at {report['revision']}: {report['status']}; "
+                f"{len(report['files'])} committed files matched, {len(report.get('passed', []))} tests passed. "
+                + report.get("reason", "")
+            )
+            if report.get("preview"):
+                print(report["preview"], end="")
+        return 0 if report["status"] == "passed" else 2
 
     plain = [s for s in args.selectors
              if not s.startswith(("test:", "file:", "sym:", "doc:", "text:"))]
@@ -630,6 +665,8 @@ def main(argv: list[str] | None = None) -> int:
     result = run_tests(args.root, selectors, python=args.python,
                        timeout_s=args.timeout)
     result["ignored_keys"] = resolved["ignored"]
+    result['verification']='self-check'
+    result['independent_review']=False
     if args.json:
         print(json.dumps(result, indent=2))
     else:
