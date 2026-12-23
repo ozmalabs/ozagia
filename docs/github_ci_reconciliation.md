@@ -31,6 +31,11 @@ It exits on contention, STOP or PAUSE in the controls directory, or a changed
 input. Restart with the original arguments to inspect an already arrived ref.
 There is no write to Git or the review evidence.
 
+Use `--wait-capacity` to queue for the shared heavy lock instead of exiting
+on contention. The observer retains its checkout lock and monitors controls
+while queued. It rechecks the pinned inputs and tracking ref after acquiring
+capacity. STOP or PAUSE cancels queued acquisition.
+
 To start before merge, use `supervised_ref --follow CLONE PLAN PIN HEAVY_LOCK
 CONTROLS` with the reviewed plan in a private directory. The first JSON line
 records the checked open PR and saved capture. A held result exits 2. On
@@ -54,6 +59,16 @@ external test manifests. A skip, failure or mismatch holds `local_tests`
 and exits 2 while retaining the hosted result. The temporary checkout and
 raw output are discarded; the result includes both report digests. This
 is a repeatable local check, not independent acceptance.
+
+To retain a successful report, add `--save-tests`. The plan directory must
+be private to the current user. The raw report can include paths, test
+output and failure diagnostics. Keep it private. Use `local_tests.report_file`
+and the independently retained `local_tests.after` digest with
+`--replay-tests MERGE_REPORT SHA256` instead of `--save-tests` on restart.
+Keep the original `--verify-tests` branch report and digest. Replay rechecks
+the hosted and local merge, both byte pins and both test inventories without
+running tests. `local_tests.reused` distinguishes replay from a fresh run.
+A missing or altered replay report holds the comparison without rerunning it.
 
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a

@@ -18,6 +18,9 @@ from ozagia.integrations.ozma import supervised_ref as ref
         "pause",
         "changed",
         "busy",
+        "wait",
+        "wait_stop",
+        "wait_pause",
         "remote",
         "follow",
         "held",
@@ -101,6 +104,20 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
     if fault == "pause":
         (root / "PAUSE").touch()
     with lock.open("rb") as busy:
+        if fault.startswith("wait"):
+            ref.fcntl.flock(busy, ref.fcntl.LOCK_EX)
+            start = subprocess.Popen
+
+            def launch(*args, **kwargs):
+                proc = start(*args, **kwargs)
+                if "/usr/bin/flock" in args[0]:
+                    if fault == "wait":
+                        ref.fcntl.flock(busy, ref.fcntl.LOCK_UN)
+                    else:
+                        (tmp_path / fault.split("_")[1].upper()).touch()
+                return proc
+
+            monkeypatch.setattr(subprocess, "Popen", launch)
         if fault == "busy":
             ref.fcntl.flock(busy, ref.fcntl.LOCK_EX)
 
@@ -121,6 +138,7 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
                 lock,
                 tmp_path,
                 on_capture=captured,
+                wait_capacity=fault.startswith("wait") or fault == "follow",
                 tests=("report", "pin") if "tests" in fault else None,
             )
 
@@ -131,7 +149,7 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
             assert result["merge"] == merge and result["local_tests"]["status"] == (
                 "held" if fault == "tests_held" else "matched"
             )
-        elif fault in ("none", "follow"):
+        elif fault in ("none", "follow", "wait"):
             assert check()["merge"] == merge
         else:
             with pytest.raises((PermissionError, BlockingIOError)):
