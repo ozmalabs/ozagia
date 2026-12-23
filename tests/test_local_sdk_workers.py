@@ -7,7 +7,45 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
-@pytest.mark.parametrize("fault", ["none", "extra", "changed", "missing"])
+def test_private_tree_preserves_checkout(tmp_path):
+    import subprocess
+    from ozagia.integrations.ozma import sdk_reverse_case as case
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-C",
+                tmp_path,
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ]
+        )
+
+    git("init", "-q", "--template=")
+    path = tmp_path / case.PATH
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"old\n")
+    git("add", "--", case.PATH)
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").decode().strip()
+    path.write_bytes(b"new\n")
+    git("add", "--", case.PATH)
+    patch = git("diff", "--cached")
+    tree = git("write-tree").decode().strip()
+    path.write_bytes(b"unrelated\n")
+    assert case.candidate_tree(tmp_path, base, patch, b"new\n") == tree
+    with pytest.raises(PermissionError):
+        case.candidate_tree(tmp_path, base, patch, b"wrong\n")
+    assert git("diff", "--cached") == patch and path.read_bytes() == b"unrelated\n"
+
+
+@pytest.mark.parametrize("fault", ["none", "extra", "changed", "missing", "tree"])
 def test_event_readback(tmp_path, monkeypatch, fault):
     from ozagia.integrations.ozma import sdk_events as events
     import difflib
@@ -53,6 +91,7 @@ def test_event_readback(tmp_path, monkeypatch, fault):
             independent_review=False,
             dispatch_authorized=False,
             preview=patch,
+            candidate_tree=head if fault == "none" else "d" * 40,
             rollback=events.case.checksum(before),
             negative_control=True,
             passed=[events.case.CASE] + [str(i) for i in range(12)],
@@ -64,8 +103,9 @@ def test_event_readback(tmp_path, monkeypatch, fault):
     if fault != "missing":
         prior = events.wake(tmp_path)
     rev = head
-    if fault == "changed":
-        after += b"different\n"
+    if fault in ("changed", "tree"):
+        if fault == "changed":
+            after += b"different\n"
         with pytest.raises(PermissionError):
             events.wake(tmp_path)
         return
@@ -73,6 +113,7 @@ def test_event_readback(tmp_path, monkeypatch, fault):
     if fault == "missing":
         assert result is None
     else:
+        assert result["candidate_tree_match"] == (fault == "none")
         assert result["preview_record"] == prior["record"] and result["exact_single_file"] == (
             fault == "none"
         )

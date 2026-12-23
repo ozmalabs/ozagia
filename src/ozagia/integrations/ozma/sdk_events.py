@@ -61,7 +61,15 @@ def readback(root, folder, revision, passed):
             parent,
             revision,
         )
+        tree = git(root, "rev-parse", revision + "^{tree}").decode().strip()
+        exact = paths == case.PATH.encode() + b"\0"
+        if exact and "candidate_tree" in old:
+            require(old["candidate_tree"] == tree)
         return dict(
+            candidate_tree_match=old.get("candidate_tree") == tree
+            if "candidate_tree" in old
+            else None,
+            integrated_tree=tree,
             preview_record=key,
             base=parent,
             revision=revision,

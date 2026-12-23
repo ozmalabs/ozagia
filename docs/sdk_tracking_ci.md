@@ -103,6 +103,11 @@ revision. Ozagia replays the saved patch against the parent, compares the
 committed bytes and test identities, and reports whether any other paths
 changed. `null` means there is no unique direct preview to compare. No
 local comparison establishes remote publication, hosted CI or acceptance.
+Preview also applies the patch to a temporary Git index using a private
+object store, verifies the staged bytes and path, records the candidate tree
+ID, and reverses the patch to the original tree. The source checkout's
+index and working files stay untouched. `candidate_tree_match` compares the
+integrated tree with that ID; older previews without a tree return `null`.
 
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`

@@ -323,7 +323,15 @@ def solo(root, *, preview=False):
                         )
                     )
                 case.reopen(folder, results)
+                require(current() == revision)
+                tree = case.candidate_tree(
+                    root,
+                    revision,
+                    (folder / "sdk-review.patch").read_bytes(),
+                    (folder / "proposal" / case.PATH).read_bytes(),
+                )
                 report.update(
+                    candidate_tree=tree,
                     passed=results[1]["passed"],
                     preview=(folder / "sdk-review.patch").read_text(),
                     negative_control=True,
