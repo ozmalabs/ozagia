@@ -101,6 +101,9 @@ class Vault:
         create=False,
         agent=None,
         eligible=None,
+        control=None,
+        activation=None,
+        clock=lambda: time.time_ns() // 1000000,
     ):
         directory = Path(directory)
         require(
@@ -113,6 +116,7 @@ class Vault:
         self.path = directory / "roles.sqlite"
         self.witness = witness
         self.agent, self.eligible = agent, eligible
+        self.control, self.activation, self.clock = control, activation, clock
         if witness is not None and hasattr(witness, "path"):
             require(
                 not witness.path.is_relative_to(directory)
@@ -120,10 +124,16 @@ class Vault:
             )
         self.scope, self.principal, self.stopped = scope, principal, stopped
         if create:
+            from ._authority_sdk.delta_ledger import Ledger
+
+            leases = directory / "role-leases.sqlite"
+            os.close(os.open(leases, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600))
+            Ledger(leases)
             os.close(os.open(self.path, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600))
             with self._db() as db:
                 db.executescript("""CREATE TABLE keys(scope TEXT,role TEXT,principal TEXT,public TEXT UNIQUE,
                     encrypted BLOB,PRIMARY KEY(scope,role),UNIQUE(scope,principal));
+                    CREATE TABLE activations(scope TEXT,role TEXT,receipt TEXT,PRIMARY KEY(scope,role));
                     CREATE TABLE audit(seq INTEGER PRIMARY KEY,request TEXT,scope TEXT,actor TEXT,
                     role TEXT,action TEXT,target TEXT,phase TEXT,at_ns INTEGER,UNIQUE(request,phase));""")
         with self._db() as db:
@@ -167,28 +177,45 @@ class Vault:
             require(self.agent is None or self.agent() is None)
             return self.principal()
         require(callable(self.agent) and callable(self.eligible))
-        actor = self.agent()
+        identity = self.agent()
+        require(type(identity) is dict)
+        actor = identity["agent"]
         require(label(actor))
         return actor
 
-    def _history(self):
-        active = {}
-        history = set()
-        for row in self.audit():
-            if row["phase"] != "completed":
-                continue
-            role = row["role"]
-            actor = row["actor"]
-            if row["action"] == "assume":
-                require(role not in active)
-                active[role] = (actor, row["request"], row["target"])
-                history.add((actor, role))
-            elif row["action"] == "release":
-                require(role in active and active[role][0] == actor)
-                del active[role]
-        return active, history
+    def _leases(self, pin):
+        from ._authority_sdk.delta_role_lease import RoleLeases
 
-    def assume(self, role, *, graph_pin):
+        path = self.path.parent / "role-leases.sqlite"
+        require(
+            path.resolve(strict=True) == path
+            and path.is_file()
+            and path.stat().st_nlink == 1
+            and path.stat().st_uid == os.geteuid()
+            and not path.stat().st_mode & 0o077
+        )
+
+        def policy():
+            rule = self.control()
+            require(rule["graph"] == pin and digest(self.public_graph()) == pin)
+            return dict(
+                rule,
+                scope=self.scope,
+                roles={r: ["inventory." + r] for r in KINDS if r != "operator"},
+                conflicts=[list(edge) for edge in CHECKS if "operator" not in edge],
+            )
+
+        return RoleLeases(
+            path,
+            scope=self.scope,
+            authenticate=self.agent,
+            policy=policy,
+            eligible=self.eligible,
+            stopped=self.stopped,
+            clock=self.clock,
+        )
+
+    def assume(self, role, *, graph_pin, ttl_ms, request_id):
         require(role in ("writer", "designation", "review"))
         pin = graph_pin()
 
@@ -196,39 +223,52 @@ class Vault:
             document = self.public_graph()
             require(digest(document) == pin and graph_pin() == pin)
             roles = resolve(document, self.scope)
-            require(
-                self.eligible(actor, role, pin) is True and actor != roles["operator"]["principal"]
+            require(actor != roles["operator"]["principal"])
+            leases = self._leases(pin)
+            receipt = leases.acquire(role, ttl_ms, request_id=request_id)
+            require(receipt["holder"]["agent"] == actor)
+            leases.fenced(receipt, "inventory." + role, lambda *_: None)
+            db.execute(
+                "INSERT OR REPLACE INTO activations VALUES(?,?,?)",
+                (self.scope, role, digest(receipt)),
             )
-            active, history = self._history()
-            require(role not in active)
-            for checker, subject in CHECKS:
-                if role in (checker, subject):
-                    other = subject if role == checker else checker
-                    require((actor, other) not in history)
-            return roles[role]["principal"]
+            return receipt
 
-        return self._access(role, "assume", pin, claim)
+        return self._access(role, "assume", digest([pin, request_id, ttl_ms]), claim)
 
-    def release(self, role):
+    def release(self, receipt, *, request_id):
+        role = receipt["role"]
         require(role in ("writer", "designation", "review"))
 
         def drop(db, actor):
-            active, _ = self._history()
-            require(role in active and active[role][0] == actor)
+            require(receipt["holder"]["agent"] == actor)
+            self._leases(receipt["graph"]).release(receipt, request_id=request_id)
+            db.execute(
+                "DELETE FROM activations WHERE scope=? AND role=? AND receipt=?",
+                (self.scope, role, digest(receipt)),
+            )
 
-        self._access(role, "release", digest([self.scope, role]), drop)
+        self._access(role, "release", digest(receipt), drop)
 
     def _holder(self, role, pin):
         actor = self._actor(role)
-        active, _ = self._history()
+        require(callable(self.activation))
+        receipt = deepcopy(self.activation(role))
         require(
-            role in active
-            and active[role][0] == actor
-            and active[role][2] == pin
-            and self.eligible(actor, role, pin) is True
-            and self._actor(role) == actor
+            type(receipt) is dict
+            and receipt["role"] == role
+            and receipt["holder"]["agent"] == actor
+            and receipt["graph"] == pin
         )
-        return active[role][1]
+        with self._db() as db:
+            require(
+                db.execute(
+                    "SELECT receipt FROM activations WHERE scope=? AND role=?", (self.scope, role)
+                ).fetchone()
+                == (digest(receipt),)
+            )
+        self._leases(pin).fenced(receipt, "inventory." + role, lambda *_: None)
+        return receipt["id"]
 
     def holder(self, role, pin):
         self.reconcile()

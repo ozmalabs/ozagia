@@ -172,17 +172,26 @@ assumption. The vault enforces conflicts in either direction for the lifetime
 of a scope, including after release, restart, and changes of session. Re-pin
 the graph after reviewing these edges; earlier graphs cannot be used unchanged.
 
-Bind `Vault.agent()` to the host-authenticated, stable agent ID across all
+Bind `Vault.agent()` to an authenticated SDK context with `agent`, `controller`,
+`session`, sorted nonempty `lineage` roots and `expiresAt` in Unix milliseconds.
+Include the stable agent ID across all
 sessions and credentials. Never use an agent-supplied name, role, PID, session
-or model as identity. Map aliases to one ID. `eligible(agent, role, graph_pin)`
-must independently authorize the assignment and rechecks. No agent callback
+or model as identity. Map aliases to one ID. `eligible(agent, role, epoch)`
+must return an independently authorized expiry in milliseconds. `control()`
+supplies `epoch`, `graph` pin, `control` revision, `maxTtl` and `expiresAt`.
+No agent callback
 means no agent assumptions are possible. Keep the human operator context
 separate (`agent()` returns `None`). Use one shared vault and witness per
 scope. A separate vault cannot detect assignments made elsewhere.
 
-Call `assume(role, graph_pin=current_pin)` before work and `release(role)` at
+Call `assume(role, graph_pin=current_pin, ttl_ms=duration, request_id=id)`
+and retain the returned SDK receipt in the authenticated session. Supply it
+through `activation(role)`. Call `release(receipt, request_id=release_id)` at
 handoff. One active agent holds each role. The witnessed history retains
-previous assignments. `assumed_principal(role, pin)` resolves the effective
+previous assignments. Preserve `role-leases.sqlite` with the vault; never
+reinitialize it to bypass missing history. The SDK retains controller, agent
+and lineage exclusions after expiry. Earlier unbounded vaults require an
+independent migration review before use. `assumed_principal(role, pin)` resolves the effective
 principal for the authenticated holder. Pass `holder=vault.holder` to the
 graph-backed provider. Decisions and independent inspection recheck the same
 assignment across verification. Writer leases bind to the exact assignment
