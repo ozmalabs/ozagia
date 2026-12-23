@@ -455,7 +455,7 @@ def _tracking(root):
     return git(root, "rev-parse", "--verify", "refs/remotes/origin/main").decode().strip()
 
 
-def _discover(root, event):
+def _discover(root, event, hosted=None):
     from ozagia.core import sdk_tracking_ci, consumer_intake
     from ozagia.core.media_delivery import git
 
@@ -490,10 +490,47 @@ def _discover(root, event):
         result = sdk_tracking_ci.discover_revision(revision, guard)
     except (ValueError, OSError, subprocess.SubprocessError, consumer_intake.InputChanged) as exc:
         result = dict(status="held", verified=False, reason=reason, error=type(exc).__name__)
+    if hosted:
+        state, plan, pin = hosted
+        evidence = dict(status="held", verified=False, reason="discovery incomplete")
+        if result["status"] == "review_required":
+
+            def check_local(tip):
+                guard()
+                require(tip == revision)
+
+            try:
+                report = sdk_tracking_ci.hosted(
+                    Path(state).absolute(),
+                    plan_path=Path(plan).absolute(),
+                    pin=pin,
+                    check_local=check_local,
+                )
+                check_local(report["revision"])
+                require(
+                    report["verified"] is True and sorted(result["runs"].values()) == report["runs"]
+                )
+                evidence = dict(report, status="passed")
+            except (
+                ValueError,
+                OSError,
+                subprocess.SubprocessError,
+                consumer_intake.InputChanged,
+                IndexError,
+            ) as exc:
+                evidence = dict(
+                    status="held",
+                    verified=False,
+                    reason="reviewed hosted comparison unavailable",
+                    error=type(exc).__name__,
+                )
+        event = dict(event, hosted_ci=evidence)
     return dict(event, ci_discovery=result)
 
 
-def _listen(root, stream, *, prepare=False, review_dir=None, discover=False, **options):
+def _listen(
+    root, stream, *, prepare=False, review_dir=None, discover=False, hosted=None, **options
+):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
@@ -501,7 +538,7 @@ def _listen(root, stream, *, prepare=False, review_dir=None, discover=False, **o
         if prepare:
             result = _prepare(root, result, review_dir)
         if discover:
-            result = _discover(root, result)
+            result = _discover(root, result, hosted)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -547,7 +584,15 @@ def watch(root, *, standby=False, **options):
 
 
 def _watch(
-    root, *, media=None, ozmaos=None, ozagia=None, prepare=False, review_dir=None, discover=False
+    root,
+    *,
+    media=None,
+    ozmaos=None,
+    ozagia=None,
+    prepare=False,
+    review_dir=None,
+    discover=False,
+    hosted=None,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -646,7 +691,7 @@ def _watch(
                             if prepare:
                                 result = _prepare(root, result, review_dir)
                             if discover:
-                                result = _discover(root, result)
+                                result = _discover(root, result, hosted)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)

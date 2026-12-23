@@ -639,7 +639,10 @@ def test_private_storage_candidate(tmp_path, monkeypatch):
         prepare(lambda *_: pytest.fail())
 
 
-@pytest.mark.parametrize("fault", ["none", "local", "moved", "offline", "stop"])
+@pytest.mark.parametrize(
+    "fault",
+    ["none", "local", "moved", "offline", "stop", "wrong_runs", "wrong_tip", "pin", "missing"],
+)
 def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
     from ozagia.core import media_delivery, sdk_tracking_ci
     from ozagia.integrations.ozma import sdk_events
@@ -659,16 +662,37 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
         if fault == "offline":
             raise OSError()
         guard()
-        return dict(status="review_required", verified=False)
+        return dict(
+            status="held" if fault == "missing" else "review_required",
+            verified=False,
+            runs={"workflow": 123},
+        )
+
+    hosted = []
+
+    def compare(state, *, plan_path, pin, check_local):
+        hosted.append(state)
+        assert plan_path == tmp_path / "plan" and pin == "review"
+        if fault == "pin":
+            raise ValueError("mismatched review")
+        check_local("b" * 40 if fault == "wrong_tip" else rev)
+        return dict(verified=True, revision=rev, runs=[456 if fault == "wrong_runs" else 123])
+
+    monkeypatch.setattr(sdk_tracking_ci, "hosted", compare)
 
     monkeypatch.setattr(media_delivery, "git", git)
     monkeypatch.setattr(sdk_events, "git_inputs", lambda root: {root / "STOP"})
     monkeypatch.setattr(sdk_tracking_ci, "discover_revision", read)
     if fault == "stop":
         (tmp_path / "STOP").touch()
-    result = sdk_events._discover(tmp_path, dict(status="passed", revision=rev))
+    result = sdk_events._discover(
+        tmp_path, dict(status="passed", revision=rev), (tmp_path, tmp_path / "plan", "review")
+    )
     assert result["status"] == "passed" and not result["ci_discovery"]["verified"]
-    assert result["ci_discovery"]["status"] == ("review_required" if fault == "none" else "held")
+    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin")
+    assert result["ci_discovery"]["status"] == ("review_required" if ready else "held")
+    assert hosted == ([tmp_path] if ready else [])
+    assert result["hosted_ci"]["verified"] == (fault == "none")
     assert calls == ([] if fault in ("local", "stop") else [rev])
 
 

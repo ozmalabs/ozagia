@@ -303,6 +303,14 @@ match `refs/remotes/origin/main`. The listener never fetches Git refs.
 `--watch` notices changes to the tracking ref. A missing credential, changed
 revision or unavailable network holds `ci_discovery` separately. A later
 `wake` can refresh the metadata while reusing completed local checks.
+
+With `--discover-ci`, add `--hosted-ci STATE PLAN PIN` to compare the
+discovered inventory with separately reviewed evidence on the same event.
+The listener checks the tracking revision, watcher record, complete run
+IDs and pinned results. A missing or incorrect plan holds `hosted_ci`
+without discarding the local result. The pin must come from independent
+review. No pins are derived from discovery. Send another `wake` after CI
+finishes; a foreground Git watch does not poll the hosted service.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the
