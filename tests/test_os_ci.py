@@ -3,6 +3,53 @@ from ozagia.integrations.ozma import os_ci as ci
 
 
 @pytest.mark.parametrize(
+    "fault", ["none", "paused", "moved", "local", "cancelled", "timeout", "invalid_run"]
+)
+def test_event_inventory(tmp_path, monkeypatch, fault):
+    import subprocess
+    from ozagia.integrations.ozma import sdk_events
+    from ozagia.core import media_delivery
+
+    root = tmp_path / "sdk"
+    root.mkdir()
+    osroot = tmp_path / "os"
+    osroot.mkdir()
+    calls = []
+    event = dict(
+        revision="a" * 40,
+        status="passed",
+        ozmaos=dict(status="held" if fault == "local" else "passed", revision="b" * 40),
+    )
+
+    def git(path, *args):
+        if path == root:
+            return b"a" * 40
+        return b"c" * 40 if calls and fault == "moved" else b"b" * 40
+
+    def read(cmd, **kwargs):
+        assert (
+            cmd[:6] == ["gh", "run", "view", "123", "-R", "github.com/ozmalabs/ozmaos"]
+            and kwargs["timeout"] == 45
+        )
+        calls.append(cmd)
+        if fault == "timeout":
+            raise subprocess.TimeoutExpired(cmd, 45)
+        return b"{}"
+
+    monkeypatch.setattr(subprocess, "check_output", read)
+    monkeypatch.setattr(media_delivery, "git", git)
+    monkeypatch.setattr(sdk_events, "git_inputs", lambda path: {path / "PAUSE"})
+    monkeypatch.setattr(ci, "inspect", lambda row, **kwargs: dict(verified=fault != "cancelled"))
+    if fault == "paused":
+        (osroot / "PAUSE").touch()
+    result = sdk_events._os_inventory(
+        root, event, osroot, ["main", "push", "-x" if fault == "invalid_run" else "123", "1"]
+    )
+    assert result["os_ci"]["verified"] == (fault == "none") and result["status"] == "passed"
+    assert bool(calls) == (fault not in ("paused", "local", "invalid_run"))
+
+
+@pytest.mark.parametrize(
     "fault",
     [
         "none",

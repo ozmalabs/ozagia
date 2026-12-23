@@ -638,7 +638,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--review-dir',help='with --prepare-storage, export a detached two-commit checkout under an existing private directory')
     ap.add_argument('--discover-ci',action='store_true',help='with SDK events or watch, read GitHub push metadata when HEAD matches origin/main')
     ap.add_argument('--hosted-ci',nargs=3,metavar=('STATE','PLAN','PIN'),help='with --discover-ci, compare separately reviewed SDK evidence and watcher records')
+    ap.add_argument('--os-ci',nargs=4,metavar=('BRANCH','EVENT','RUN','ATTEMPT'),help='with --ozmaos, read the exact Rust Core job inventory')
     args = ap.parse_args(argv)
+    if args.os_ci and not args.ozmaos:
+        ap.error('--os-ci requires --ozmaos')
     if args.hosted_ci and not args.discover_ci:
         ap.error('--hosted-ci requires --discover-ci')
     if args.discover_ci and not (args.events or args.watch):
@@ -723,10 +726,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             if args.watch:
                 from ozagia.integrations.ozma.sdk_events import watch
-                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci,hosted=args.hosted_ci)
+                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci,hosted=args.hosted_ci,os_ci=args.os_ci)
             if args.events:
                 from ozagia.integrations.ozma.sdk_events import listen
-                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci,hosted=args.hosted_ci)
+                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci,hosted=args.hosted_ci,os_ci=args.os_ci)
             report = solo(args.root, preview=args.preview_reverse)
         except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
             print(f"SDK self-check incomplete: {exc}", file=sys.stderr)

@@ -337,6 +337,12 @@ then runs the pinned strict validators from a temporary source projection.
 Missing, duplicate, expired and changed evidence holds the comparison.
 Incomplete-attempt diagnostics are excluded. Report validation does not
 qualify a deployment or issue a lease.
+
+For a listener already using `--ozmaos CHECKOUT`, add
+`--os-ci BRANCH EVENT RUN ATTEMPT` to read the complete current job
+inventory on an SDK event. It must match the locally checked OS revision.
+An unavailable or cancelled run holds `os_ci` separately. This option
+does not download the artifact matrix or start a retry.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

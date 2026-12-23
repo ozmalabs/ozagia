@@ -120,6 +120,46 @@ def inspect(row, *, revision, branch, event, number, attempt):
     )
 
 
+def hosted(revision, coordinates, guard):
+    import os
+    import subprocess
+    import tempfile
+    from ozagia.core.consumer_intake import parse
+
+    branch, event, run, attempt = coordinates
+    require(
+        event in ("push", "pull_request")
+        and re.fullmatch("[1-9][0-9]{0,18}", run)
+        and re.fullmatch("[1-9][0-9]{0,3}", attempt)
+    )
+    guard()
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = subprocess.check_output(
+            [
+                "gh",
+                "run",
+                "view",
+                run,
+                "-R",
+                "github.com/ozmalabs/ozmaos",
+                "--json",
+                "attempt,conclusion,databaseId,event,headBranch,headSha,jobs,name,status,url,workflowDatabaseId",
+            ],
+            cwd=tmp,
+            timeout=45,
+            env=dict(os.environ, GH_PROMPT_DISABLED="1", GH_HOST="github.com"),
+        )
+    guard()
+    return inspect(
+        parse(raw),
+        revision=revision,
+        branch=branch,
+        event=event,
+        number=int(run),
+        attempt=int(attempt),
+    )
+
+
 if __name__ == "__main__":
     import argparse
     import json
