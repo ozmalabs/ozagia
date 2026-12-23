@@ -7,6 +7,49 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("mode", ["missing", "changed", "pass"])
+def test_storage_dependency(tmp_path, monkeypatch, mode):
+    from ozagia.integrations.ozma import sdk_events as events
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    rev = "c" * 40
+    files = {**m.retention.FILES, m.retention.TEST_PATH: m.retention.REVERSE_TEST}
+    calls = []
+
+    def git(root, cmd, *args):
+        if cmd == "ls-tree":
+            return b"" if mode == "missing" else b"changed"
+        return rev.encode()
+
+    def solo(*a, **kw):
+        calls.append("roles")
+        return dict(
+            status="passed",
+            revision=rev,
+            consumer={},
+            files=files,
+            acceptance=None,
+            dispatch_authorized=False,
+            independent_review=False,
+        )
+
+    def storage(root, revision, current):
+        assert current() == revision == rev and calls == ["roles"]
+        calls.append("storage")
+        return dict(status="passed", revision=rev)
+
+    monkeypatch.setattr(m.retention.migration_delivery, "original", git)
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=files))
+    monkeypatch.setattr(m, "solo", solo)
+    if mode == "pass":
+        monkeypatch.setattr(events, "storage_check", storage)
+    r = events.wake(tmp_path)
+    assert r["status"] == ("held" if mode == "changed" else "passed")
+    assert (r["storage"] is None) == (mode == "missing")
+    assert events.wake(tmp_path) == dict(r, reused=True)
+    assert calls == (["roles", "storage"] if mode == "pass" else ["roles"])
+
+
 def test_event_owner_release(tmp_path, monkeypatch):
     from io import StringIO
     from ozagia.integrations.ozma import sdk_events as events
