@@ -177,6 +177,31 @@ def retry_control(model, revision_field=False):
 
 EFFECT_BLOB = "bae48b78021afe81f18a5b92aed1a4ef7356aa29"
 REVOCATION_BLOB = "1eba08e12ac0cbd02b75e776c95b475459d211cb"
+HEAD_BLOB = "382e0babf56c455783b11e898141dc32fa08817c"
+HEAD_TEST = MODULE + ".StorageSupplement.test_retry_preserves_newer_head"
+HEAD_CASE = """
+    def test_retry_preserves_newer_head(self):
+        self.seed()
+        self.assertEqual(self.store.commit('a', 'next', 'item', '1', b'y'), ('committed', '2'))
+        try:
+            self.seed()
+        except Refused as exc:
+            self.fail(f'exact retry failed after update: {exc}')
+        self.assertEqual(self.store.page('a', None), ((('item', '2'),), None))
+        self.assertEqual(self.store.commit('a', 'last', 'item', '2', b'z'), ('committed', '3'))
+"""
+
+
+def restore_old_head(model):
+    old = b"            return outcome\n"
+    require(model.count(old) == 1)
+    return model.replace(
+        old,
+        b"            if outcome[0] == 'committed':\n                self.heads[item] = outcome[1]\n"
+        + old,
+    )
+
+
 REVOCATION_TEST = MODULE + ".StorageSupplement.test_exact_retry_after_revocation"
 REVOCATION_CASE = """
     def test_exact_retry_after_revocation(self):
@@ -257,7 +282,10 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
     extending = storage["files"][TARGET] == ITEM_BLOB
-    if storage["files"][TARGET] == EFFECT_BLOB:
+    if storage["files"][TARGET] == REVOCATION_BLOB:
+        test, addition, kind = HEAD_TEST, HEAD_CASE, "retry-preserves-head"
+        changed = restore_old_head(model)
+    elif storage["files"][TARGET] == EFFECT_BLOB:
         test, addition, kind = REVOCATION_TEST, REVOCATION_CASE, "revoked-exact-retry"
         changed = revoked_retry(model)
     elif extending:
@@ -370,6 +398,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         ITEM_BLOB: ("item_check", ITEM_TEST),
         EFFECT_BLOB: ("effect_check", ITEM_TEST),
         REVOCATION_BLOB: ("revocation_check", REVOCATION_TEST),
+        HEAD_BLOB: ("head_check", HEAD_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -510,6 +539,7 @@ def propose(root, revision, current, storage):
             ITEM_BLOB,
             EFFECT_BLOB,
             REVOCATION_BLOB,
+            HEAD_BLOB,
         ):
             require(
                 control["failed_tests"] == [TEST]
@@ -523,6 +553,7 @@ def propose(root, revision, current, storage):
                 ITEM_BLOB,
                 EFFECT_BLOB,
                 REVOCATION_BLOB,
+                HEAD_BLOB,
             ):
                 changed = retry_control(model)
                 result = run(True)
@@ -539,6 +570,7 @@ def propose(root, revision, current, storage):
                     ITEM_BLOB,
                     EFFECT_BLOB,
                     REVOCATION_BLOB,
+                    HEAD_BLOB,
                 ):
                     changed = retry_control(model, True)
                     result = run(True)
@@ -546,19 +578,24 @@ def propose(root, revision, current, storage):
                     extra["revision_check"] = dict(followup, detected=[REVISION_TEST])
                     scan = contract_scan(root, revision, current, folder, model, baseline["tests"])
                     extra["contract_scan"] = scan
-                    if storage["files"][TARGET] in (ITEM_BLOB, EFFECT_BLOB, REVOCATION_BLOB):
+                    if storage["files"][TARGET] in (
+                        ITEM_BLOB,
+                        EFFECT_BLOB,
+                        REVOCATION_BLOB,
+                        HEAD_BLOB,
+                    ):
                         require(
                             scan["status"] == "observed" and scan["detected"]["item"] == [ITEM_TEST]
                         )
                         extra["item_check"] = dict(followup, detected=[ITEM_TEST])
-                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB):
+                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB, HEAD_BLOB):
                             changed = effect_control(model)
                             result = run(True)
                             require(
                                 result["failed_tests"] == [ITEM_TEST] and result["failures"] == 1
                             )
                             extra["effect_check"] = dict(followup, detected=[ITEM_TEST])
-                            if storage["files"][TARGET] == REVOCATION_BLOB:
+                            if storage["files"][TARGET] in (REVOCATION_BLOB, HEAD_BLOB):
                                 changed = revoked_retry(model)
                                 result = run(True)
                                 require(
@@ -568,6 +605,18 @@ def propose(root, revision, current, storage):
                                 extra["revocation_check"] = dict(
                                     followup, detected=[REVOCATION_TEST]
                                 )
+                                if storage["files"][TARGET] == HEAD_BLOB:
+                                    changed = restore_old_head(model)
+                                    result = run(True)
+                                    require(
+                                        result["failed_tests"] == [HEAD_TEST]
+                                        and result["failures"] == 1
+                                    )
+                                    extra["head_check"] = dict(followup, detected=[HEAD_TEST])
+                                else:
+                                    extra["head_check"] = retry_proposal(
+                                        root, revision, current, storage, folder, original, model
+                                    )
                             else:
                                 extra["revocation_check"] = retry_proposal(
                                     root, revision, current, storage, folder, original, model
