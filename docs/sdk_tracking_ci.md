@@ -67,6 +67,21 @@ the integration commit. Reopening completed records does not rerun tests.
 This checks one file; the host remains responsible for authenticating the
 independent reviewer and reconciling the complete merged tree and CI.
 
+### Local SDK workers
+
+Under the shared heavy lock, run `python -IB -m
+ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
+using absolute paths. Use an empty mode-0700 directory outside watcher state
+for the first run; reuse it on restart. The local mock registry assigns each
+worker one role. Separate processes use SDK leases to project reviewed Git
+paths, run the 12 pinned role tests in a network-isolated Linux sandbox, then
+compare the saved push capture. The Worklist records selections and parent
+results. Reopening rechecks the inputs without repeating completed jobs.
+STOP or PAUSE in either directory holds work. Inspect interrupted records
+before retrying. The mock registry is only for local evidence; controller
+labels are simulated. No portfolio acceptance, membership grant, production
+identity, network access or SDK checkout write is required.
+
 For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
 checks ancestry from the reviewed renewal merge and compares exact Git blob
 IDs and modes for the role lease, ledger, lease tests, schema and specification.
