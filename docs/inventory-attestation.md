@@ -115,6 +115,21 @@ graph and pin its digest and operator public key outside the vault. The graph
 links each principal to a scoped role, one permitted record kind and a public
 verification key. Changing these relationships requires fresh review.
 
+Preview the exact graph-bound delegation in a trusted operator terminal:
+
+```
+python -IB -m ozagia.integrations.ozma.operator_delegation ROOT CONFIG --vault DIRECTORY --witness AUDIT_DIRECTORY --graph-pin GRAPH_DIGEST --principal OPERATOR --operator-key PUBLIC_HEX
+```
+
+Use the configuration described below without `principals` or `records`.
+The operator name is an assertion checked against the pinned graph. Possession
+of the role unlock is required to sign. Review all fields separately, then
+use the same command with `--sign-reviewed-digest DIGEST` only for that exact
+decision. Enter the passphrase at the hidden prompt, never in command arguments.
+The command honors the portfolio and vault STOP/PAUSE markers. It never
+installs the output or advances a checkpoint. Do not mix Unix custody arguments
+with graph mode. For programmatic callers:
+
 Use `prepare(..., accounts=None, role_graph=vault.public_graph())` with the
 configuration below minus `principals` and `records`. Use `issue_vault` for
 operator signing; `sign_inventory` accepts `vault`, `graph_pin`, and `unlock`
@@ -147,6 +162,34 @@ This local log covers API operations. Someone with filesystem access can copy
 ciphertext or alter a local log. Retain independent audit copies and protect
 the unlock path; this backend cannot guarantee logging of direct file access.
 No enrollment, operational grant or automatic activation occurs on import.
+
+### Assuming a role and separating checks
+
+Role principals identify signing positions. An agent is a separate identity.
+The graph records `checks` edges between the reviewer and writer, reviewer and
+designator, and designator and writer. The operator remains outside agent
+assumption. The vault enforces conflicts in either direction for the lifetime
+of a scope, including after release, restart, and changes of session. Re-pin
+the graph after reviewing these edges; earlier graphs cannot be used unchanged.
+
+Bind `Vault.agent()` to the host-authenticated, stable agent ID across all
+sessions and credentials. Never use an agent-supplied name, role, PID, session
+or model as identity. Map aliases to one ID. `eligible(agent, role, graph_pin)`
+must independently authorize the assignment and rechecks. No agent callback
+means no agent assumptions are possible. Keep the human operator context
+separate (`agent()` returns `None`). Use one shared vault and witness per
+scope. A separate vault cannot detect assignments made elsewhere.
+
+Call `assume(role, graph_pin=current_pin)` before work and `release(role)` at
+handoff. One active agent holds each role. The witnessed history retains
+previous assignments. `assumed_principal(role, pin)` resolves the effective
+principal for the authenticated holder. Pass `holder=vault.holder` to the
+graph-backed provider. Decisions and independent inspection recheck the same
+assignment across verification. Writer leases bind to the exact assignment
+receipt. Releasing and reclaiming the role invalidates the previous lease;
+release the resource lease before handing over the role. An independently
+authorized different agent must assume each checking role. The vault cannot
+establish agent independence if the host lets an agent mint new identities.
 
 ### Alternative: operator root and separate Unix custodians
 
