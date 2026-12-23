@@ -4,6 +4,48 @@ import pytest
 from ozagia.core import bootstrap_review, review_portfolio, sdk_tracking_ci as ci
 
 
+@pytest.mark.parametrize("fault", ["none", "pause", "attempt", "moved", "pin"])
+def test_hosted_read_uses_only_pinned_attempts(tmp_path, monkeypatch, fault):
+    import subprocess
+
+    calls = []
+    monkeypatch.setattr(ci.sdk_tip, "tracking", lambda state: state / "ref")
+    monkeypatch.setattr(
+        ci.sdk_tip, "observe", lambda _: ci.REVISION if not calls or fault != "moved" else "b" * 40
+    )
+
+    def read(cmd, **opts):
+        assert cmd[:3] == ["gh", "run", "view"] and cmd[4:7] == [
+            "-R",
+            "github.com/ozmalabs/ozma-sdk",
+            "--json",
+        ]
+        assert opts["timeout"] == 45 and opts["env"]["GH_HOST"] == "github.com"
+        calls.append(int(cmd[3]))
+        if fault == "pause":
+            (tmp_path / "PAUSE").touch()
+        return json.dumps(
+            dict(databaseId=calls[-1], attempt=2 if fault == "attempt" else 1, headSha=ci.REVISION)
+        ).encode()
+
+    monkeypatch.setattr(subprocess, "check_output", read)
+
+    def reconcile(state, capture, **opts):
+        assert state == tmp_path and capture.parent != tmp_path
+        assert [r["databaseId"] for r in json.loads(capture.read_text())] == sorted(
+            r[1] for r in ci.WORKFLOWS.values()
+        )
+        return "checked"
+
+    monkeypatch.setattr(ci, "reconcile", reconcile)
+    if fault == "none":
+        assert ci.hosted(tmp_path) == "checked"
+    else:
+        with pytest.raises((ValueError, PermissionError, ci.consumer_intake.InputChanged)):
+            ci.hosted(tmp_path, pin="wrong" if fault == "pin" else None)
+        assert len(calls) == (0 if fault == "pin" else 1)
+
+
 def test_capture_requires_exact_revision_and_complete_reviewed_results(monkeypatch):
     rows = [dict(databaseId=n) for n in range(4)]
 

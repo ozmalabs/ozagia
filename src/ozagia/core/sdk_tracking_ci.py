@@ -217,22 +217,91 @@ def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
     return dict(report, snapshot=V79, record=before[1], portfolio_packet=before[0])
 
 
+def hosted(state, *, plan_path=None, pin=None, diagnose=False):
+    """Fetch only reviewed SDK workflow attempts. Never derive a review pin from the response."""
+    import json
+    import os
+    import subprocess
+    import tempfile
+
+    state = Path(state).resolve(strict=True)
+    revision = sdk_tip.observe(sdk_tip.tracking(state))
+
+    def guard():
+        if any(
+            os.path.lexists(folder / name)
+            for folder in (state, state.parent)
+            for name in ("STOP", "PAUSE")
+        ):
+            raise PermissionError("SDK CI read paused")
+        if sdk_tip.observe(sdk_tip.tracking(state)) != revision:
+            raise consumer_intake.InputChanged("SDK tracking ref moved")
+
+    guard()
+    if plan_path is None and pin is None:
+        _, profile = reviewed(revision)
+    elif plan_path is not None and pin is not None:
+        raw = consumer_intake.load(plan_path)
+        if not raw:
+            raise ValueError("missing SDK CI review")
+        _, profile = reviewed_input(consumer_intake.parse(raw), pin, revision)
+    else:
+        raise ValueError("review and independent pin required together")
+    fields = "attempt,conclusion,databaseId,event,headBranch,headSha,jobs,name,status,url,workflowDatabaseId"
+    with tempfile.TemporaryDirectory() as tmp:
+        rows = []
+        for number in sorted(item[1] for item in profile.values()):
+            guard()
+            raw = subprocess.check_output(
+                [
+                    "gh",
+                    "run",
+                    "view",
+                    str(number),
+                    "-R",
+                    "github.com/ozmalabs/ozma-sdk",
+                    "--json",
+                    fields,
+                ],
+                cwd=tmp,
+                timeout=45,
+                env=dict(os.environ, GH_PROMPT_DISABLED="1", GH_HOST="github.com"),
+            )
+            row = consumer_intake.parse(raw)
+            if row["databaseId"] != number or row["headSha"] != revision or row["attempt"] != 1:
+                raise ValueError("unexpected SDK workflow attempt")
+            rows.append(row)
+        guard()
+        capture = Path(tmp).resolve() / "capture.json"
+        capture.write_text(json.dumps(rows, sort_keys=True))
+        result = reconcile(state, capture, plan_path=plan_path, pin=pin, diagnose=diagnose)
+        guard()
+        return result
+
+
 if __name__ == "__main__":
     import argparse
     import json
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("state", type=Path)
-    parser.add_argument("capture", type=Path)
+    parser.add_argument("capture", type=Path, nargs="?")
+    parser.add_argument(
+        "--hosted",
+        action="store_true",
+        help="read the pinned SDK runs using gh instead of a saved capture",
+    )
     parser.add_argument("--review", type=Path)
     parser.add_argument("--review-pin")
     parser.add_argument("--diagnose-failure", action="store_true")
     args = parser.parse_args()
+    if args.hosted == bool(args.capture):
+        parser.error("choose one capture file or --hosted")
     print(
         json.dumps(
-            reconcile(
+            (hosted if args.hosted else reconcile)(
                 args.state.absolute(),
-                args.capture.absolute(),
+                *([] if args.hosted else [args.capture.absolute()]),
                 plan_path=args.review.absolute() if args.review else None,
                 pin=args.review_pin,
                 diagnose=args.diagnose_failure,

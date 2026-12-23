@@ -149,6 +149,14 @@ one correction when the control, test, exception and both source locations
 match. Ozagia repeats the controls, reruns normal tests and checks the caller
 collision. `proposal.attempts` records each candidate digest and failures.
 Unrecognized exceptions hold the proposal.
+
+For a live read of the reviewed SDK push, replace the capture filename in
+`python -m ozagia.core.sdk_tracking_ci STATE CAPTURE` with `--hosted`.
+This option uses an authenticated `gh` to fetch the exact run IDs for the
+tracking revision, checks the saved review digest and reconciles a temporary
+capture against the watcher. Keep `--review` and `--review-pin` for revisions
+without a built-in profile. It never creates a review from fetched results.
+Offline reconciliation still works without network access or credentials.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the
