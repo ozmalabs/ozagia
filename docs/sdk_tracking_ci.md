@@ -109,6 +109,14 @@ ID, and reverses the patch to the original tree. The source checkout's
 index and working files stay untouched. `candidate_tree_match` compares the
 integrated tree with that ID; older previews without a tree return `null`.
 
+For a trusted checkout already at the single-file reviewer-first change,
+`ozagia check --sdk-roles --rehearse` reconstructs the prior proposal from
+the direct parent. Only an exact tree match advances a private detached HEAD
+under `.ozagia/sdk-rehearsals`. The command rechecks the resulting revision
+and rolls a separate scratch ref back to the parent. Reruns reuse saved jobs.
+The original checkout must retain both commits. The rehearsal requires the
+default local state directory and never publishes or modifies a source ref.
+
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state

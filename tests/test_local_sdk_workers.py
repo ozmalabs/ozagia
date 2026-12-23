@@ -7,6 +7,80 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+def test_private_rehearsal_resume(tmp_path, monkeypatch):
+    import subprocess
+    from ozagia.integrations.ozma import sdk_integration as job
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+
+    def git(*args):
+        return (
+            subprocess.check_output(
+                [
+                    "git",
+                    "-C",
+                    tmp_path,
+                    "-c",
+                    "user.name=test",
+                    "-c",
+                    "user.email=t@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                    *args,
+                ]
+            )
+            .decode()
+            .strip()
+        )
+
+    git("init", "-q", "--template=")
+    path = tmp_path / job.case.PATH
+    path.parent.mkdir(parents=True)
+    for version in ("base", "new"):
+        path.write_text(version + "\n")
+        git("add", "--", job.case.PATH)
+        git("commit", "-qm", version)
+    head = git("rev-parse", "HEAD")
+    parent = git("rev-parse", "HEAD^")
+    tree = git("rev-parse", "HEAD^{tree}")
+    path.write_text("pending\n")
+    monkeypatch.setattr(
+        m.retention,
+        "compare",
+        lambda root, rev: dict(
+            files=m.retention.FILES if rev == parent else {job.case.PATH: m.retention.REVERSE_TEST}
+        ),
+    )
+    calls = []
+
+    def wake(root):
+        assert root != tmp_path
+        current = job.git(root, "rev-parse", "HEAD").decode().strip()
+        calls.append(current)
+        if current == parent:
+            return dict(status="passed", task="preview", candidate_tree=tree)
+        if len(calls) == 2:
+            raise InterruptedError()
+        return dict(
+            status="passed",
+            readback=dict(candidate_tree_match=True, exact_single_file=True, integrated_tree=tree),
+        )
+
+    monkeypatch.setattr(job.sdk_events, "wake", wake)
+    with pytest.raises(InterruptedError):
+        job.rehearse(tmp_path)
+    assert job.rehearse(tmp_path)["rollback_revision"] == parent
+    assert not job.rehearse(tmp_path)["published"]
+    assert (
+        calls == [parent, head, head, head]
+        and git("rev-parse", "HEAD") == head
+        and path.read_text() == "pending\n"
+    )
+    (tmp_path / "PAUSE").touch()
+    with pytest.raises(PermissionError):
+        job.rehearse(tmp_path)
+
+
 def test_private_tree_preserves_checkout(tmp_path):
     import subprocess
     from ozagia.integrations.ozma import sdk_reverse_case as case
