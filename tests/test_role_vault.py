@@ -67,6 +67,71 @@ def release(vault, state, role):
 
 
 @pytest.mark.parametrize(
+    "fault", ["none", "expired", "same_controller", "ttl", "stale", "edited", "missing", "stop"]
+)
+def test_witnessed_transfer(tmp_path, fault):
+    from ozagia.integrations.ozma.role_transfer import inspect_transfer
+    from contextlib import closing
+    import sqlite3
+
+    reopen, state, _ = setup_vault(tmp_path)
+    state.update(agent="one", actor="writer")
+    vault = reopen()
+    pin = lambda: state["pin"]
+
+    def claim(name):
+        receipt = vault.assume("writer", graph_pin=pin, ttl_ms=20, request_id=name)
+        state["receipts"]["writer"] = receipt
+        return receipt
+
+    first = claim("first")
+    old = vault.renew(first, graph_pin=pin, ttl_ms=20, request_id="renew")
+    state["receipts"]["writer"] = old
+    state["agent"] = "two"
+    with pytest.raises(PermissionError):
+        claim("overlap")
+    state["agent"] = "one"
+    if fault == "expired":
+        state["now"] += 21
+    else:
+        release(vault, state, "writer")
+    state["agent"] = "two"
+    if fault == "same_controller":
+        state["controller"] = "control.one"
+    current = claim("second")
+    vault = reopen()
+    assert claim("second") == current
+    if fault == "stop":
+        state["stop"] = True
+    if fault == "stale":
+        old = first
+    if fault in ("edited", "missing"):
+        with closing(sqlite3.connect(tmp_path / "store/role-leases.sqlite")) as db, db:
+            if fault == "edited":
+                db.execute("UPDATE role_requests SET fingerprint='bad' WHERE request='second'")
+            else:
+                db.execute('DELETE FROM delta_ledger WHERE ref LIKE \'%"action":"release"%\'')
+
+    def inspect():
+        return inspect_transfer(
+            vault, old, current, graph_pin=pin, ttl_ms=19 if fault == "ttl" else 20
+        )
+
+    if fault != "none":
+        with pytest.raises(PermissionError):
+            inspect()
+        return
+    report = inspect()
+    assert report["generation"] == 2 and not report["live_handover"] and report == inspect()
+    release(vault, state, "writer")
+    state["agent"] = "one"
+    restored = claim("restored")
+    assert (
+        inspect_transfer(reopen(), current, restored, graph_pin=pin, ttl_ms=20)["generation"] == 3
+    )
+
+
+@pytest.mark.parametrize(
     "fault", ["none", "actor", "pin", "password", "purpose", "stop", "rotation", "interrupt"]
 )
 def test_vault_access(tmp_path, fault):
