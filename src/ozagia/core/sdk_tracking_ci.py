@@ -3,7 +3,6 @@
 from pathlib import Path
 import re
 from ozagia.core import consumer_intake, delivery_ci, sdk_tip, sdk_tracking
-from ozagia.core.connected_fixture import V79
 from ozagia.core.work_generation import digest
 
 REVISION = "ac108f5ca5359378c2ae8ce89e7fafb1b0f5de02"
@@ -156,7 +155,7 @@ def inspect(rows, *, tracking, plan=None, pin=None, diagnose=False):
 def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
     """Reopen the queue, tracking record and ref. No writes to watcher state."""
     from ozagia.core.bootstrap_review import read_pair, read_record
-    from ozagia.core.review_portfolio import current_portfolio
+    from ozagia.core.review_portfolio import sdk_snapshot
     from ozagia.core.renewal_review import _read
 
     state, capture = Path(state), Path(capture)
@@ -170,10 +169,9 @@ def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
             raise ValueError("indirect or reused review path")
 
     def inputs():
-        if current_portfolio(state.parent).name != "portfolio-v79":
-            raise ValueError("stale portfolio")
+        snapshot = sdk_snapshot(state.parent)
         queue, review = read_pair(state)
-        if queue["snapshot"] != V79:
+        if queue["snapshot"] != snapshot:
             raise ValueError("unverified portfolio packet")
         tracking = queue["sdk_tip"]
         revision = tracking["tracking"]
@@ -191,19 +189,21 @@ def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
             raise ValueError("changed SDK tracking claim")
 
         def read(key, kind):
-            folder = state / ("generated-" + V79)
-            row = read_record(folder, key, V79)
+            folder = state / ("generated-" + snapshot)
+            row = read_record(folder, key, snapshot)
             if row["scope"]["kind"] != kind or digest(
                 consumer_intake.parse(_read(folder, key + ".json"))
             ) != digest(row):
                 raise ValueError("unexpected SDK record")
             return row
 
-        sdk_tracking.audit(dict(snapshot_digest=V79), dict(sdk_tip=tracking), queue, read, state)
+        sdk_tracking.audit(
+            dict(snapshot_digest=snapshot), dict(sdk_tip=tracking), queue, read, state
+        )
         raw = consumer_intake.load(capture)
         if raw is None:
             raise ValueError("missing SDK capture")
-        return digest([queue, review]), tracking["record"], raw, revision, plan_raw
+        return digest([queue, review]), tracking["record"], raw, revision, plan_raw, snapshot
 
     before = inputs()
     options = {} if before[4] is None else dict(plan=consumer_intake.parse(before[4]), pin=pin)
@@ -214,7 +214,7 @@ def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
         report["review_digest"] = pin
     if before != inputs() or sdk_tip.observe(sdk_tip.tracking(state)) != before[3]:
         raise consumer_intake.InputChanged("changed SDK tracking evidence")
-    return dict(report, snapshot=V79, record=before[1], portfolio_packet=before[0])
+    return dict(report, snapshot=before[5], record=before[1], portfolio_packet=before[0])
 
 
 def discover(state):

@@ -348,6 +348,13 @@ checks the coordinator ref and both parent/tree pairs under the checkout
 lock. A mismatched ref holds this comparison independently of CI. A matched
 report includes `hosted_capture` only for verified CI at the same revision.
 
+Portfolio readback selects the confirmed v79 or v80 snapshot before opening
+the SDK tracking observation and rechecks that selection after comparison.
+The v79 reader can reopen the original e655cc71 tracking profile by its
+exact source digests. The v80 reader requires the new snapshot and tracking
+inputs. Registration always measures current sources. A private rehearsal
+or staged receipt directory cannot select the active portfolio.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,

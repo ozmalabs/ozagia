@@ -8,8 +8,18 @@ from pathlib import Path
 from ozagia.core import connected_fixture, receipt_refresh
 
 
+def sdk_snapshot(root: Path) -> str:
+    """Resolve the independently bound SDK evidence scope for the current publication."""
+    folder = current_portfolio(root)
+    if folder.name == "portfolio-v80":
+        return connected_fixture.V80
+    if folder.name != "portfolio-v79":
+        raise ValueError("stale portfolio")
+    return connected_fixture.V79
+
+
 def current_portfolio(root: str | Path) -> Path:
-    """Return the latest confirmed v78/v79 portfolio, rejecting uncertain state."""
+    """Return the latest confirmed portfolio, rejecting uncertain state."""
     root = Path(root)
     if not root.is_absolute() or root != root.resolve(strict=True):
         raise ValueError("root must be an absolute canonical directory")
@@ -37,7 +47,7 @@ def current_portfolio(root: str | Path) -> Path:
         return max(versions, key=lambda item: item[0])
 
     version, folder = inventory()
-    expected = {78: connected_fixture.V78, 79: connected_fixture.V79}
+    expected = {78: connected_fixture.V78, 79: connected_fixture.V79, 80: connected_fixture.V80}
     if version not in expected:
         raise ValueError("latest portfolio is not a supported review version")
     manifest = folder / "portfolio.json"

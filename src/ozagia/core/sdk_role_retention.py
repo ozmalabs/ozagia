@@ -52,8 +52,7 @@ def compare(repo, revision):
 
 def reconcile(state):
     from ozagia.core.bootstrap_review import read_pair, read_record
-    from ozagia.core.review_portfolio import current_portfolio
-    from ozagia.core.connected_fixture import V79
+    from ozagia.core.review_portfolio import sdk_snapshot
     from ozagia.core.renewal_review import _read
 
     state = Path(state)
@@ -62,35 +61,34 @@ def reconcile(state):
     ref = sdk_tip.tracking(state)
 
     def inputs():
-        if current_portfolio(state.parent).name != "portfolio-v79":
-            raise ValueError("stale portfolio")
+        snapshot = sdk_snapshot(state.parent)
         queue, review = read_pair(state)
         tip = queue["sdk_tip"]
         revision = sdk_tip.observe(ref)
         if (
-            queue["snapshot"] != V79
+            queue["snapshot"] != snapshot
             or tip["tracking"] != revision
             or digest(tip) != digest(dict(sdk_tracking.report(revision), record=tip["record"]))
         ):
             raise ValueError("changed SDK tracking claim")
 
         def read(key, kind):
-            folder = state / ("generated-" + V79)
-            row = read_record(folder, key, V79)
+            folder = state / ("generated-" + snapshot)
+            row = read_record(folder, key, snapshot)
             if row["scope"]["kind"] != kind or digest(
                 consumer_intake.parse(_read(folder, key + ".json"))
             ) != digest(row):
                 raise ValueError("invalid record")
             return row
 
-        sdk_tracking.audit(dict(snapshot_digest=V79), dict(sdk_tip=tip), queue, read, state)
-        return revision, tip["record"], digest([queue, review])
+        sdk_tracking.audit(dict(snapshot_digest=snapshot), dict(sdk_tip=tip), queue, read, state)
+        return revision, tip["record"], digest([queue, review]), snapshot
 
     before = inputs()
     result = compare(ref.parents[4], before[0])
     if before != inputs() or sdk_tip.observe(ref) != before[0]:
         raise consumer_intake.InputChanged("SDK moved during comparison")
-    return dict(result, record=before[1], portfolio_packet=before[2], snapshot=V79)
+    return dict(result, record=before[1], portfolio_packet=before[2], snapshot=before[3])
 
 
 if __name__ == "__main__":

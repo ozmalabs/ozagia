@@ -8,7 +8,7 @@ import tarfile
 import tempfile
 
 from ozagia.core import intent_review
-from ozagia.core.connected_fixture import V77, V78, V79
+from ozagia.core.connected_fixture import V77, V78, V79, V80
 from ozagia.core.migration_delivery import original
 from ozagia.core.renewal_review import _unique
 from ozagia.core.work_generation import digest
@@ -120,7 +120,7 @@ def summary(key, result):
 
 
 def register(work, graph, stages, member):
-    if work.snapshot not in (V77, V78, V79) or 'intent_review' not in stages:
+    if work.snapshot not in (V77, V78, V79, V80) or 'intent_review' not in stages:
         return
     proposal = stages['intent_review']
     parent = proposal['verification']
@@ -135,7 +135,7 @@ def register(work, graph, stages, member):
 
 
 def audit(graph, stages, queue, read):
-    if graph['snapshot_digest'] not in (V77, V78, V79):
+    if graph['snapshot_digest'] not in (V77, V78, V79, V80):
         require('delta_project' not in queue and 'delta_project' not in stages)
         return
     proposal = queue['intent_review']
