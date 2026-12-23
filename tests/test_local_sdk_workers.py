@@ -28,6 +28,54 @@ def test_self_followup_requires_clean_pinned_checkout(tmp_path, monkeypatch, mod
         own.follow(None, "parent", "sdk", lambda: "sdk", (tmp_path, pin))
 
 
+@pytest.mark.parametrize("fault", ["none", "during", "stale"])
+def test_self_check_binds_planner(tmp_path, monkeypatch, fault):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import sdk_self_check as own
+
+    pin = "a" * 40
+    planner = tmp_path / "planner.py"
+    planner.write_text("first")
+    monkeypatch.setattr(own, "testing", SimpleNamespace(__file__=str(planner)))
+    monkeypatch.setattr(
+        own,
+        "original",
+        lambda root, cmd, *args: {
+            "status": b"",
+            "rev-parse": pin.encode(),
+            "ls-tree": b"100644 blob test",
+        }[cmd],
+    )
+    keys = []
+
+    class Work:
+        records = {"key": {"status": "observed"}}
+
+        def add(self, project, kind, inputs, *args, **kwargs):
+            keys.append(own.digest(inputs))
+            self.results = {
+                "key": dict(revision=pin, planner="old" if fault == "stale" else inputs[-1])
+            }
+            return "key"
+
+        def execute(self):
+            if fault == "during":
+                planner.write_text("changed")
+            return False
+
+    def run():
+        return own.follow(Work(), "parent", "sdk", lambda: "sdk", (tmp_path, pin))
+
+    if fault != "none":
+        with pytest.raises(PermissionError):
+            run()
+    else:
+        assert run() == run()
+        planner.write_text("second")
+        run()
+        assert keys[0] == keys[1] != keys[2]
+
+
 @pytest.mark.parametrize("fault", ["none", "omitted", "failed", "ignored", "duplicate"])
 def test_os_event_exact_results(fault):
     from types import SimpleNamespace

@@ -499,8 +499,14 @@ A changed file with no linked test uses `fallback`:
   exits `0` with the refusal report; a strict task with a `test` step fails
   preflight.
 - `affected_with_warning`: select a best-effort subset (changed, failed,
-  flaky, graph-linked and package tests), warn and explicitly say the result
+  flaky, graph-linked, package and directly importing Python tests), warn and explicitly say the result
   is not affected-only coverage.
+
+The fallback scans up to 2,048 discovered Python tests in path order, with
+a 256 KiB per-file limit and a 16 MiB read budget. It parses absolute imports
+for changed modules at the repository root or below `src/` without executing
+project code. Relative, dynamic and indirect imports can be missed. These
+hints remain subject to the optional test cap.
 
 A missing, stale or unreadable graph uses the same fallback. A graph that is
 fresh but does not contain a changed file also counts as unlinked. Changing a
