@@ -150,6 +150,14 @@ class RoleLeases:
             db.commit()
             raise
 
+    def _entry(self, db, observed, deadline):
+        # A host may stop execution during authentication or policy resolution.
+        _require(self.stopped() is False)
+        now = _number(self.clock())
+        _require(now >= observed)
+        db.execute("UPDATE role_meta SET observed=? WHERE scope=?", (now, self.scope))
+        _require(now < deadline)
+
     def _current(self, db, role):
         row = db.execute(
             "SELECT generation,lease FROM role_current WHERE scope=? AND role=?",
@@ -287,8 +295,10 @@ class RoleLeases:
                         and final_policy == policy
                         and final_time < result["expiresAt"]
                     )
+                    deadline = result["expiresAt"]
                     if action == "renew":
-                        _require(final_time < current["expiresAt"])
+                        deadline = min(deadline, current["expiresAt"])
+                    self._entry(db, final_time, deadline)
                 db.commit()
                 return result
             except PermissionError:
@@ -339,6 +349,7 @@ class RoleLeases:
                     and policy == latest
                     and now <= end < current["expiresAt"]
                 )
+                self._entry(db, end, current["expiresAt"])
                 return callback(current["generation"], current["revision"])
             finally:
                 db.commit()
