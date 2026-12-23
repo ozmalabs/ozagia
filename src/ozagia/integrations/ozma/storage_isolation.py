@@ -13,16 +13,11 @@ MODEL = "tools/storage_reference.py"
 MODULE = "test_storage_supplement"
 TEST = MODULE + ".StorageSupplement.test_request_id_is_local_to_caller"
 EXPANDED = "6322eb9a3c120643a4c41dd1613fc690b2ffa0a1"
-ADDITION = """
+INITIAL = """
     def test_request_id_is_local_to_caller(self):
         self.seed()
-        try:
-            with self.assertRaisesRegex(Refused, '^not_found$'):
-                self.store.receipt('b', 'id')
-        except KeyError as exc:
-            if exc.args != (('b', 'id'),):
-                raise
-            self.fail('missing caller receipt leaked an internal lookup error')
+        with self.assertRaisesRegex(Refused, '^not_found$'):
+            self.store.receipt('b', 'id')
         try:
             second = self.store.commit('b', 'id', 'other', None, b'y')
         except Refused as exc:
@@ -32,14 +27,65 @@ ADDITION = """
         self.assertEqual(second, ('committed', '2'))
         self.assertEqual(self.store.receipt('a', 'id'), ('committed', '1'))
         self.assertEqual(self.store.receipt('b', 'id'), second)
+        self.assertEqual(self.store.commit('b', 'id', 'other', None, b'y'), second)
+"""
+
+REPAIRS = {
+    31: (
+        "Refused",
+        32,
+        "        self.assertEqual(self.store.commit('b', 'id', 'other', None, b'y'), second)",
+        """\
         try:
             retry = self.store.commit('b', 'id', 'other', None, b'y')
         except Refused as exc:
             if str(exc) != 'conflict':
                 raise
             self.fail('exact retry conflicted for the second caller')
-        self.assertEqual(retry, second)
-"""
+        self.assertEqual(retry, second)""",
+    ),
+    48: (
+        "KeyError",
+        50,
+        """\
+        with self.assertRaisesRegex(Refused, '^not_found$'):
+            self.store.receipt('b', 'id')""",
+        """\
+        try:
+            with self.assertRaisesRegex(Refused, '^not_found$'):
+                self.store.receipt('b', 'id')
+        except KeyError as exc:
+            if exc.args != (('b', 'id'),):
+                raise
+            self.fail('missing caller receipt leaked an internal lookup error')""",
+    ),
+}
+
+
+def repair(lines):
+    text = INITIAL
+    for line in lines:
+        _, _, old, new = REPAIRS[line]
+        require(text.count(old) == 1)
+        text = text.replace(old, new)
+    return text
+
+
+ADDITION = repair(REPAIRS)
+
+
+def diagnose(line, row, source):
+    require(line in REPAIRS and row["errors"] == [TEST] and len(row["details"]) == 1)
+    exception, site, old, _ = REPAIRS[line]
+    require(source.count(old) == 1)
+    caller = source[: source.index(old)].count("\n") + len(old.splitlines())
+    require(
+        row["details"][0]
+        == dict(
+            test=TEST, stage="test", exception=exception, frames=[[TARGET, caller], [MODEL, site]]
+        )
+    )
+    return "control-" + str(line) + ":" + exception
 
 
 def propose(root, revision, current, storage):
@@ -95,8 +141,44 @@ def propose(root, revision, current, storage):
             snapshot=digest(storage),
         )
 
+        from ozagia.core import sdk_receipt_tests as receipts
+
+        controls = receipts.controls(folder)
+        fixes = []
+
         def check(data):
-            return [] if ADDITION.encode() in data else ["caller collision survived"]
+            if data == original:
+                return ["caller collision survived"]
+            require(current() == revision)
+            failures = []
+            with tempfile.TemporaryDirectory(dir=folder) as attempt:
+                target = Path(attempt) / TARGET
+                target.parent.mkdir(parents=True)
+                target.write_bytes(data)
+                projection = dict(mounts, conformance=Path(attempt) / "conformance")
+                for line, raw in controls:
+                    # The first-write control belongs to the separate receipt recovery suite.
+                    if line == 29:
+                        continue
+                    require(current() == revision)
+                    row = diagnostic_suite.run_suite(
+                        projection, [MODULE], [], folder, overlay=(MODEL, raw)
+                    )
+                    require(
+                        sorted(row["tests"]) == sorted([*baseline["tests"], TEST])
+                        and not row["excluded"]
+                        and row["failures"] > 0
+                    )
+                    if row["errors"]:
+                        failures.append(diagnose(line, row, data.decode()))
+                        fixes.append(line)
+                    elif line in fixes:
+                        require(TEST in row["failed_tests"])
+            return failures
+
+        def corrected(source, failures):
+            require(fixes and len(fixes) == len(failures) == len(set(fixes)))
+            return source + repair(fixes)
 
         report, text = supervised.propose(
             folder,
@@ -104,7 +186,10 @@ def propose(root, revision, current, storage):
             case.checksum(original),
             packet,
             check,
-            [("caller-replay", lambda source, _: source + ADDITION)],
+            [
+                ("caller-replay", lambda source, _: source + INITIAL),
+                ("classify-known-errors", corrected),
+            ],
         )
         require(report["status"] == "review_required" and current() == revision)
         supervised.stage(folder, TARGET, report["base"], text, case.checksum(text.encode()))
@@ -118,14 +203,6 @@ def propose(root, revision, current, storage):
             and negative["failed_tests"] == [TEST]
             and negative["tests"] == after["tests"]
         )
-        from ozagia.core import sdk_receipt_tests as receipts
-
-        for line, data in receipts.controls(folder):
-            if line == 29:
-                continue
-            require(current() == revision)
-            row = diagnostic_suite.run_suite(mounts, [MODULE], [], folder, overlay=(MODEL, data))
-            require(row["tests"] == after["tests"] and not row["errors"] and row["failures"] > 0)
         patch = report["diff"].replace(
             "--- " + TARGET + "\n+++ " + TARGET + "\n",
             "--- a/" + TARGET + "\n+++ b/" + TARGET + "\n",
@@ -137,6 +214,7 @@ def propose(root, revision, current, storage):
             status="review_required",
             revision=revision,
             preview=patch,
+            attempts=report["attempts"],
             candidate_tree=tree,
             passed=after["tests"],
             detected=negative["failed_tests"],

@@ -7,6 +7,36 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize(
+    "line,exception,caller,site", [(31, "Refused", 77, 32), (48, "KeyError", 67, 50)]
+)
+def test_storage_repair_only_exact_diagnostic(line, exception, caller, site):
+    from ozagia.integrations.ozma import storage_isolation as isolation, sdk_integration
+
+    source = sdk_integration.storage_product() + isolation.INITIAL
+    detail = dict(
+        test=isolation.TEST,
+        stage="test",
+        exception=exception,
+        frames=[[isolation.TARGET, caller], [isolation.MODEL, site]],
+    )
+    row = dict(errors=[isolation.TEST], details=[detail])
+    assert isolation.diagnose(line, row, source) == f"control-{line}:{exception}"
+    for change in (
+        dict(stage="setup"),
+        dict(exception="ValueError"),
+        dict(test="other"),
+        dict(frames=[[isolation.MODEL, site]]),
+    ):
+        with pytest.raises(PermissionError):
+            isolation.diagnose(line, dict(row, details=[dict(detail, **change)]), source)
+    with pytest.raises(PermissionError):
+        isolation.diagnose(line, row, "\n" + source)
+    with pytest.raises(PermissionError):
+        isolation.diagnose(29, row, source)
+    assert isolation.repair([line]) != isolation.ADDITION
+
+
 @pytest.mark.parametrize("mode", ["missing", "changed", "pass"])
 def test_storage_dependency(tmp_path, monkeypatch, mode):
     from ozagia.integrations.ozma import sdk_events as events

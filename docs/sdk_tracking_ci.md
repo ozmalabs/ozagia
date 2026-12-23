@@ -143,6 +143,12 @@ one regression and checks that only the added case detects it. The expanded
 suite runs ten cases including receipt recovery. The proposal remains local
 and requires review. `--rehearse` also recognizes the isolated addition to
 the supplement and checks the parent proposal against the integrated tree.
+The proposal runs the six supplement controls before staging. An unexpected
+conflict on exact retry or a missing receipt leaking a key error can trigger
+one correction when the control, test, exception and both source locations
+match. Ozagia repeats the controls, reruns normal tests and checks the caller
+collision. `proposal.attempts` records each candidate digest and failures.
+Unrecognized exceptions hold the proposal.
 
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
