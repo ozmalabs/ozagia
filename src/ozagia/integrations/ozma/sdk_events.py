@@ -114,3 +114,111 @@ def listen(root, stream):
         if result["status"] != "passed":
             return 2
     return 0
+
+
+def git_inputs(root):
+    git = workers.retention.migration_delivery.original
+
+    def path(name):
+        return Path(
+            os.fsdecode(
+                git(root, "rev-parse", "--path-format=absolute", "--git-path", name).rstrip(b"\n")
+            )
+        )
+
+    head = path("HEAD")
+    paths = {head, path("packed-refs")}
+    ref = head.read_bytes().strip()
+    if ref.startswith(b"ref: "):
+        name = os.fsdecode(ref[5:])
+        require(name.startswith("refs/heads/") and ".." not in name and "\n" not in name)
+        paths.add(path(name))
+    folder = state_path(root, "sdk-events", digest(str(root)))
+    for directory in (root, root / ".ozagia", folder.parent.parent, folder):
+        paths.update(directory / name for name in ("STOP", "PAUSE"))
+    # Watch the nearest existing parent of a packed branch or missing state directory.
+    watched = set()
+    for target in paths:
+        while not target.parent.is_dir():
+            require(target != target.parent)
+            target = target.parent
+        watched.add(target)
+    return watched
+
+
+def watch(root):
+    """Subscribe before reading HEAD, rearming after a branch or marker change."""
+    import subprocess
+    import select
+
+    root = Path(root).resolve(strict=True)
+    last = None
+    while True:
+        paths = git_inputs(root)
+        if any(p.name == "STOP" and os.path.lexists(p) for p in paths):
+            return 0
+        dirs = {p.parent for p in paths}
+        cmd = [
+            "inotifywait",
+            "-m",
+            "-e",
+            "close_write,moved_to,moved_from,delete,create,move_self,delete_self",
+            "--format",
+            "%w%f%0",
+            "--no-newline",
+            "--",
+            *sorted(dirs),
+        ]
+        with subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={"PATH": "/usr/bin", "LC_ALL": "C"},
+            bufsize=0,
+        ) as proc:
+            try:
+                for _ in range(3):
+                    require(select.select([proc.stderr], [], [], 10)[0])
+                    line = proc.stderr.readline()
+                    require(line)
+                    if line.strip() == b"Watches established.":
+                        break
+                else:
+                    raise ValueError("Git event monitor unavailable")
+                if paths != git_inputs(root):
+                    continue
+                if any(p.name == "STOP" and os.path.lexists(p) for p in paths):
+                    return 0
+                if any(p.name == "PAUSE" and os.path.lexists(p) for p in paths):
+                    last = None
+                else:
+                    revision = workers.retention.migration_delivery.original(
+                        root, "rev-parse", "--verify", "HEAD"
+                    )
+                    if revision != last:
+                        try:
+                            result = wake(root)
+                        except PermissionError:
+                            if any(
+                                p.name in ("STOP", "PAUSE") and os.path.lexists(p)
+                                for p in git_inputs(root)
+                            ):
+                                continue
+                            raise
+                        print(json.dumps(result, sort_keys=True), flush=True)
+                        if result["status"] != "passed":
+                            return 2
+                        last = revision
+                if paths != git_inputs(root):
+                    continue
+                pending = b""
+                while True:
+                    data = proc.stdout.read(65536)
+                    require(data)
+                    *events, pending = (pending + data).split(b"\0")
+                    require(len(pending) < 65536)
+                    if any(Path(os.fsdecode(event)) in paths | dirs for event in events):
+                        break
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()

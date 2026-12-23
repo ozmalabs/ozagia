@@ -627,7 +627,10 @@ def main(argv: list[str] | None = None) -> int:
         help="with --sdk-roles, preview and test missing reverse coverage in scratch",
     )
     ap.add_argument('--events', action='store_true', help='with --sdk-roles, read local wake lines and select preview or verification from HEAD')
+    ap.add_argument('--watch', action='store_true', help='with --sdk-roles, process local Git HEAD changes in the foreground')
     args = ap.parse_args(argv)
+    if args.watch and (not args.sdk_roles or args.preview_reverse or args.events):
+        ap.error('--watch requires --sdk-roles alone')
     if args.events and (not args.sdk_roles or args.preview_reverse):
         ap.error('--events requires --sdk-roles and selects the work itself')
     selection = None
@@ -672,6 +675,9 @@ def main(argv: list[str] | None = None) -> int:
         from ozagia.core.code_review import CodeReviewError
 
         try:
+            if args.watch:
+                from ozagia.integrations.ozma.sdk_events import watch
+                return watch(args.root)
             if args.events:
                 from ozagia.integrations.ozma.sdk_events import listen
                 return listen(args.root, sys.stdin)

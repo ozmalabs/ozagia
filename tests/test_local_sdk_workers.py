@@ -7,6 +7,50 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+def test_local_git_events(tmp_path, monkeypatch):
+    import subprocess
+    import shutil
+    from ozagia.integrations.ozma import sdk_events as events
+
+    if not shutil.which("inotifywait"):
+        pytest.skip("requires inotifywait")
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-C",
+                tmp_path,
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ]
+        )
+
+    git("init", "-q", "--template=")
+    git("commit", "--allow-empty", "-qm", "first")
+    branch = git("symbolic-ref", "HEAD").decode().strip()
+    assert tmp_path / ".git" / branch in events.git_inputs(tmp_path)
+    calls = []
+
+    def wake(root):
+        calls.append(git("rev-parse", "HEAD"))
+        if len(calls) == 1:
+            git("commit", "--allow-empty", "-qm", "second")
+        else:
+            (root / "STOP").touch()
+        return dict(status="passed")
+
+    monkeypatch.setattr(events, "wake", wake)
+    assert events.watch(tmp_path) == 0
+    assert len(calls) == len(set(calls)) == 2
+
+
 @pytest.mark.parametrize("mode", ["success", "failure", "pause", "move"])
 def test_event_selection(tmp_path, monkeypatch, mode):
     from ozagia.integrations.ozma import sdk_events as events

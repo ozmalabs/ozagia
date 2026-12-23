@@ -89,6 +89,14 @@ the work record and whether it was reused. State lives under the checkout's
 Ozagia state directory. Duplicate wakes and restarts reuse completed results.
 Inspect held work before retrying. No changes are applied to tracked files.
 
+On Linux with `inotifywait`, `ozagia check --sdk-roles --watch` runs in the
+foreground. It checks HEAD at startup and listens for checkouts, local branch
+updates and packed ref changes. No hook, daemon or network fetch is installed.
+Create `PAUSE` in the checkout to suspend selection and remove it to recheck;
+`STOP` exits. The command follows the checked-out commit, not remote tracking
+refs or uncommitted edits. An unsupported revision or failed check stops the
+command for inspection. Use only in a trusted checkout.
+
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state
