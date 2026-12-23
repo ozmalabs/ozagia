@@ -2,8 +2,10 @@
 
 from copy import deepcopy
 from hashlib import sha256
+import os
 from pathlib import Path
 import re
+import stat
 
 from ozagia.core import sdk_discovery_repair as repair, supervised
 from ozagia.core.work_generation import digest
@@ -38,6 +40,15 @@ def register(
     require(work.require_journal is True)
 
     def check():
+        state = work.state.lstat()
+        folder = work.folder.lstat()
+        require(
+            stat.S_ISDIR(state.st_mode)
+            and state.st_uid == os.geteuid() == folder.st_uid
+            and state.st_mode & 0o077 == 0
+            and stat.S_ISDIR(folder.st_mode)
+            and folder.st_mode & 0o022 == 0
+        )
         require(
             stopped() is False
             and digest(diagnostic) == diagnostic_pin == digest(incident)

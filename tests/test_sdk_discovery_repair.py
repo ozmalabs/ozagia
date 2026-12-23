@@ -91,6 +91,7 @@ def test_scoped_preview(tmp_path, fault):
 
 @pytest.mark.parametrize("fault", ["none", "skip", "mismatch", "stop", "missing", "changed"])
 def test_incident_worklist_restart(tmp_path, fault):
+    tmp_path.chmod(0o700)
     from ozagia.core.work_generation import Worklist
     from ozagia.core import sdk_repair_worklist as jobs
 
@@ -157,6 +158,24 @@ def test_incident_worklist_restart(tmp_path, fault):
 
     for _ in range(5):
         work = Worklist(tmp_path, snapshot, allocate, require_journal=True)
+        if not calls and fault == "none":
+            tmp_path.chmod(0o755)
+            with pytest.raises(ValueError):
+                jobs.register(
+                    work,
+                    tmp_path,
+                    event,
+                    diagnostic_pin=repair.digest(event),
+                    base=base,
+                    reproduce=reproduce,
+                    verify=verify,
+                    verifier_pin="d" * 64,
+                    integration="e" * 40,
+                    readback=readback,
+                    stopped=lambda: held,
+                )
+            tmp_path.chmod(0o700)
+            assert not work.pending
         keys = jobs.register(
             work,
             tmp_path,

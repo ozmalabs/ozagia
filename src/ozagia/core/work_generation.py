@@ -425,7 +425,7 @@ class Worklist:
             raise ValueError("invalid snapshot")
         self.state, self.snapshot, self.allocate = state, snapshot, allocate
         self.folder = state / ("generated-" + snapshot)
-        self.folder.mkdir(exist_ok=True)
+        self.folder.mkdir(mode=0o700, exist_ok=True)
         self.history = StartHistory(state, snapshot)
         self.history.initialize(self.folder, allow_legacy=not require_journal)
         self.prior = prior_selections(state, snapshot)
