@@ -76,7 +76,7 @@ ADDITION = repair(REPAIRS)
 
 def reconcile(root, folder, revision, files, storage, verified):
     """Read the direct parent's completed proposal and its two dependencies."""
-    from ozagia.core.bootstrap_review import read_record
+    from .sdk_events import completed_selection
     from ozagia.core.proposal_reconciliation import replay
     from ozagia.core.work_generation import StartHistory, prior_selections
 
@@ -93,9 +93,9 @@ def reconcile(root, folder, revision, files, storage, verified):
     rows = {}
     for key, count in selected.items():
         require(count == 1)
-        row = read_record(folder / ("generated-" + snapshot), key, snapshot)
-        history.check(key, row, readonly=True)
-        rows[key] = row
+        row = completed_selection(folder, snapshot, key, history)
+        if row is not None:
+            rows[key] = row
     candidates = [
         k
         for k, r in rows.items()

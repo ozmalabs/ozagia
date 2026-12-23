@@ -12,6 +12,25 @@ from . import local_sdk_workers as workers, sdk_reverse_case as case, sdk_consum
 from .local_authority import require
 
 
+def completed_selection(folder, snapshot, key, history):
+    from ozagia.core.bootstrap_review import read_record
+    from ozagia.core.renewal_review import _unique
+
+    records = folder / ("generated-" + snapshot)
+    row = json.loads((records / (key + ".json")).read_bytes(), object_pairs_hook=_unique)
+    if row["status"] == "running":
+        require(
+            digest(row["scope"]) == key
+            and row["scope"]["snapshot"] == snapshot
+            and row == history.running(row["scope"])
+        )
+        history.check(key, row, readonly=True)
+        return None
+    row = read_record(records, key, snapshot)
+    history.check(key, row, readonly=True)
+    return row
+
+
 def readback(root, folder, revision, passed):
     """Compare a single-parent integration to a recorded local preview, if present."""
     from ozagia.core.bootstrap_review import read_record
@@ -25,9 +44,16 @@ def readback(root, folder, revision, passed):
     parent = chain[1]
     snapshot = digest([str(root), parent, workers.retention.FILES])
     selected = prior_selections(folder, snapshot)
-    if len(selected) != 1:
+    if not selected:
         return None
     history = StartHistory(folder, snapshot, readonly=True)
+    if len(selected) > 1:
+        for key in list(selected):
+            require(selected[key] == 1)
+            if completed_selection(folder, snapshot, key, history) is None:
+                del selected[key]
+        if len(selected) != 1:
+            return None
     for key, count in selected.items():
         require(count == 1 and type(passed) is list and len(passed) == 13 and case.CASE in passed)
         row = read_record(folder / ("generated-" + snapshot), key, snapshot)
@@ -207,8 +233,26 @@ def wake(root):
             return result
 
         work = Worklist(folder, snapshot, allocate, require_journal=True)
-        key = work.add(
-            "ozma-sdk",
+        interrupted = []
+
+        def scratch(kind, inputs, callback, *, parents=()):
+            # Only these disposable checks may be restarted. Keep the first
+            # selection and its incomplete record intact for reconciliation.
+            job = work.add("ozma-sdk", kind, inputs, callback, heavy=True, parents=parents)
+            if work.records[job]["status"] != "interrupted":
+                return job
+            require(current() == revision)
+            interrupted.append(job)
+            return work.add(
+                "ozma-sdk",
+                kind,
+                [*inputs, "scratch-retry-once", job],
+                callback,
+                heavy=True,
+                parents=parents,
+            )
+
+        key = scratch(
             "local-sdk-" + task,
             [
                 digest(Path(p).read_bytes().hex())
@@ -224,7 +268,6 @@ def wake(root):
                 )
             ],
             run,
-            heavy=True,
         )
         executed = work.execute()
         if key not in work.results:
@@ -234,6 +277,7 @@ def wake(root):
                 record=key,
                 revision=revision,
                 reason=work.records[key]["status"],
+                interrupted=interrupted,
                 dispatch_authorized=False,
             )
         result = work.results[key]
@@ -257,15 +301,13 @@ def wake(root):
         ):
             from ozagia.core import diagnostic_suite, sdk_receipt_tests
 
-            extra = work.add(
-                "ozma-sdk",
+            extra = scratch(
                 "storage-reference",
                 [
                     digest(Path(m.__file__).read_bytes().hex())
                     for m in (diagnostic_suite, sdk_receipt_tests)
                 ],
                 lambda: storage_check(root, revision, current),
-                heavy=True,
                 parents=[key],
             )
             executed = work.execute() or executed
@@ -277,12 +319,10 @@ def wake(root):
             else:
                 from . import storage_isolation
 
-                follow = work.add(
-                    "ozma-sdk",
+                follow = scratch(
                     "storage-isolation",
                     [digest(Path(storage_isolation.__file__).read_bytes().hex())],
                     lambda: storage_isolation.propose(root, revision, current, storage),
-                    heavy=True,
                     parents=[extra],
                 )
                 executed = work.execute() or executed
@@ -305,6 +345,7 @@ def wake(root):
             readback=match,
             storage=storage,
             proposal=proposal,
+            interrupted=interrupted,
         )
     finally:
         os.close(fd)

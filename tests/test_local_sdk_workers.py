@@ -7,6 +7,46 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("twice", [False, True])
+def test_scratch_retry_bound(tmp_path, monkeypatch, twice):
+    from ozagia.integrations.ozma import sdk_events as events
+    from ozagia.core.work_generation import StartHistory
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    rev = "a" * 40
+    calls = []
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: rev.encode())
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=m.retention.FILES))
+
+    def solo(*a, **kw):
+        calls.append(rev)
+        return dict(
+            revision=rev,
+            files=m.retention.FILES,
+            status="passed",
+            independent_review=False,
+            dispatch_authorized=False,
+            acceptance=None,
+        )
+
+    monkeypatch.setattr(m, "solo", solo)
+
+    def interrupt(*_):
+        raise InterruptedError()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(StartHistory, "complete", interrupt)
+        for _ in range(2 if twice else 1):
+            with pytest.raises(InterruptedError):
+                events.wake(tmp_path)
+    result = events.wake(tmp_path)
+    assert len(result["interrupted"]) == 1 and result["record"] != result["interrupted"][0]
+    assert result["status"] == ("held" if twice else "passed")
+    assert events.wake(tmp_path)["record"] == result["record"]
+    (journal,) = tmp_path.rglob("stream-events.jsonl")
+    assert len(journal.read_text().splitlines()) == len(calls) == 2
+
+
 @pytest.mark.parametrize("replace", [False, True])
 def test_listener_standby(tmp_path, replace):
     import subprocess

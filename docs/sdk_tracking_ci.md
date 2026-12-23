@@ -107,6 +107,12 @@ release after the current job. A replacement checks directory identity,
 STOP, PAUSE and HEAD before selecting work. A waiting process observes STOP
 when it acquires the lock; interrupt it directly to cancel the wait sooner.
 Use identical state directories for both processes to reuse completed work.
+If a listener dies with a running record and no prepared result, the next
+owner can start one replacement for that disposable SDK check. `interrupted`
+lists the original record IDs. Each replacement has its own journal entry;
+the original stays incomplete. A second interruption holds that check.
+This retry applies only to local role checks, storage tests and scratch
+proposals. It does not retry publication, external effects or failed tests.
 
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested
