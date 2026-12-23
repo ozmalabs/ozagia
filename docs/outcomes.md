@@ -1,5 +1,15 @@
 # Durable outcome journal
 
+`OutcomeStore.delta_head(intent_id)` projects the validated journal into a
+private `ozmadelta.sqlite3` under the journal lock. The supervised branch
+uses the same point identities as Ozagia main `554b3aea` with its existing
+SDK ledger. This explicit call rebuilds the derived index from all records;
+it is intended for qualification boundaries, not per-step scheduling.
+It refuses a torn journal. If SDK `tools/qualify_program.py` completed the
+outcome before a projection failure, inspect the existing evidence and call
+`delta_head('qualification')` on that store without executing the cases again.
+The head identifies local history. It does not confer acceptance or dispatch.
+
 Status: Stage 1 complete for the local slice (S1-A store, S1-B
 effects/validation/gates, S1-C view/CLI, S1-D integration). This documents the
 library contract and the disposable-Git exit proof of
