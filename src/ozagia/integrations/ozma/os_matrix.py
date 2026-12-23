@@ -93,27 +93,44 @@ def validate(checkout, row, **coordinates):
         stage = Path(tmp)
         reports = stage / "reports"
         for path, blob in FILES.items():
+            guard()
             require(git(root, "rev-parse", revision + ":" + path).decode().strip() == blob)
             (stage / path).parent.mkdir(parents=True, exist_ok=True)
             (stage / path).write_bytes(git(root, "show", revision + ":" + path))
 
-        def api(path):
+        def api(path, limit=2_000_000):
             guard()
-            return subprocess.check_output(
-                ["gh", "api", "--hostname", "github.com", "repos/ozmalabs/ozmaos/actions/" + path],
-                cwd=stage,
-                timeout=120,
-                env=dict(os.environ, GH_PROMPT_DISABLED="1"),
-            )
+            with tempfile.TemporaryFile(dir=stage) as response:
+                subprocess.run(
+                    [
+                        "prlimit",
+                        f"--fsize={limit + 1}:{limit + 1}",
+                        "--",
+                        "gh",
+                        "api",
+                        "--hostname",
+                        "github.com",
+                        "repos/ozmalabs/ozmaos/actions/" + path,
+                    ],
+                    cwd=stage,
+                    stdout=response,
+                    check=True,
+                    timeout=120,
+                    env=dict(os.environ, GH_PROMPT_DISABLED="1"),
+                )
+                require(response.tell() <= limit)
+                response.seek(0)
+                return response.read(limit)
 
         def listing():
             return inventory(parse(api(f"runs/{number}/artifacts?per_page=100")), number, revision)
 
         artifacts = listing()
         for name, (key, size, checksum) in artifacts.items():
-            raw = api(f"artifacts/{key}/zip")
+            raw = api(f"artifacts/{key}/zip", size)
             guard()
             extract(raw, reports / name, size, checksum)
+            del raw
         require(artifacts == listing())
         guard()
         output = subprocess.check_output(
