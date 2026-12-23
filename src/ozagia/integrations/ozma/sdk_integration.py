@@ -148,13 +148,16 @@ def rehearse(root, *, review=None, check_owner=None):
         current = head(repo)
         require(current in (parent, revision))
         assessment = None
+        if storage:
+            candidate = storage_candidate(root, parent)
+            require(candidate["candidate_tree"] == tree)
         if review is not None:
             require(storage and git(root, "ls-tree", parent, "--", target))
             if current == revision:
                 assessment = review(root, parent, None, tree, guard)
-        if storage:
-            candidate = storage_candidate(root, parent)
-            require(candidate["candidate_tree"] == tree)
+                require(
+                    assessment["base"] == parent and assessment["product"] == candidate["product"]
+                )
         if current == parent and not transition.exists():
             guard()
             proposal = sdk_events.wake(repo)

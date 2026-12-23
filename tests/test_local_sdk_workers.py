@@ -522,14 +522,29 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
             return dict(base=parent, tree=tree, product=product, verified=mode == "reviewed")
 
         if mode == "review_rejected":
+            for field in ("base", "tree", "product"):
+
+                def mismatch(*args):
+                    result = dict(base=parent, tree=tree, product=product, verified=True)
+                    result[field] = "wrong"
+                    return result
+
+                with pytest.raises(PermissionError):
+                    job.rehearse(tmp_path, review=mismatch)
             with pytest.raises(PermissionError):
                 job.rehearse(tmp_path, review=review)
             (scratch,) = tmp_path.glob(".ozagia/sdk-rehearsals/*/scratch")
             assert original(scratch, "rev-parse", "HEAD").decode().strip() == parent
-            assert calls == [parent]
+            assert calls == [parent] * 4
         else:
             with pytest.raises(InterruptedError):
                 job.rehearse(tmp_path, review=review)
+            with pytest.raises(PermissionError):
+                job.rehearse(
+                    tmp_path,
+                    review=lambda *_: dict(base=parent, tree=tree, product="wrong", verified=True),
+                )
+            assert calls == [parent, head]
             assert job.rehearse(tmp_path, review=review)["assessment"]["verified"]
             assert attempts == [False, True]
         return
