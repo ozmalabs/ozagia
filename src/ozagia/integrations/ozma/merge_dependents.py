@@ -151,7 +151,20 @@ def hosted_comparison(match, coordinates, guard):
     )
 
 
-def run(merged, sdk, media, os_target, checkpoint, *, prepare=False, integrated=None, hosted=None):
+def run(
+    merged,
+    sdk,
+    media,
+    os_target,
+    checkpoint,
+    *,
+    prepare=False,
+    integrated=None,
+    hosted=None,
+    os_runs=(),
+):
+    require(not os_runs or os_target is not None)
+    require(len(os_runs) <= 2 and len({row[1] for row in os_runs}) == len(os_runs))
     require(integrated is None or prepare)
     require(hosted is None or integrated is not None)
     held = dict(status="held", acceptance=None, dispatch_authorized=False, live_handover=False)
@@ -248,6 +261,39 @@ def run(merged, sdk, media, os_target, checkpoint, *, prepare=False, integrated=
                         subprocess.SubprocessError,
                     ) as exc:
                         holds["sdk_hosted"] = dict(held, reason=type(exc).__name__)
+        if os_runs:
+            from . import os_ci
+
+            reports = {}
+            for coordinates in os_runs:
+                kind = coordinates[1]
+                require(kind in ("push", "pull_request"))
+                try:
+
+                    def check_os():
+                        guard()
+                        guards["ozmaos"]()
+                        require(
+                            event["ozmaos"]["status"] == "passed"
+                            and event["ozmaos"]["revision"] == os_target[1]
+                        )
+
+                    check_os()
+                    report = os_ci.hosted(os_target[1], coordinates, check_os)
+                    check_os()
+                    require(report["revision"] == os_target[1] and report["event"] == kind)
+                    reports[kind] = dict(report, status="passed" if report["verified"] else "held")
+                except (
+                    OSError,
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    subprocess.SubprocessError,
+                ) as exc:
+                    reports[kind] = dict(held, reason=type(exc).__name__)
+                if reports[kind]["status"] != "passed":
+                    holds["os_" + kind] = dict(held, reason="OS workflow incomplete")
+            event = dict(event, os_runs=reports)
         for key, check in guards.items():
             try:
                 check()

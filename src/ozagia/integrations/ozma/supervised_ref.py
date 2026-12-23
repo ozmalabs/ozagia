@@ -32,6 +32,7 @@ def observe(
     prepare_storage=False,
     sdk_integration=None,
     sdk_hosted=None,
+    os_runs=(),
 ):
     require(
         not (save_tests and replay_tests is not None)
@@ -237,6 +238,7 @@ def observe(
                         prepare=prepare_storage,
                         integrated=sdk_integration,
                         hosted=sdk_hosted,
+                        os_runs=os_runs,
                     )
                 except (
                     OSError,
@@ -304,7 +306,23 @@ if __name__ == "__main__":
         metavar=("STATE", "PLAN", "PIN"),
         help="compare reviewed SDK push evidence for the matched integration",
     )
+    parser.add_argument(
+        "--os-ci",
+        nargs=4,
+        metavar=("BRANCH", "EVENT", "RUN", "ATTEMPT"),
+        action="append",
+        default=[],
+    )
     args = parser.parse_args()
+    events = [row[1] for row in args.os_ci]
+    if events and (
+        not args.dependent_ozmaos
+        or len(events) != len(set(events))
+        or not set(events) <= {"push", "pull_request"}
+    ):
+        parser.error(
+            "--os-ci requires --dependent-ozmaos and at most one push and one pull_request"
+        )
     if args.sdk_hosted and not args.sdk_integration:
         parser.error("--sdk-hosted requires --sdk-integration")
     if args.sdk_integration is not None and not args.prepare_storage:
@@ -332,6 +350,7 @@ if __name__ == "__main__":
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,
         sdk_hosted=args.sdk_hosted,
+        os_runs=args.os_ci,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
         replay_tests=args.replay_tests,
