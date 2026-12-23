@@ -12,6 +12,46 @@ from . import sdk_events, sdk_reverse_case as case
 from .local_authority import require
 
 
+def storage_product():
+    """Rebuild the selected test addition from the original Ozagia supplement."""
+    from ozagia.core.storage_combined import SUPPLEMENT
+
+    text = (
+        "# SPDX-License-Identifier: MIT\n"
+        '"""Boundary cases for the in-memory storage reference model."""\n' + SUPPLEMENT
+    )
+    for reason, message in [
+        ("not_found", "committed receipt missing for original caller"),
+        ("unavailable", "committed item unavailable to original caller"),
+    ]:
+        old = f"            self.assertNotEqual(str(exc), '{reason}')\n            raise"
+        require(text.count(old) == 1)
+        text = text.replace(
+            old,
+            f"            if str(exc) != '{reason}':\n                raise\n            self.fail('{message}')",
+        )
+    return text
+
+
+def storage_candidate(root, parent):
+    import difflib
+
+    path = sdk_events.SUPPLEMENT
+    require(not git(root, "ls-tree", parent, "--", path))
+    text = storage_product()
+    patch = "".join(
+        difflib.unified_diff([], text.splitlines(True), "/dev/null", "b/" + path)
+    ).encode()
+    tree = case.candidate_tree(root, parent, patch, text.encode(), path=path)
+    return dict(
+        candidate_tree=tree,
+        product=case.checksum(text.encode()),
+        patch=case.checksum(patch),
+        path=path,
+        base=parent,
+    )
+
+
 def rehearse(root):
     root = Path(root).resolve(strict=True)
 
@@ -22,11 +62,12 @@ def rehearse(root):
     chain = git(root, "rev-list", "--parents", "-n", "1", revision).decode().split()
     require(len(chain) == 2)
     parent = chain[1]
-    require(
-        case.retention.compare(root, parent)["files"] == case.retention.FILES
-        and case.retention.compare(root, revision)["files"][case.PATH]
-        == case.retention.REVERSE_TEST
-    )
+    before = case.retention.compare(root, parent)["files"]
+    after = case.retention.compare(root, revision)["files"]
+    require(after[case.PATH] == case.retention.REVERSE_TEST)
+    storage = before == after
+    require(storage or before == case.retention.FILES)
+    target = sdk_events.SUPPLEMENT if storage else case.PATH
     require(
         git(
             root,
@@ -38,7 +79,7 @@ def rehearse(root):
             parent,
             revision,
         )
-        == case.PATH.encode() + b"\0"
+        == target.encode() + b"\0"
     )
     tree = git(root, "rev-parse", revision + "^{tree}").decode().strip()
     folder = state_path(root, "sdk-rehearsals", digest([str(root), revision]))
@@ -96,20 +137,44 @@ def rehearse(root):
         transition = folder / "integrated"
         current = head(repo)
         require(current in (parent, revision))
+        if storage:
+            candidate = storage_candidate(root, parent)
+            require(candidate["candidate_tree"] == tree)
         if current == parent and not transition.exists():
             guard()
             proposal = sdk_events.wake(repo)
-            require(
-                proposal["status"] == "passed"
-                and proposal["task"] == "preview"
-                and proposal["candidate_tree"] == tree
-            )
+            require(proposal["status"] == "passed")
+            if storage:
+                require(
+                    proposal["revision"] == parent
+                    and proposal["task"] == "verify"
+                    and proposal["storage"] is None
+                )
+            else:
+                require(proposal["task"] == "preview" and proposal["candidate_tree"] == tree)
             guard()
             git(repo, "update-ref", "--no-deref", "HEAD", revision, parent)
         guard()
         require(head(repo) == revision)
         verified = sdk_events.wake(repo)
         match = verified.get("readback")
+        if storage:
+            result = verified.get("storage")
+            require(
+                result
+                and result["status"] == "passed"
+                and result["revision"] == revision
+                and verified["revision"] == revision
+            )
+            match = dict(
+                candidate,
+                revision=revision,
+                candidate_tree_match=True,
+                exact_single_file=True,
+                integrated_tree=tree,
+                acceptance=None,
+            )
+            verified = dict(verified, readback=match)
         require(
             verified["status"] == "passed"
             and match
