@@ -677,6 +677,50 @@ fn checkpoint_refuses_torn_rolled_back_and_unconfirmed_history() {
     assert!(other.confirm(&second).is_err());
     let both = fs::read(path).unwrap();
     let current = case.head.borrow().clone();
+    // Reconstruct the expected events in a separate deterministic fixture,
+    // without deriving them from the journal under recovery.
+    let reference = Case::new("checkpoint-reference");
+    assert_eq!(reference.append(Some(4)).unwrap(), first);
+    assert_eq!(
+        reference
+            .transition(Some(5), "policy-reopen", Step::Decision)
+            .unwrap(),
+        second
+    );
+    let events = reference
+        .head
+        .borrow()
+        .recover(&reference.journal())
+        .unwrap()
+        .events;
+    let mut lagging = prior.clone();
+    let mut altered = second.clone();
+    altered.receipt_id = Some("different".into());
+    let mut repeated = second.clone();
+    repeated.duplicate = true;
+    for (expected, ack) in [
+        (&events[0], &second),
+        (&events[1], &altered),
+        (&events[1], &repeated),
+    ] {
+        assert!(lagging
+            .recover_acknowledged(&journal, expected, ack)
+            .is_err());
+        assert_eq!(lagging, prior);
+    }
+    let mut genesis = JournalHead::Genesis;
+    assert!(genesis
+        .recover_acknowledged(&journal, &events[0], &first)
+        .is_err());
+    assert_eq!(genesis, JournalHead::Genesis);
+    lagging
+        .recover_acknowledged(&journal, &events[1], &second)
+        .unwrap();
+    assert_eq!(lagging, current);
+    assert!(lagging
+        .recover_acknowledged(&journal, &events[1], &second)
+        .is_err());
+    assert_eq!(fs::read(path).unwrap(), both);
     fs::write(
         case.dir.join("checkpoint.json"),
         serde_json::to_vec(&current).unwrap(),
@@ -711,6 +755,11 @@ fn checkpoint_refuses_torn_rolled_back_and_unconfirmed_history() {
         &[],
     ] {
         fs::write(path, damaged).unwrap();
+        let mut stale = prior.clone();
+        assert!(stale
+            .recover_acknowledged(&journal, &events[1], &second)
+            .is_err());
+        assert_eq!(stale, prior);
         assert!(current.recover(&journal).is_err());
         assert!(case.submit(Some(7), "policy-reopen").is_err());
         if !damaged.is_empty() && !damaged.ends_with(b"\n") {

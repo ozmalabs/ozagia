@@ -59,6 +59,15 @@ be detected locally. No operational checkpoint or signing service is provided.
 
 ## Scoped outcomes and restart
 
+If the host retained the exact submitted event and successful append receipt
+independently but crashed before persisting the new head, use
+`JournalHead::recover_acknowledged` under the external fence. It checks one
+adjacent idempotent record, the entire receipt and the strict journal tail.
+Persist the updated head before releasing the fence. No event is appended
+and no claim is activated. A lost acknowledgement, extra record or conflicting
+history still requires independent reconciliation. Never use the journal
+itself as the source of the expected event or acknowledgement.
+
 The Unix facade enables the journal's `scoped` feature. Its raw locked append
 is private. Once a task has scoped history, ordinary append can only record
 cancellation and coordinator controls for it. Use `PolicyStore::append` with
