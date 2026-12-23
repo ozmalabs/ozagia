@@ -740,7 +740,10 @@ def _workflow_notice(path, revision):
             and path.parent.stat().st_uid == os.geteuid()
             and not path.parent.stat().st_mode & 0o077
         )
-        payload = inputs.parse(inputs.load(path) or b"")
+        before = inputs.stamp(path)
+        raw = inputs.load(path)
+        require(raw and len(raw) <= 262144 and inputs.stamp(path) == before)
+        payload = inputs.parse(raw)
         require(
             payload["action"] == "completed"
             and payload["repository"]["full_name"] == "ozmalabs/ozma-sdk"

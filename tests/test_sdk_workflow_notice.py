@@ -3,6 +3,23 @@ import pytest
 from ozagia.integrations.ozma.sdk_events import _workflow_notice
 
 
+def test_notice_changed_during_read(tmp_path, monkeypatch):
+    from ozagia.core import consumer_intake as inputs
+
+    path = tmp_path / "event"
+    path.write_bytes(b"{}")
+
+    def replace(target):
+        replacement = tmp_path / "new"
+        replacement.write_bytes(b"{}")
+        replacement.replace(target)
+        return b"{}"
+
+    monkeypatch.setattr(inputs, "load", replace)
+    monkeypatch.setattr(inputs, "parse", lambda _: pytest.fail("changed notice parsed"))
+    assert _workflow_notice(path, "a" * 40) is None
+
+
 @pytest.mark.parametrize(
     "fault",
     [
