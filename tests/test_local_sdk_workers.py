@@ -709,6 +709,7 @@ def test_private_candidate_readback(tmp_path, monkeypatch, fault):
         verification="local process",
         approval=None,
     )
+    monkeypatch.setattr(job, 'check_roles', lambda *_: None)
     saved = dict(commit="commit", assessment=assessment)
     if fault == "commit":
         saved["commit"] = "different"
