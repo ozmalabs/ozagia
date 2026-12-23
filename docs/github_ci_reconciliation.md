@@ -91,6 +91,15 @@ revision and reuse flag. No eligible proposal or a verification failure
 holds `dependents.holds.preparation`. No source branch is moved and the
 candidate still requires independent review before publication.
 
+For historical reconciliation add `--sdk-integration FULL_COMMIT` to
+`--prepare-storage`. The SDK checkout stays at the reviewed base. The
+integration commit must already be available locally, differ from the
+private commit and have just the base as its parent. The observer compares
+the complete tree, changed path and exact product with the retained private
+commit and verifier assessment. Inspect `dependents.checks.sdk_integration`.
+A mismatch holds the comparison and preserves the prepared work. This
+local comparison does not establish remote publication or SDK CI status.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one

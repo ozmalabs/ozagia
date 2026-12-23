@@ -4,6 +4,85 @@ from ozagia.integrations.ozma import merge_dependents as m
 
 @pytest.mark.parametrize(
     "fault",
+    [
+        "none",
+        "short",
+        "base",
+        "private",
+        "parents",
+        "tree",
+        "extra",
+        "product",
+        "assessment",
+        "missing",
+        "rollback",
+        "moved",
+    ],
+)
+def test_direct_sdk_integration(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import sdk_integration as integration
+    from ozagia.core.work_generation import digest
+
+    base, private, tip, tree = [c * 40 for c in "abcd"]
+    path = m.sdk_events.SUPPLEMENT
+    assessment = {"detected": "test"}
+    match = dict(
+        base=base,
+        revision=private,
+        integrated_tree=tree,
+        path=path,
+        product=integration.case.checksum(b"candidate"),
+    )
+    candidate = dict(
+        base=base,
+        candidate=private,
+        tree=tree,
+        assessment=assessment,
+        local=dict(
+            rollback_revision=tip if fault == "rollback" else base,
+            readback=match,
+            storage=dict(tests=["test"]),
+        ),
+    )
+
+    def git(root, cmd, *args):
+        return {
+            "rev-list": (tip + " " + base + (" " + private if fault == "parents" else "")).encode(),
+            "rev-parse": (private if fault == "tree" else tree).encode(),
+            "diff": path.encode() + b"\0" + (b"other\0" if fault == "extra" else b""),
+            "show": b"wrong" if fault == "product" else b"candidate",
+        }[cmd]
+
+    monkeypatch.setattr(m, "original", git)
+    stored = dict(
+        commit=private, assessment_digest="changed" if fault == "assessment" else digest(assessment)
+    )
+    monkeypatch.setattr(
+        integration, "candidate_readback", lambda *args: None if fault == "missing" else stored
+    )
+    calls = []
+
+    def guard():
+        calls.append(1)
+        if fault == "moved" and len(calls) > 1:
+            raise PermissionError()
+
+    revision = {"short": tip[:8], "base": base, "private": private}.get(fault, tip)
+    if fault == "none":
+        row = m.compare_integration(tmp_path, candidate, revision, guard)
+        assert (
+            row["revision"] == tip
+            and row["private_candidate"] == stored
+            and row["status"] == "matched"
+        )
+        assert not row["published"] and not row["dispatch_authorized"] and row["acceptance"] is None
+    else:
+        with pytest.raises(PermissionError):
+            m.compare_integration(tmp_path, candidate, revision, guard)
+
+
+@pytest.mark.parametrize(
+    "fault",
     ["none", "disabled", "blocked", "wrong_base", "wrong_tree", "unverified", "published", "pause"],
 )
 def test_storage_after_merge(tmp_path, monkeypatch, fault):

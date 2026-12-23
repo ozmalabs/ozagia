@@ -31,7 +31,72 @@ def pinned(target):
     return root, guard
 
 
-def run(merged, sdk, media, os_target, checkpoint, *, prepare=False):
+def compare_integration(root, candidate, revision, guard):
+    from . import sdk_integration
+    from ozagia.core.work_generation import digest
+
+    base = candidate["base"]
+    require(
+        re.fullmatch("[a-f0-9]{40}", revision) and revision not in (base, candidate["candidate"])
+    )
+    guard()
+    require(
+        original(root, "rev-list", "--parents", "-n", "1", revision).decode().split()
+        == [revision, base]
+    )
+    tree = original(root, "rev-parse", revision + "^{tree}").decode().strip()
+    require(tree == candidate["tree"])
+    path = sdk_events.SUPPLEMENT
+    require(
+        original(
+            root,
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--ignore-submodules=none",
+            "--name-only",
+            "-z",
+            base,
+            revision,
+        )
+        == path.encode() + b"\0"
+    )
+    local = candidate["local"]
+    match = local["readback"]
+    assessment = candidate["assessment"]
+    require(
+        match["base"] == local["rollback_revision"] == base
+        and match["integrated_tree"] == tree
+        and match["path"] == path
+        and match["revision"] == candidate["candidate"]
+    )
+    require(
+        sdk_integration.case.checksum(original(root, "show", revision + ":" + path))
+        == match["product"]
+    )
+    stored = sdk_integration.candidate_readback(
+        root, match, local["storage"]["tests"], assessment["detected"], None
+    )
+    require(
+        stored
+        and stored["commit"] == candidate["candidate"]
+        and stored["assessment_digest"] == digest(assessment)
+    )
+    guard()
+    return dict(
+        status="matched",
+        revision=revision,
+        base=base,
+        tree=tree,
+        private_candidate=stored,
+        acceptance=None,
+        dispatch_authorized=False,
+        published=False,
+    )
+
+
+def run(merged, sdk, media, os_target, checkpoint, *, prepare=False, integrated=None):
+    require(integrated is None or prepare)
     held = dict(status="held", acceptance=None, dispatch_authorized=False, live_handover=False)
     if merged.get("local_tests", {}).get("status") != "matched":
         return dict(held, reason="merge tests unavailable")
@@ -92,6 +157,22 @@ def run(merged, sdk, media, os_target, checkpoint, *, prepare=False):
                 event = dict(event, prepared=candidate)
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
                 holds["preparation"] = dict(held, reason=type(exc).__name__)
+            if integrated is not None:
+                try:
+                    event = dict(
+                        event,
+                        sdk_integration=compare_integration(
+                            root, event["prepared"], integrated, guard
+                        ),
+                    )
+                except (
+                    OSError,
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    subprocess.SubprocessError,
+                ) as exc:
+                    holds["sdk_integration"] = dict(held, reason=type(exc).__name__)
         for key, check in guards.items():
             try:
                 check()

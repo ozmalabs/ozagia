@@ -30,6 +30,7 @@ def observe(
     wait_capacity=False,
     dependents=None,
     prepare_storage=False,
+    sdk_integration=None,
 ):
     require(
         not (save_tests and replay_tests is not None)
@@ -229,7 +230,11 @@ def observe(
 
                 try:
                     dependent = merge_dependents.run(
-                        result, *dependents, checkpoint, prepare=prepare_storage
+                        result,
+                        *dependents,
+                        checkpoint,
+                        prepare=prepare_storage,
+                        integrated=sdk_integration,
                     )
                 except (
                     OSError,
@@ -286,7 +291,14 @@ if __name__ == "__main__":
         action="store_true",
         help="prepare and verify a single private SDK test candidate after merge",
     )
+    parser.add_argument(
+        "--sdk-integration",
+        metavar="COMMIT",
+        help="compare private storage work with a pinned direct SDK integration already present locally",
+    )
     args = parser.parse_args()
+    if args.sdk_integration is not None and not args.prepare_storage:
+        parser.error("--sdk-integration requires --prepare-storage")
     if args.prepare_storage and not args.dependent_sdk:
         parser.error("--prepare-storage requires --dependent-sdk")
     if args.dependent_sdk and not args.verify_tests:
@@ -308,6 +320,7 @@ if __name__ == "__main__":
         on_capture=lambda row: print(json.dumps(row), flush=True),
         tests=args.verify_tests,
         prepare_storage=args.prepare_storage,
+        sdk_integration=args.sdk_integration,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
         replay_tests=args.replay_tests,
