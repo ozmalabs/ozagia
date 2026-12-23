@@ -67,7 +67,7 @@ def inspect(proc, control):
     return result
 
 
-def compare(root, state, packages):
+def compare(root, state, packages, *, guard=None):
     if any(sha256(Path('/usr/bin', k).read_bytes()).hexdigest() != v for k, v in media.TOOLS.items()):
         raise ValueError('changed FFmpeg tools')
     raw = media.impact.original(root, 'archive', media.impact.inventory.PIN, '--', 'controller',
@@ -84,7 +84,11 @@ def compare(root, state, packages):
         before = source.read_text()
         if before.count(ROUTE) != 1 or sha256(source.read_bytes()).hexdigest() != media.impact.SOURCES['controller/api.py']:
             raise ValueError('changed native HLS route')
+        if guard is not None:
+            guard()
         baseline = inspect(execute(tmp, packages), False)
+        if guard is not None:
+            guard()
         source.write_text(before.replace(ROUTE, ROUTE.replace(':path', '')))
         control = inspect(execute(tmp, packages), True)
     return dict(baseline=baseline, control=control)

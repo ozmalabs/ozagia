@@ -19,7 +19,10 @@ def completed_selection(folder, snapshot, key, history):
 
     records = folder / ("generated-" + snapshot)
     row = json.loads((records / (key + ".json")).read_bytes(), object_pairs_hook=_unique)
-    if row["scope"]["project"] == "ozma-media" and row["scope"]["kind"] == "media-sdk-comparison":
+    if (row["scope"]["project"], row["scope"]["kind"]) in {
+        ("ozma-media", "media-sdk-comparison"),
+        ("ozma-controller", "media-hls-comparison"),
+    }:
         require(
             digest(row["scope"]) == key
             and row["scope"]["snapshot"] == snapshot

@@ -124,6 +124,11 @@ is required. The `media` result reports held work separately from the SDK
 status. Controller STOP or PAUSE affects media only. An SDK STOP exits the
 listener. This comparison neither updates the controller SDK gitlink nor
 establishes compatibility with the schemas missing at that gitlink.
+When the seven media suites pass, `media.delivery` checks the authenticated
+HLS byte-range route and the expected 404 from a broken nested route. This
+requires Python 3.13, a trusted controller `.venv`, the reviewed FFmpeg tools
+and unchanged projected controller files. Missing dependencies hold delivery
+separately. Results describe the isolated test server only.
 
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested

@@ -7,6 +7,40 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("mode", ["missing", "changed", "ready"])
+def test_media_delivery_dependency(tmp_path, monkeypatch, mode):
+    from ozagia.integrations.ozma import sdk_media as media
+    from ozagia.core import controller_hls
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(media, "sys", SimpleNamespace(version_info=(3, 13)))
+    if mode != "missing":
+        (tmp_path / ".venv/lib/python3.13/site-packages").mkdir(parents=True)
+    monkeypatch.setattr(media, "git", lambda *_: b"controller/api.py" if mode == "changed" else b"")
+    calls = []
+
+    def compare(root, tmp, env, guard):
+        guard()
+        calls.append("delivery")
+        return dict(baseline=True)
+
+    monkeypatch.setattr(controller_hls, "compare", compare)
+
+    class Jobs:
+        def add(self, project, kind, inputs, run, *, heavy, parents):
+            assert project == "ozma-controller" and heavy and parents == ["media"]
+            self.results = {"key": run()}
+            self.records = {"key": dict(status="observed")}
+            return "key"
+
+        def execute(self):
+            return True
+
+    row = media.delivery(Jobs(), "media", tmp_path, "a" * 40, lambda: None)
+    assert row["status"] == ("passed" if mode == "ready" else "held")
+    assert calls == (["delivery"] if mode == "ready" else [])
+
+
 @pytest.mark.parametrize("twice", [False, True])
 def test_scratch_retry_bound(tmp_path, monkeypatch, twice):
     from ozagia.integrations.ozma import sdk_events as events
