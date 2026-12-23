@@ -1,0 +1,135 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import socket
+import ssl
+
+import pytest
+
+pytest.importorskip("cryptography", minversion="43")
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    PublicFormat,
+    PrivateFormat,
+    NoEncryption,
+)
+from ozagia.integrations.ozma import role_channel as channels
+
+
+def test_tls_role_binding(tmp_path):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+
+    def issue(name, issuer=None):
+        key = Ed25519PrivateKey.generate()
+        subject = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, name)])
+        signer, parent = issuer if issuer else (key, subject)
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(parent)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=1))
+            .not_valid_after(now + timedelta(minutes=5))
+            .add_extension(x509.BasicConstraints(ca=not issuer, path_length=None), critical=True)
+            .add_extension(
+                x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False
+            )
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(signer.public_key()),
+                critical=False,
+            )
+            .add_extension(
+                x509.KeyUsage(
+                    True, False, False, False, False, not issuer, not issuer, False, False
+                ),
+                critical=True,
+            )
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), critical=False)
+            .sign(signer, None)
+        )
+        (tmp_path / name).write_bytes(cert.public_bytes(Encoding.PEM))
+        (tmp_path / (name + ".key")).write_bytes(
+            key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
+        )
+        return key, subject
+
+    root = issue("root")
+    issue("host", root)
+    peer, _ = issue("peer", root)
+    public = peer.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
+    fingerprint = sha256(public).hexdigest()
+    server = channels.server_context(
+        certificate=tmp_path / "host", key=tmp_path / "host.key", trust=tmp_path / "root"
+    )
+    client = ssl.create_default_context(cafile=str(tmp_path / "root"))
+    with ThreadPoolExecutor(1) as pool:
+        empty, remote = socket.socketpair()
+        empty.settimeout(5)
+        remote.settimeout(5)
+        failed = pool.submit(server.wrap_socket, empty, server_side=True)
+        with client.wrap_socket(remote, server_hostname="host"):
+            with pytest.raises(ssl.SSLError):
+                failed.result()
+    client.load_cert_chain(tmp_path / "peer", tmp_path / "peer.key")
+    left, right = socket.socketpair()
+    left.settimeout(5)
+    right.settimeout(5)
+    registry = "a" * 64
+    doc = dict(
+        schema="org.ozagia.role-peers/1",
+        scope="sdk",
+        registry=registry,
+        peers={fingerprint: "session.one"},
+    )
+    pin = channels.digest(doc)
+    held = False
+    at = int(now.timestamp()) * 1000
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(server.wrap_socket, left, server_side=True)
+        with client.wrap_socket(right, server_hostname="host"), future.result() as stream:
+
+            def bind():
+                return channels.peer_identity(
+                    stream,
+                    context=server,
+                    scope="sdk",
+                    registry_pin=lambda: registry,
+                    directory=lambda: doc,
+                    checkpoint=lambda: pin,
+                    stopped=lambda: held,
+                    clock=lambda: at,
+                )
+
+            auth = bind()
+            assert auth() == "session.one"
+            held = True
+            with pytest.raises(PermissionError):
+                auth()
+            held = False
+            at += 300000
+            with pytest.raises(PermissionError):
+                auth()
+            at -= 300000
+            registry = "b" * 64
+            with pytest.raises(PermissionError):
+                auth()
+            registry = "a" * 64
+            doc["peers"][fingerprint] = "forged"
+            with pytest.raises(PermissionError):
+                auth()
+            pin = channels.digest(doc)
+            with pytest.raises(PermissionError):
+                auth()
+            doc["peers"] = {"c" * 64: "session.one"}
+            pin = channels.digest(doc)
+            with pytest.raises(PermissionError):
+                bind()
+            doc["peers"][fingerprint] = "session.one"
+            pin = channels.digest(doc)
+            with pytest.raises(PermissionError):
+                bind()
+    with pytest.raises(PermissionError):
+        auth()

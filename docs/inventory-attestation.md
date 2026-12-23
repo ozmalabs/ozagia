@@ -238,6 +238,25 @@ unlocking keys. Keep the operator separate. This diagnostic cannot validate
 the host's identity assertions or historical participation, reserve roles,
 or substitute for the SDK lease checks at acquisition and use.
 
+For certificate-based agent identity use `role_channel.server_context` with
+a dedicated operator-controlled client CA and a host certificate. Each agent
+keeps its own TLS private key, separate from role signing keys. Clients must
+verify the host certificate and name. The coordinator accepts a full TLS 1.3
+handshake and retains the server socket and immutable context for just that
+channel. Pass the socket and original context to `role_channel.peer_identity`.
+Its return value supplies `authenticated` to `RoleSession` or `LeasedSession`.
+Process only requests from that same channel; discard the adapter on EOF,
+disconnect or checkpoint change. No listener starts on import.
+
+The host passes `scope`, `registry_pin()`, `stopped()`, and independent
+`directory()` and `checkpoint()` callbacks. The directory has exactly
+`schema` (`org.ozagia.role-peers/1`), `scope`, `registry` (session registry
+digest), and `peers` (lowercase SHA-256 of DER SubjectPublicKeyInfo to unique
+session reference). The checkpoint is its independently authenticated digest.
+Revoke by withdrawing the checkpoint, closing channels and rotating the
+registry epoch. Check controller and parent provenance separately; possession
+of different TLS keys alone does not prove independent control.
+
 `ozagia.integrations.ozma.leased_session.LeasedSession` composes the pinned
 registry, graph role vault, witness and installed local authority. Construct
 one host-side instance per authenticated session and role. Keep the object,
