@@ -95,8 +95,65 @@ def compare_integration(root, candidate, revision, guard):
     )
 
 
-def run(merged, sdk, media, os_target, checkpoint, *, prepare=False, integrated=None):
+class PublicationUnavailable(ValueError):
+    """The portfolio watcher has not published its current evidence pair."""
+
+
+def hosted_comparison(match, coordinates, guard):
+    from ozagia.core import sdk_tracking_ci, consumer_intake
+    from ozagia.core.bootstrap_review import PAIR
+
+    state, plan, pin = coordinates
+    state = Path(state).absolute()
+    plan = Path(plan).absolute()
+    require(
+        match["status"] == "matched"
+        and state.resolve(strict=True) == state
+        and plan.resolve(strict=True) == plan
+    )
+    identity = state.stat()
+    stamp = consumer_intake.stamp(plan)
+    require(stamp is not None and state.is_dir())
+    publication = consumer_intake.stamp(state / PAIR)
+
+    def check(tip):
+        guard()
+        require(
+            tip == match["revision"]
+            and os.path.samestat(identity, state.lstat())
+            and consumer_intake.stamp(plan) == stamp
+        )
+        require(
+            not any(
+                os.path.lexists(d / n)
+                for d in (state, state.parent, plan.parent)
+                for n in ("STOP", "PAUSE")
+            )
+        )
+        if publication is None or consumer_intake.stamp(state / PAIR) != publication:
+            raise PublicationUnavailable()
+
+    check(match["revision"])
+    report = sdk_tracking_ci.hosted(state, plan_path=plan, pin=pin, check_local=check)
+    check(report["revision"])
+    require(
+        report["verified"] is True
+        and report["review_digest"] == pin
+        and not report["failures"]
+        and report["dispatch_authorized"] is False
+        and report["acceptance"] is None
+    )
+    return dict(
+        report,
+        status="passed",
+        tree=match["tree"],
+        private_commit=match["private_candidate"]["commit"],
+    )
+
+
+def run(merged, sdk, media, os_target, checkpoint, *, prepare=False, integrated=None, hosted=None):
     require(integrated is None or prepare)
+    require(hosted is None or integrated is not None)
     held = dict(status="held", acceptance=None, dispatch_authorized=False, live_handover=False)
     if merged.get("local_tests", {}).get("status") != "matched":
         return dict(held, reason="merge tests unavailable")
@@ -173,6 +230,24 @@ def run(merged, sdk, media, os_target, checkpoint, *, prepare=False, integrated=
                     subprocess.SubprocessError,
                 ) as exc:
                     holds["sdk_integration"] = dict(held, reason=type(exc).__name__)
+                if hosted is not None:
+                    from ozagia.core.consumer_intake import InputChanged
+
+                    try:
+                        event = dict(
+                            event,
+                            sdk_hosted=hosted_comparison(event["sdk_integration"], hosted, guard),
+                        )
+                    except (
+                        OSError,
+                        ValueError,
+                        TypeError,
+                        KeyError,
+                        IndexError,
+                        InputChanged,
+                        subprocess.SubprocessError,
+                    ) as exc:
+                        holds["sdk_hosted"] = dict(held, reason=type(exc).__name__)
         for key, check in guards.items():
             try:
                 check()
