@@ -41,6 +41,20 @@ by reading the ref after subscription. To resume after an interruption use
 the explicit capture arguments above with the preserved files and digest.
 This command never approves, merges or fetches a PR.
 
+For **trusted code only**, add `--verify-tests REPORT SHA256` to either
+`supervised_ref` command. Supply the raw SHA-256 of the reviewed branch's
+`ozagia check --integrated --integration-base BASE --json` report. After
+the tracking ref and GitHub agree, the observer copies the exact merge and
+parents from the local clone into a temporary repository, runs the merged
+checkout's selected tests, and compares the changed files, selection and
+passing test identities. This executes local code with the current user's
+permissions. The temporary checkout isolates Git changes, not privileges.
+The child uses a restricted environment without inherited credentials or
+external test manifests. A skip, failure or mismatch holds `local_tests`
+and exits 2 while retaining the hosted result. The temporary checkout and
+raw output are discarded; the result includes both report digests. This
+is a repeatable local check, not independent acceptance.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one

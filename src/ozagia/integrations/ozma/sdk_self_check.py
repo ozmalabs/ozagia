@@ -17,8 +17,8 @@ from .local_authority import require
 from . import overview_repair, overview_verifier
 
 
-def compare(local, path, pin, guard):
-    from ozagia.core.consumer_intake import stamp, unique, identity
+def pinned_report(path, pin, guard):
+    from ozagia.core.consumer_intake import stamp, identity
     import stat
 
     path = Path(path).absolute()
@@ -43,8 +43,35 @@ def compare(local, path, pin, guard):
         return data
 
     raw = read()
-    require(raw and sha256(raw).hexdigest() == pin and local["status"] == "passed")
+    require(raw and sha256(raw).hexdigest() == pin)
+
+    def recheck():
+        guard()
+        require(read() == raw)
+
+    return raw, recheck
+
+
+def compare(local, path, pin, guard):
+    from ozagia.core.consumer_intake import unique
+
+    raw, recheck = pinned_report(path, pin, guard)
+    require(local["status"] == "passed")
     report = json.loads(raw, object_pairs_hook=unique)
+    validate_report(local, report)
+    recheck()
+    return dict(
+        status="matched",
+        capture=pin,
+        passed=local["total"],
+        separately_passed=local["skipped"],
+        independent_review=False,
+        acceptance=None,
+        dispatch_authorized=False,
+    )
+
+
+def validate_report(local, report):
     require(
         report["integration"]
         == dict(base=local["base"], head=local["revision"], ozagia_source="src/ozagia/__init__.py")
@@ -55,12 +82,13 @@ def compare(local, path, pin, guard):
         and report["ok"] is True
         and report["status"] == "passed"
         and report["timed_out"] is False
+        and type(report["exit_code"]) is int
         and report["exit_code"] == 0
     )
     require(
-        not report["collection_errors"]
-        and not report["unsupported_files"]
-        and not report["unreported_files"]
+        report["collection_errors"] == []
+        and report["unsupported_files"] == []
+        and report["unreported_files"] == []
         and not local["unreported"]
     )
     require(
@@ -71,23 +99,13 @@ def compare(local, path, pin, guard):
     ids = sorted(t["nodeid"] for t in tests)
     require(len(ids) == len(set(ids)) == local["total"] > 0 and digest(ids) == local["inventory"])
     require(report["counts"] == dict(passed=len(ids), failed=0, error=0, skipped=0))
+    require(all(type(n) is int for n in report["counts"].values()))
     require(
         all(t["outcome"] == "passed" and t["nodeid"].split("::", 1)[0] == t["file"] for t in tests)
     )
     require(
         sorted({t["file"] for t in tests}) == local["reported"]
         and set(local["skipped"]) <= set(ids)
-    )
-    guard()
-    require(read() == raw)
-    return dict(
-        status="matched",
-        capture=pin,
-        passed=len(ids),
-        separately_passed=local["skipped"],
-        independent_review=False,
-        acceptance=None,
-        dispatch_authorized=False,
     )
 
 

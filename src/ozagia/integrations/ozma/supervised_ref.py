@@ -15,7 +15,7 @@ from .supervised_ci import digest, hosted, load, parse, require
 REF = "refs/remotes/origin/dev/supervised-execution"
 
 
-def observe(root, path, pin, merged, lock, controls, *, on_capture=None):
+def observe(root, path, pin, merged, lock, controls, *, on_capture=None, tests=None):
     root, path = Path(root).absolute(), Path(path).absolute()
     repo = root / ".git"
     require(
@@ -132,6 +132,29 @@ def observe(root, path, pin, merged, lock, controls, *, on_capture=None):
             result = hosted(path, pin, merged=merged, checkpoint=checkpoint)
             checkpoint()
             require(result["merge"] == revision and result["tree"] == tree)
+            if tests is not None:
+                from . import merge_tests
+
+                try:
+                    check = merge_tests.verify(root, plan, result, *tests, checkpoint)
+                except (
+                    OSError,
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                    AttributeError,
+                    RuntimeError,
+                    subprocess.SubprocessError,
+                ) as exc:
+                    check = dict(
+                        status="held",
+                        reason=type(exc).__name__,
+                        independent_review=False,
+                        acceptance=None,
+                        dispatch_authorized=False,
+                    )
+                checkpoint()
+                result = dict(result, local_tests=check)
             return dict(result, tracking_ref=REF)
 
 
@@ -141,6 +164,12 @@ if __name__ == "__main__":
         parser.add_argument(name)
     parser.add_argument("inputs", nargs="+")
     parser.add_argument("--follow", action="store_true")
+    parser.add_argument(
+        "--verify-tests",
+        nargs=2,
+        metavar=("REPORT", "SHA256"),
+        help="execute trusted merged tests privately and compare with the pinned branch report",
+    )
     args = parser.parse_args()
     if len(args.inputs) != (2 if args.follow else 5):
         parser.error(
@@ -153,6 +182,10 @@ if __name__ == "__main__":
         None if args.follow else tuple(args.inputs[:3]),
         *args.inputs[-2:],
         on_capture=lambda row: print(json.dumps(row), flush=True),
+        tests=args.verify_tests,
     )
     print(json.dumps(result), flush=True)
-    raise SystemExit(0 if result.get("integration") == "matched" else 2)
+    passed = result.get("integration") == "matched" and (
+        not args.verify_tests or result["local_tests"]["status"] == "matched"
+    )
+    raise SystemExit(0 if passed else 2)
