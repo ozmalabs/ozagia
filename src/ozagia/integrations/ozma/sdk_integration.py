@@ -42,10 +42,13 @@ def storage_candidate(root, parent):
     lines = []
     source = "/dev/null"
     if git(root, "ls-tree", parent, "--", path):
-        from .storage_isolation import ADDITION, MEDIA_CASE, REVISION_CASE
+        from .storage_isolation import ADDITION, MEDIA_CASE, REVISION_CASE, ITEM_CASE
 
         previous = git(root, "show", parent + ":" + path)
-        if previous == (text + ADDITION + MEDIA_CASE).encode():
+        if previous == (text + ADDITION + MEDIA_CASE + REVISION_CASE).encode():
+            text += ADDITION + MEDIA_CASE + REVISION_CASE
+            addition = ITEM_CASE
+        elif previous == (text + ADDITION + MEDIA_CASE).encode():
             text += ADDITION + MEDIA_CASE
             addition = REVISION_CASE
         elif previous == (text + ADDITION).encode():
@@ -138,6 +141,95 @@ def candidate_readback(checkout, match, tests, detected, patch):
     )
 
 
+def stage_review(checkout, prepared, destination, stopped):
+    """Materialize a local review checkout without advancing any shared ref."""
+    import contextlib
+
+    base = prepared["base"]
+    commit = prepared["candidate"]
+    source = candidate_folder(checkout, base) / "repo"
+    parent = Path(destination).resolve(strict=True)
+    require(parent != checkout and checkout not in parent.parents)
+    require(
+        parent.is_dir()
+        and parent.stat().st_uid == os.geteuid()
+        and parent.stat().st_mode & 0o077 == 0
+    )
+    target = parent / commit
+
+    def guard():
+        require(
+            not stopped()
+            and not any(
+                os.path.lexists(d / n)
+                for d in (
+                    checkout,
+                    checkout / ".ozagia",
+                    parent,
+                    target,
+                    target / ".ozagia",
+                    source.parent,
+                    source.parent.parent,
+                )
+                for n in ("STOP", "PAUSE")
+            )
+        )
+        require(
+            git(checkout, "rev-parse", "HEAD").decode().strip() == base
+            and git(source, "rev-parse", "HEAD").decode().strip() == commit
+        )
+
+    def check(path):
+        guard()
+        require(
+            path.resolve() == path
+            and (path / ".git").resolve() == path / ".git"
+            and (path / ".git").is_dir()
+        )
+        require(
+            not os.path.lexists(path / ".git/objects/info/alternates")
+            and (path / ".git/HEAD").read_text().strip() == commit
+        )
+        require((path / ".git/shallow").read_text().strip() == base)
+        require(
+            not git(path, "remote")
+            and not git(path, "status", "--porcelain", "--untracked-files=all")
+        )
+        require(
+            git(path, "rev-parse", "HEAD").decode().strip() == commit
+            and git(path, "rev-parse", "HEAD^{tree}").decode().strip() == prepared["tree"]
+        )
+        require(
+            git(path, "rev-list", "--parents", "-n", "1", "HEAD").decode().split() == [commit, base]
+        )
+
+    guard()
+    with contextlib.ExitStack() as stack:
+        fd = os.open(parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+        stack.callback(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        reused = os.path.lexists(target)
+        if not reused:
+            with tempfile.TemporaryDirectory(dir=parent) as scratch:
+                fresh = Path(scratch) / "review"
+                fresh.mkdir(mode=0o700)
+                git(fresh, "init", "-q", "--template=")
+                objects = source / ".git/objects"
+                require(objects.resolve() == objects and "\n" not in str(objects))
+                (fresh / ".git/objects/info/alternates").write_text(str(objects) + "\n")
+                (fresh / ".git/shallow").write_text(base + "\n")
+                git(fresh, "checkout", "--quiet", "--detach", commit)
+                git(fresh, "-c", "pack.threads=1", "repack", "-a", "-d")
+                (fresh / ".git/objects/info/alternates").unlink()
+                git(fresh, "fsck", "--connectivity-only", "--no-dangling")
+                check(fresh)
+                guard()
+                require(not os.path.lexists(target))
+                fresh.rename(target)
+        check(target)
+        return dict(path=str(target), commit=commit, reused=reused, approval=None)
+
+
 def _prepare_owned(checkout, *, review, stopped, event=None):
     base = git(checkout, "rev-parse", "HEAD").decode().strip()
     folder = state_path(checkout, "sdk-candidates", base)
@@ -173,7 +265,9 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     )
     proposal = event["proposal"]
     if proposal["status"] == "verified":
-        proposal = proposal.get("revision_check") or proposal["followup"]
+        proposal = (
+            proposal.get("item_check") or proposal.get("revision_check") or proposal["followup"]
+        )
     require(proposal["status"] == "review_required" and proposal["revision"] == base)
     expected = storage_candidate(checkout, base)
     tree = expected["candidate_tree"]
@@ -397,7 +491,11 @@ def rehearse(root, *, review=None, check_owner=None):
                 if git(root, "ls-tree", parent, "--", target):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
-                        proposed = proposed.get("revision_check") or proposed["followup"]
+                        proposed = (
+                            proposed.get("item_check")
+                            or proposed.get("revision_check")
+                            or proposed["followup"]
+                        )
                     require(
                         proposed["status"] == "review_required"
                         and proposed["candidate_tree"] == tree

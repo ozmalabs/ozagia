@@ -635,7 +635,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--ozmaos',metavar='CHECKOUT',help='with SDK events or watch, run reviewed offline OS lease tests')
     ap.add_argument('--ozagia',nargs=2,metavar=('CHECKOUT','REVISION'),help='with SDK events or watch, check a trusted clean Ozagia integration at an explicit commit')
     ap.add_argument('--prepare-storage',action='store_true',help='with SDK events or watch, verify pending storage tests in another process and create a private candidate')
+    ap.add_argument('--review-dir',help='with --prepare-storage, export a detached two-commit checkout under an existing private directory')
+    ap.add_argument('--discover-ci',action='store_true',help='with SDK events or watch, read GitHub push metadata when HEAD matches origin/main')
+    ap.add_argument('--hosted-ci',nargs=3,metavar=('STATE','PLAN','PIN'),help='with --discover-ci, compare separately reviewed SDK evidence and watcher records')
     args = ap.parse_args(argv)
+    if args.hosted_ci and not args.discover_ci:
+        ap.error('--hosted-ci requires --discover-ci')
+    if args.discover_ci and not (args.events or args.watch):
+        ap.error('--discover-ci requires --events or --watch')
+    if args.review_dir and not args.prepare_storage:
+        ap.error('--review-dir requires --prepare-storage')
     if args.prepare_storage and not (args.events or args.watch):
         ap.error('--prepare-storage requires --events or --watch')
     if args.ozagia and not (args.events or args.watch):
@@ -714,10 +723,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             if args.watch:
                 from ozagia.integrations.ozma.sdk_events import watch
-                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage)
+                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci,hosted=args.hosted_ci)
             if args.events:
                 from ozagia.integrations.ozma.sdk_events import listen
-                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage)
+                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci,hosted=args.hosted_ci)
             report = solo(args.root, preview=args.preview_reverse)
         except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
             print(f"SDK self-check incomplete: {exc}", file=sys.stderr)

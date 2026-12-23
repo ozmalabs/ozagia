@@ -45,6 +45,82 @@ def test_joined_checkout_and_hosted(tmp_path, monkeypatch, fault):
     assert not report["live_handover"] and report["acceptance"] is None
 
 
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
+        "pause",
+        "attempt",
+        "moved",
+        "pending",
+        "failed",
+        "missing",
+        "duplicate",
+        "workflow",
+        "branch",
+    ],
+)
+def test_sdk_discovery_is_metadata_only(tmp_path, monkeypatch, fault):
+    import subprocess
+
+    rev = "b" * 40
+    monkeypatch.setattr(ci.sdk_tip, "tracking", lambda _: tmp_path / "ref")
+    monkeypatch.setattr(ci.sdk_tip, "observe", lambda _: rev)
+    rows = [
+        dict(
+            name=name,
+            workflowDatabaseId=ci.WORKFLOWS[name][0],
+            databaseId=n,
+            headSha=rev,
+            headBranch="main",
+            event="push",
+            attempt=1,
+            url=f"https://github.com/ozmalabs/ozma-sdk/actions/runs/{n}",
+            status="completed",
+            conclusion="success",
+        )
+        for name, n in ci.ROLE_RUNS.items()
+    ]
+
+    def read(cmd, **kwargs):
+        nonlocal rev
+        assert cmd[:3] == ["gh", "run", "list"] and cmd[cmd.index("--commit") + 1] == rev
+        if fault == "pause":
+            (tmp_path / "STOP").touch()
+        if fault == "moved":
+            rev = "c" * 40
+        if fault == "attempt":
+            rows[0]["attempt"] = 2
+        if fault == "pending":
+            rows[0]["status"] = "queued"
+        if fault == "failed":
+            rows[0]["conclusion"] = "failure"
+        if fault == "missing":
+            rows.pop()
+        if fault == "duplicate":
+            rows.append(rows[0])
+        if fault == "workflow":
+            rows[0]["workflowDatabaseId"] = 1
+        if fault == "branch":
+            rows[0]["headBranch"] = "other"
+        return json.dumps(rows).encode()
+
+    monkeypatch.setattr(subprocess, "check_output", read)
+    if fault in ("none", "pending", "failed", "missing"):
+        result = ci.discover(tmp_path)
+        assert result["status"] == ("review_required" if fault == "none" else "held")
+        assert (
+            not result["verified"]
+            and not result["dispatch_authorized"]
+            and result["approval"] is None
+        )
+        if fault != "none":
+            assert len(result[fault]) == 1
+    else:
+        with pytest.raises((PermissionError, ValueError, ci.consumer_intake.InputChanged)):
+            ci.discover(tmp_path)
+
+
 @pytest.mark.parametrize("fault", ["none", "pause", "attempt", "moved", "pin"])
 def test_hosted_read_uses_only_pinned_attempts(tmp_path, monkeypatch, fault):
     import subprocess

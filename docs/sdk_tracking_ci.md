@@ -138,7 +138,7 @@ ozagia check --sdk-roles --watch --media ../ozma --ozmaos ../ozmaos
 ```
 
 The OS check recognizes the reviewed `110e4f1b`, `abce6d22`, `1da5b9de`
-and `0d879871` archives.
+`0d879871` and `68034c11` archives.
 It uses the local stable Rust toolchain, cached Cargo registry and one build
 job in a network-isolated sandbox. It verifies all 14 test identities and
 the complete test summary. OS STOP, PAUSE or a different revision holds the
@@ -271,6 +271,46 @@ created by this verifier version. `private_candidate` reports its ID,
 assessment digest, test count and detected fault after checking the parent,
 tree, product, patch and test identities. A missing candidate gives no
 attribution. An inconsistent stored candidate prevents a successful match.
+
+On the reviewed revision-retry supplement, `proposal.contract_scan` reads
+the pinned item-store commit contract. It omits each comparison field in
+turn in the scratch model and records which supplement tests detect the
+omission. Encoding is covered by the separately reviewed reference suite;
+the worker checks its blob before excluding that gap. It takes the first
+remaining field in contract order. Only the reviewed item-only change is
+implemented here. `proposal.item_check` reports the candidate or its
+verification. This measures reference-test coverage, not provider behavior.
+
+With `--prepare-storage`, use `--review-dir DIR` to transfer the verified
+commit to a separate checkout for coordinator review. Supply an existing
+private directory outside the source checkout. The listener exports a
+detached shallow checkout containing the candidate and its parent, with
+no remote or borrowed objects. The child directory is named by commit ID.
+Restart reuses a clean matching checkout and refuses to replace edits.
+`STOP` or `PAUSE` in the destination prevents transfer. The export does
+not authorize publication.
+
+`python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
+`main` push metadata for the current tracking revision. It checks workflow
+IDs, repository URLs, branch, event and attempt before reporting pending,
+failed or missing runs. A complete successful inventory is `review_required`.
+Discovery never fetches job evidence, creates a review pin or changes the
+watcher. Use the separately reviewed plan and pin for `--hosted`.
+
+Add `--discover-ci` to the SDK listener to request that metadata on an
+event. The local `origin` must name the Ozma SDK on GitHub and HEAD must
+match `refs/remotes/origin/main`. The listener never fetches Git refs.
+`--watch` notices changes to the tracking ref. A missing credential, changed
+revision or unavailable network holds `ci_discovery` separately. A later
+`wake` can refresh the metadata while reusing completed local checks.
+
+With `--discover-ci`, add `--hosted-ci STATE PLAN PIN` to compare the
+discovered inventory with separately reviewed evidence on the same event.
+The listener checks the tracking revision, watcher record, complete run
+IDs and pinned results. A missing or incorrect plan holds `hosted_ci`
+without discarding the local result. The pin must come from independent
+review. No pins are derived from discovery. Send another `wake` after CI
+finishes; a foreground Git watch does not poll the hosted service.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

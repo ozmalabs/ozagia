@@ -175,7 +175,7 @@ with owner(sys.argv[1], standby=True):
             proc.wait()
 
 
-@pytest.mark.parametrize("retry", [None, "followup", "revision_check"])
+@pytest.mark.parametrize("retry", [None, "followup", "revision_check", "item_check"])
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
     import difflib
@@ -210,6 +210,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
         None: (iso.TEST, iso.EXPANDED),
         "followup": (iso.MEDIA_TEST, iso.MEDIA_BLOB),
         "revision_check": (iso.REVISION_TEST, iso.REVISION_BLOB),
+        "item_check": (iso.ITEM_TEST, iso.ITEM_BLOB),
     }[retry]
 
     def propose(*args):
@@ -434,7 +435,63 @@ def test_event_preparation(tmp_path, monkeypatch, kind):
     assert result == (event if kind in ("held", "done") else dict(event, prepared="private"))
 
 
-@pytest.mark.parametrize("count", [9, 10, 11])
+@pytest.mark.parametrize("fault", ["none", "contract", "reference", "already", "errors"])
+def test_contract_selection(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import storage_isolation as iso
+    import json
+
+    fields = ["item", "requestId", "expectedRevision", "mediaType", "encoding", "value"]
+
+    def git(root, command, *args):
+        if command == "show":
+            return json.dumps(
+                dict(operations=dict(commit=dict(input=dict(required=fields), repeatSafe=True)))
+            ).encode()
+        path = args[-1]
+        if path == iso.CONTRACT:
+            blob = iso.CONTRACT_BLOB if fault != "contract" else "changed"
+        else:
+            blob = "fe1f5426b7cffab5b8e40fea97d82eb0bc29e331" if fault != "reference" else "changed"
+        return f"100644 blob {blob}\t{path}\n".encode()
+
+    def suite(*args, overlay):
+        data = overlay[1]
+        hits = (
+            []
+            if b"media_type, None," in data or (b"= None," in data and fault != "already")
+            else ["case"]
+        )
+        return dict(
+            tests=["case"],
+            failed_tests=hits,
+            failures=len(hits),
+            errors=fault == "errors",
+            excluded=[],
+        )
+
+    monkeypatch.setattr(iso.case.retention.migration_delivery, "original", git)
+    monkeypatch.setattr(iso.diagnostic_suite, "run_suite", suite)
+
+    def scan():
+        return iso.contract_scan(
+            tmp_path,
+            "rev",
+            lambda: "rev",
+            tmp_path,
+            b"content = item, expected, media_type, encoding, value",
+            ["case"],
+        )
+
+    if fault == "errors":
+        with pytest.raises(PermissionError):
+            scan()
+    elif fault in ("reference", "contract"):
+        assert scan()["status"] == "held"
+    else:
+        assert scan()["pending"] == ([] if fault == "already" else ["item"])
+
+
+@pytest.mark.parametrize("count", [9, 10, 11, 12])
 def test_storage_verifier_rejects_changed_model(count):
     from ozagia.integrations.ozma import sdk_storage_verifier as verifier
 
@@ -556,10 +613,87 @@ def test_private_storage_candidate(tmp_path, monkeypatch):
     assert not (tmp_path / ".ozagia/sdk-candidates" / base).exists()
     first = prepare(lambda *_: good)
     assert not first["reused"] and prepare(lambda *_: pytest.fail()) == dict(first, reused=True)
+    source = tmp_path / ".ozagia/sdk-candidates" / base
+    monkeypatch.setattr(job, "candidate_folder", lambda *_: source)
+    destination = tmp_path.parent / (tmp_path.name + "-review")
+    destination.mkdir(mode=0o700)
+
+    def export():
+        return job.stage_review(tmp_path, first, destination, lambda: False)
+
+    (destination / "STOP").touch()
+    with pytest.raises(PermissionError):
+        export()
+    (destination / "STOP").unlink()
+    receipt = export()
+    assert not receipt["reused"] and export() == dict(receipt, reused=True)
+    review = destination / first["candidate"]
+    assert not (review / ".git/objects/info/alternates").exists()
+    (review / iso.TARGET).write_text("reviewer edit")
+    with pytest.raises(PermissionError):
+        export()
+    assert (review / iso.TARGET).read_text() == "reviewer edit"
     assert git("rev-parse", "HEAD") == base and path.read_text() == old
     (tmp_path / ".ozagia/sdk-candidates" / base / "change.patch").write_text("wrong")
     with pytest.raises(PermissionError):
         prepare(lambda *_: pytest.fail())
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["none", "local", "moved", "offline", "stop", "wrong_runs", "wrong_tip", "pin", "missing"],
+)
+def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
+    from ozagia.core import media_delivery, sdk_tracking_ci
+    from ozagia.integrations.ozma import sdk_events
+
+    rev = "a" * 40
+    calls = []
+
+    def git(root, *args):
+        if args[0] == "config":
+            return (
+                b"/tmp/local" if fault == "local" else b"https://github.com/ozmalabs/ozma-sdk.git"
+            )
+        return b"b" * 40 if fault == "moved" and calls else rev.encode()
+
+    def read(revision, guard):
+        calls.append(revision)
+        if fault == "offline":
+            raise OSError()
+        guard()
+        return dict(
+            status="held" if fault == "missing" else "review_required",
+            verified=False,
+            runs={"workflow": 123},
+        )
+
+    hosted = []
+
+    def compare(state, *, plan_path, pin, check_local):
+        hosted.append(state)
+        assert plan_path == tmp_path / "plan" and pin == "review"
+        if fault == "pin":
+            raise ValueError("mismatched review")
+        check_local("b" * 40 if fault == "wrong_tip" else rev)
+        return dict(verified=True, revision=rev, runs=[456 if fault == "wrong_runs" else 123])
+
+    monkeypatch.setattr(sdk_tracking_ci, "hosted", compare)
+
+    monkeypatch.setattr(media_delivery, "git", git)
+    monkeypatch.setattr(sdk_events, "git_inputs", lambda root: {root / "STOP"})
+    monkeypatch.setattr(sdk_tracking_ci, "discover_revision", read)
+    if fault == "stop":
+        (tmp_path / "STOP").touch()
+    result = sdk_events._discover(
+        tmp_path, dict(status="passed", revision=rev), (tmp_path, tmp_path / "plan", "review")
+    )
+    assert result["status"] == "passed" and not result["ci_discovery"]["verified"]
+    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin")
+    assert result["ci_discovery"]["status"] == ("review_required" if ready else "held")
+    assert hosted == ([tmp_path] if ready else [])
+    assert result["hosted_ci"]["verified"] == (fault == "none")
+    assert calls == ([] if fault in ("local", "stop") else [rev])
 
 
 def test_consumer_source_drift(tmp_path, monkeypatch):

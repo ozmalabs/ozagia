@@ -143,6 +143,7 @@ def storage_check(root, revision, current):
         storage_isolation.EXPANDED: 1,
         storage_isolation.MEDIA_BLOB: 2,
         storage_isolation.REVISION_BLOB: 3,
+        storage_isolation.ITEM_BLOB: 4,
     }
     if blob in additions:
         expected[supplement] = blob
@@ -422,12 +423,17 @@ def listen(root, stream, **options):
         return _listen(checkout, stream, **options)
 
 
-def _prepare(root, event):
+def _prepare(root, event, review_dir=None):
     from . import sdk_integration, sdk_storage_verifier
 
     proposal = event.get("proposal") or {}
     if proposal.get("status") == "verified":
-        proposal = proposal.get("revision_check") or proposal.get("followup") or {}
+        proposal = (
+            proposal.get("item_check")
+            or proposal.get("revision_check")
+            or proposal.get("followup")
+            or {}
+        )
     if event["status"] != "passed" or proposal.get("status") != "review_required":
         return event
     folder = state_path(root, "sdk-events", digest(str(root)))
@@ -438,23 +444,108 @@ def _prepare(root, event):
     result = sdk_integration._prepare_owned(
         root, review=sdk_storage_verifier.review, stopped=stopped, event=event
     )
+    if review_dir:
+        result["review_checkout"] = sdk_integration.stage_review(root, result, review_dir, stopped)
     return dict(event, prepared=result)
 
 
-def _listen(root, stream, *, prepare=False, **options):
+def _tracking(root):
+    from ozagia.core.media_delivery import git
+
+    return git(root, "rev-parse", "--verify", "refs/remotes/origin/main").decode().strip()
+
+
+def _discover(root, event, hosted=None):
+    from ozagia.core import sdk_tracking_ci, consumer_intake
+    from ozagia.core.media_delivery import git
+
+    revision = event["revision"]
+    reason = "checkout unavailable"
+
+    def guard():
+        nonlocal reason
+        reason = "checkout paused or stopped"
+        require(
+            not any(os.path.lexists(p) for p in git_inputs(root) if p.name in ("STOP", "PAUSE"))
+        )
+        reason = "checkout or tracking revision missing or changed"
+        require(
+            git(root, "rev-parse", "HEAD").decode().strip() == revision
+            and _tracking(root) == revision
+        )
+        reason = "origin is not the reviewed SDK repository"
+        remote = git(root, "config", "--local", "--get", "remote.origin.url").decode().strip()
+        require(
+            remote
+            in (
+                "https://github.com/ozmalabs/ozma-sdk.git",
+                "https://github.com/ozmalabs/ozma-sdk",
+                "git@github.com:ozmalabs/ozma-sdk.git",
+            )
+        )
+        reason = "GitHub metadata unavailable or inconsistent"
+
+    try:
+        guard()
+        result = sdk_tracking_ci.discover_revision(revision, guard)
+    except (ValueError, OSError, subprocess.SubprocessError, consumer_intake.InputChanged) as exc:
+        result = dict(status="held", verified=False, reason=reason, error=type(exc).__name__)
+    if hosted:
+        state, plan, pin = hosted
+        evidence = dict(status="held", verified=False, reason="discovery incomplete")
+        if result["status"] == "review_required":
+
+            def check_local(tip):
+                guard()
+                require(tip == revision)
+
+            try:
+                report = sdk_tracking_ci.hosted(
+                    Path(state).absolute(),
+                    plan_path=Path(plan).absolute(),
+                    pin=pin,
+                    check_local=check_local,
+                )
+                check_local(report["revision"])
+                require(
+                    report["verified"] is True and sorted(result["runs"].values()) == report["runs"]
+                )
+                evidence = dict(report, status="passed")
+            except (
+                ValueError,
+                OSError,
+                subprocess.SubprocessError,
+                consumer_intake.InputChanged,
+                IndexError,
+            ) as exc:
+                evidence = dict(
+                    status="held",
+                    verified=False,
+                    reason="reviewed hosted comparison unavailable",
+                    error=type(exc).__name__,
+                )
+        event = dict(event, hosted_ci=evidence)
+    return dict(event, ci_discovery=result)
+
+
+def _listen(
+    root, stream, *, prepare=False, review_dir=None, discover=False, hosted=None, **options
+):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
         result = wake(root, **options)
         if prepare:
-            result = _prepare(root, result)
+            result = _prepare(root, result, review_dir)
+        if discover:
+            result = _discover(root, result, hosted)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
     return 0
 
 
-def git_inputs(root):
+def git_inputs(root, *, tracking=False):
     git = workers.retention.migration_delivery.original
 
     def path(name):
@@ -466,6 +557,9 @@ def git_inputs(root):
 
     head = path("HEAD")
     paths = {head, path("packed-refs")}
+    if tracking:
+        paths.add(path("refs/remotes/origin/main"))
+        paths.add(path("config"))
     ref = head.read_bytes().strip()
     if ref.startswith(b"ref: "):
         name = os.fsdecode(ref[5:])
@@ -489,14 +583,24 @@ def watch(root, *, standby=False, **options):
         return _watch(checkout, **options)
 
 
-def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False):
+def _watch(
+    root,
+    *,
+    media=None,
+    ozmaos=None,
+    ozagia=None,
+    prepare=False,
+    review_dir=None,
+    discover=False,
+    hosted=None,
+):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
 
     root = Path(root).resolve(strict=True)
 
     def inputs():
-        primary = git_inputs(root)
+        primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
         secondary = set()
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
             if checkout is None:
@@ -554,6 +658,11 @@ def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False):
                     revision = workers.retention.migration_delivery.original(
                         root, "rev-parse", "--verify", "HEAD"
                     )
+                    if discover:
+                        try:
+                            revision = (revision, _tracking(root))
+                        except (OSError, subprocess.SubprocessError):
+                            revision = (revision, None)
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
                         if checkout is None:
                             continue
@@ -580,7 +689,9 @@ def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False):
                                 else wake(root)
                             )
                             if prepare:
-                                result = _prepare(root, result)
+                                result = _prepare(root, result, review_dir)
+                            if discover:
+                                result = _discover(root, result, hosted)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)
