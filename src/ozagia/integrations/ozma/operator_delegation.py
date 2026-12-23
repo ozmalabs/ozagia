@@ -14,13 +14,12 @@ from . import local_authority as authority
 from .local_authority import digest, require
 
 
-def prepare(config, accounts, operator_key, export, clock):
+def prepare(config, accounts, operator_key, export, clock, *, role_graph=None):
     config = deepcopy(config)
+    graph_mode = role_graph is not None
     require(
         set(config)
         == {
-            "principals",
-            "records",
             "scope",
             "epoch",
             "valid_from",
@@ -33,10 +32,19 @@ def prepare(config, accounts, operator_key, export, clock):
             "why",
             "binding",
         }
+        | (set() if graph_mode else {"principals", "records"})
     )
-    roles = custody.enrollment(
-        accounts, config["principals"], config["records"], operator_key=operator_key
-    )["roles"]
+    if graph_mode:
+        from .role_vault import resolve
+
+        require(accounts is None)
+        role_graph = deepcopy(role_graph)
+        roles = resolve(role_graph, config["scope"])
+        require(roles["operator"]["key"] == operator_key)
+    else:
+        roles = custody.enrollment(
+            accounts, config["principals"], config["records"], operator_key=operator_key
+        )["roles"]
     binding = authority.inventory.subject(export())
     require(digest(binding) == digest(config["binding"]))
     start, end = config["valid_from"], config["expires_at"]
@@ -68,8 +76,44 @@ def prepare(config, accounts, operator_key, export, clock):
     for role in authority.inventory.ROLES:
         policy[role] = {k: roles[role][k] for k in ("principal", "key")}
     grant = {k: config[k] for k in ("project", "resource", "operations", "ttl", "why")}
-    grant.update(policy=policy, binding=binding, enrollment=digest(roles))
-    return dict(issuer=roles["operator"]["principal"], enrollment=roles, grant=grant)
+    enrollment = role_graph if graph_mode else roles
+    grant.update(policy=policy, binding=binding, enrollment=digest(enrollment))
+    return dict(issuer=roles["operator"]["principal"], enrollment=enrollment, grant=grant)
+
+
+def _record(grant):
+    with tempfile.TemporaryDirectory() as scratch:
+        ledger = authority.Ledger(Path(scratch) / "proposal.sqlite")
+        ledger.append(grant["policy"]["scope"], authority.DELEGATION, grant)
+        (record,) = ledger.feed()
+        return record
+
+
+def issue_vault(config, operator_key, export, clock, *, vault, reviewed_digest, graph_pin, unlock):
+    def current():
+        proposal = prepare(
+            config, None, operator_key, export, clock, role_graph=vault.public_graph()
+        )
+        require(
+            digest(proposal) == reviewed_digest and digest(proposal["enrollment"]) == graph_pin()
+        )
+        return proposal
+
+    start = clock()
+    proposal = current()
+    record = _record(proposal["grant"])
+
+    def confirm():
+        secret = unlock()
+        current()
+        return secret
+
+    event = vault.sign(
+        "operator", record, reviewed_digest=digest(record), graph_pin=graph_pin, unlock=confirm
+    )
+    current()
+    require(start <= clock() < proposal["grant"]["policy"]["expires_at"])
+    return event
 
 
 def issue(config, accounts, operator_key, export, clock, *, directory, reviewed_digest):
@@ -82,10 +126,7 @@ def issue(config, accounts, operator_key, export, clock, *, directory, reviewed_
     grant = proposal["grant"]
     policy = grant["policy"]
     # Compute the SDK point without creating a second persistent authority journal.
-    with tempfile.TemporaryDirectory() as scratch:
-        ledger = authority.Ledger(Path(scratch) / "proposal.sqlite")
-        ledger.append(policy["scope"], authority.DELEGATION, grant)
-        (record,) = ledger.feed()
+    record = _record(grant)
     event = authority.delta_events.envelope(record, signer=proposal["issuer"], private_key=key)
     require(authority.verify(event, proposal["issuer"], operator_key) == record)
     require(

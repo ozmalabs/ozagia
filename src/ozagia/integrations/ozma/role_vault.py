@@ -1,0 +1,316 @@
+"""Graph roles and a local encrypted signing vault. No private-key export API."""
+
+from contextlib import closing
+from copy import deepcopy
+import os
+from pathlib import Path
+import re
+import sqlite3
+import time
+import uuid
+
+from ozagia.core.memory import Builder
+from .local_authority import (
+    DELEGATION,
+    delta_events,
+    digest,
+    identity,
+    label,
+    public,
+    require,
+    verify,
+)
+
+KINDS = {
+    "operator": DELEGATION,
+    "designation": "org.ozagia.inventory-designation/1",
+    "review": "org.ozagia.inventory-review/1",
+    "writer": "org.ozagia.writer-presence/1",
+}
+
+
+def graph(scope, roles):
+    """Canonical, public Ozagia graph. Roles are scoped and have exactly one principal."""
+    require(label(scope) and type(roles) is dict and set(roles) == set(KINDS))
+    b = Builder()
+    root = b.node("AuthorityScope", {"scope": scope}, key=("AuthorityScope", scope))
+    for role, kind in KINDS.items():
+        row = roles[role]
+        require(set(row) == {"principal", "key"} and label(row["principal"]))
+        public(row["key"])
+        principal = b.node(
+            "Principal", {"principal": row["principal"]}, key=("Principal", row["principal"])
+        )
+        position = b.node(
+            "AuthorityRole", {"role": role, "kind": kind}, key=("AuthorityRole", scope, role)
+        )
+        key = b.node("VerificationKey", {"key": row["key"]}, key=("VerificationKey", row["key"]))
+        b.edge(principal, "holds", position)
+        b.edge(position, "within", root)
+        b.edge(position, "verified_by", key)
+    require(len(b.find_nodes("Principal")) == len(b.find_nodes("VerificationKey")) == len(KINDS))
+    return dict(nodes=b.nodes, edges=b.edges)
+
+
+def resolve(document, scope):
+    nodes = {n["id"]: n for n in document["nodes"]}
+    roles = {}
+    for i, node in nodes.items():
+        if node["type"] != "AuthorityRole":
+            continue
+        (owner,) = [
+            nodes[e["src"]] for e in document["edges"] if e["tgt"] == i and e["type"] == "holds"
+        ]
+        (key,) = [
+            nodes[e["tgt"]]
+            for e in document["edges"]
+            if e["src"] == i and e["type"] == "verified_by"
+        ]
+        roles[node["attrs"]["role"]] = dict(
+            principal=owner["attrs"]["principal"], key=key["attrs"]["key"]
+        )
+    require(digest(graph(scope, roles)) == digest(document))
+    return roles
+
+
+class Vault:
+    """Host owns the callbacks, independently pinned graph, audit storage and unlock UI."""
+
+    def __init__(self, directory, *, scope, principal, stopped, witness=None, create=False):
+        directory = Path(directory)
+        require(
+            directory.resolve(strict=True) == directory
+            and directory.is_dir()
+            and directory.stat().st_uid == os.geteuid()
+            and directory.stat().st_mode & 0o077 == 0
+            and label(scope)
+        )
+        self.path = directory / "roles.sqlite"
+        self.witness = witness
+        if witness is not None and hasattr(witness, "path"):
+            require(
+                not witness.path.is_relative_to(directory)
+                and not directory.is_relative_to(witness.path.parent)
+            )
+        self.scope, self.principal, self.stopped = scope, principal, stopped
+        if create:
+            os.close(os.open(self.path, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600))
+            with self._db() as db:
+                db.executescript("""CREATE TABLE keys(scope TEXT,role TEXT,principal TEXT,public TEXT UNIQUE,
+                    encrypted BLOB,PRIMARY KEY(scope,role),UNIQUE(scope,principal));
+                    CREATE TABLE audit(seq INTEGER PRIMARY KEY,request TEXT,scope TEXT,actor TEXT,
+                    role TEXT,action TEXT,target TEXT,phase TEXT,at_ns INTEGER,UNIQUE(request,phase));""")
+        with self._db() as db:
+            db.execute("SELECT seq FROM audit LIMIT 1")
+
+    def _db(self):
+        st = self.path.lstat()
+        require(
+            self.path.is_file()
+            and self.path.resolve() == self.path
+            and st.st_nlink == 1
+            and st.st_uid == os.geteuid()
+            and st.st_mode & 0o077 == 0
+        )
+        db = sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True, isolation_level=None)
+        db.execute("PRAGMA synchronous=FULL")
+        return closing(db)
+
+    def reconcile(self, *, append=False):
+        from .vault_witness import validate
+
+        require(self.witness is not None)
+        rows = self.audit()
+        checksum = validate(self.scope, rows, pending=append)
+        require(self.witness.check(self.scope, deepcopy(rows), append=append) == checksum)
+        return checksum
+
+    def _access(self, role, action, target, work, release_check=None):
+        import fcntl
+
+        fd = os.open(self.path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.reconcile()
+            return self._locked_access(role, action, target, work, release_check)
+        finally:
+            os.close(fd)
+
+    def _locked_access(self, role, action, target, work, release_check):
+        actor = self.principal()
+        require(label(actor) and role in KINDS and re.fullmatch("[a-f0-9]{64}", target))
+        request = uuid.uuid4().hex
+        with self._db() as db:
+
+            def log(phase):
+                db.execute(
+                    "INSERT INTO audit VALUES(NULL,?,?,?,?,?,?,?,?)",
+                    (request, self.scope, actor, role, action, target, phase, time.time_ns()),
+                )
+
+            log("requested")
+            self.reconcile(append=True)
+            try:
+                require(self.principal() == actor and self.stopped() is False)
+                db.execute("BEGIN IMMEDIATE")
+                result = work(db, actor)
+                require(self.principal() == actor and self.stopped() is False)
+                log("completed")
+                db.commit()
+            except BaseException:
+                db.rollback()
+                log("denied")
+                self.reconcile(append=True)
+                raise
+            self.reconcile(append=True)
+            if release_check is not None:
+                require(release_check())
+            require(self.principal() == actor and self.stopped() is False)
+            return result
+
+    def enroll(self, role, unlock):
+        from cryptography.hazmat.primitives import serialization as s
+
+        def create(db, actor):
+            password = unlock()
+            require(type(password) is bytes and len(password) >= 20)
+            key, pub = identity()
+            sealed = key.private_bytes(
+                s.Encoding.PEM, s.PrivateFormat.PKCS8, s.BestAvailableEncryption(password)
+            )
+            db.execute("INSERT INTO keys VALUES(?,?,?,?,?)", (self.scope, role, actor, pub, sealed))
+            return dict(principal=actor, key=pub)
+
+        return self._access(role, "enroll", digest([self.scope, role]), create)
+
+    def public_graph(self):
+        with self._db() as db:
+            return graph(
+                self.scope,
+                {
+                    r: dict(principal=p, key=k)
+                    for r, p, k in db.execute(
+                        "SELECT role,principal,public FROM keys WHERE scope=?", (self.scope,)
+                    )
+                },
+            )
+
+    def sign(self, role, record, *, reviewed_digest, graph_pin, unlock):
+        from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+        record = deepcopy(record)
+        target = digest(record)
+
+        def sign(db, actor):
+            require(
+                record["scope"] == self.scope
+                and record["kind"] == KINDS[role]
+                and reviewed_digest == target
+            )
+            document = self.public_graph()
+            require(digest(document) == graph_pin())
+            roles = resolve(document, self.scope)
+            who = roles[role]
+            require(who["principal"] == actor)
+            if role == "operator":
+                require(record["ref"]["enrollment"] == digest(document))
+            (sealed,) = db.execute(
+                "SELECT encrypted FROM keys WHERE scope=? AND role=?", (self.scope, role)
+            ).fetchone()
+            password = unlock()
+            require(type(password) is bytes and len(password) >= 20)
+            key = load_pem_private_key(sealed, password)
+            require(
+                self.stopped() is False
+                and self.principal() == actor
+                and digest(document) == graph_pin()
+            )
+            event = delta_events.envelope(record, signer=actor, private_key=key)
+            require(digest(verify(event, **who)) == target and digest(document) == graph_pin())
+            return event
+
+        return self._access(
+            role, "sign", target, sign, lambda: digest(self.public_graph()) == graph_pin()
+        )
+
+    def audit(self):
+        with self._db() as db:
+            db.row_factory = sqlite3.Row
+            return [
+                dict(row)
+                for row in db.execute(
+                    "SELECT * FROM audit WHERE scope=? ORDER BY seq", (self.scope,)
+                )
+            ]
+
+
+def main():
+    import argparse
+    import getpass
+    import json
+    import warnings
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("scope")
+    parser.add_argument("--witness", type=Path)
+    sub = parser.add_subparsers(dest="action", required=True)
+    for action in ("initialize", "graph", "audit", "verify-audit"):
+        sub.add_parser(action)
+    create = sub.add_parser("enroll")
+    create.add_argument("role", choices=KINDS)
+    create.add_argument("principal")
+    args = parser.parse_args()
+
+    def stopped():
+        return any(os.path.lexists(args.directory / name) for name in ("STOP", "PAUSE"))
+
+    require(not stopped() or args.action in ("audit", "graph", "verify-audit"))
+    from .vault_witness import Witness
+
+    if args.action in ("initialize", "enroll", "verify-audit") and args.witness is None:
+        parser.error("a separate --witness directory is required")
+    if args.action == "initialize":
+        require(
+            not os.path.lexists(args.directory / "roles.sqlite")
+            and not args.witness.is_relative_to(args.directory)
+            and not args.directory.is_relative_to(args.witness)
+        )
+    witness = (
+        Witness(args.witness, args.scope, create=args.action == "initialize")
+        if args.witness
+        else None
+    )
+    vault = Vault(
+        args.directory,
+        scope=args.scope,
+        principal=lambda: args.principal,
+        stopped=stopped,
+        witness=witness,
+        create=args.action == "initialize",
+    )
+    if args.action == "initialize":
+        return
+    if args.action == "verify-audit":
+        print(json.dumps(dict(scope=args.scope, checksum=vault.reconcile())))
+        return
+    if args.action == "enroll":
+
+        def unlock():
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                password = getpass.getpass("New role passphrase: ").encode()
+                require(password == getpass.getpass("Confirm role passphrase: ").encode())
+                return password
+
+        result = vault.enroll(args.role, unlock)
+    elif args.action == "graph":
+        document = vault.public_graph()
+        result = dict(graph=document, digest=digest(document))
+    else:
+        result = vault.audit()
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
