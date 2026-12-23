@@ -175,8 +175,9 @@ with owner(sys.argv[1], standby=True):
             proc.wait()
 
 
+@pytest.mark.parametrize("retry", [False, True])
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
-def test_isolation_event_chain(tmp_path, monkeypatch, fault):
+def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
     import difflib
     from ozagia.integrations.ozma import sdk_events as events, storage_isolation as iso
 
@@ -205,10 +206,18 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
         assert command == "diff"
         return iso.TARGET.encode() + b"\0"
 
+    test = iso.MEDIA_TEST if retry else iso.TEST
+
     def propose(*args):
+        result = proposal()
+        if retry:
+            return dict(status="verified", revision=rev, followup=result)
+        return result
+
+    def proposal():
         row = dict(
             revision=rev,
-            detected=[iso.TEST],
+            detected=[test],
             product=iso.case.checksum(product.encode()),
             acceptance=None,
         )
@@ -216,7 +225,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
             return dict(
                 row,
                 status="review_required",
-                passed=[iso.TEST],
+                passed=[test],
                 candidate_tree=head if fault != "tree" else parent,
                 preview=patch,
                 dispatch_authorized=False,
@@ -242,7 +251,12 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
     monkeypatch.setattr(
         events,
         "storage_check",
-        lambda *_: dict(status="passed", revision=rev, tests=["one", "two", iso.TEST]),
+        lambda *_: dict(
+            status="passed",
+            revision=rev,
+            tests=["one", "two", test],
+            files={iso.TARGET: iso.MEDIA_BLOB if retry and rev == head else iso.EXPANDED},
+        ),
     )
     monkeypatch.setattr(iso, "propose", propose)
     if fault == "media":

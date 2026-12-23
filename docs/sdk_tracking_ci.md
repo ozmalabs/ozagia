@@ -225,6 +225,13 @@ resume after advancement it receives `None` for the proposal and must reopen
 the previous assessment. The host supplies the verifier and is responsible
 for its independence. An assessment is technical evidence only. No callback
 is loaded from checkout data, and the CLI never grants publication rights.
+
+After verifying caller isolation, the storage worker checks whether the
+supplement detects omission of media type from the retry comparison. When
+the existing tests miss it, `proposal.followup` contains a test-only diff.
+The test changes only the media type and repeats the original request after
+the conflict. On the matching successor, the worker reruns the control and
+compares the file, Git tree and parent evidence with the saved proposal.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

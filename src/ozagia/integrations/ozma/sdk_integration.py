@@ -41,12 +41,18 @@ def storage_candidate(root, parent):
     lines = []
     source = "/dev/null"
     if git(root, "ls-tree", parent, "--", path):
-        from .storage_isolation import ADDITION
+        from .storage_isolation import ADDITION, MEDIA_CASE
 
-        require(git(root, "show", parent + ":" + path) == text.encode())
+        previous = git(root, "show", parent + ":" + path)
+        if previous == (text + ADDITION).encode():
+            text += ADDITION
+            addition = MEDIA_CASE
+        else:
+            require(previous == text.encode())
+            addition = ADDITION
         lines = text.splitlines(True)
         source = "a/" + path
-        text += ADDITION
+        text += addition
     patch = "".join(
         difflib.unified_diff(lines, text.splitlines(True), source, "b/" + path)
     ).encode()
@@ -166,6 +172,8 @@ def rehearse(root, *, review=None, check_owner=None):
                 require(proposal["revision"] == parent and proposal["task"] == "verify")
                 if git(root, "ls-tree", parent, "--", target):
                     proposed = proposal["proposal"]
+                    if proposed["status"] == "verified":
+                        proposed = proposed["followup"]
                     require(
                         proposed["status"] == "review_required"
                         and proposed["candidate_tree"] == tree

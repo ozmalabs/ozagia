@@ -138,12 +138,10 @@ def storage_check(root, revision, current):
         receipts.PATH: "45f537d5753855a76198470f05794911d537db40",
     }
     inventory = git(root, "ls-tree", "-rz", revision, "--", *sorted(expected))
-    expanded = (
-        git(root, "rev-parse", revision + ":" + supplement).decode().strip()
-        == storage_isolation.EXPANDED
-    )
-    if expanded:
-        expected[supplement] = storage_isolation.EXPANDED
+    blob = git(root, "rev-parse", revision + ":" + supplement).decode().strip()
+    additions = {storage_isolation.EXPANDED: 1, storage_isolation.MEDIA_BLOB: 2}
+    if blob in additions:
+        expected[supplement] = blob
     if inventory != b"".join(
         f"100644 blob {expected[p]}\t{p}\0".encode() for p in sorted(expected)
     ):
@@ -163,7 +161,7 @@ def storage_check(root, revision, current):
         modules = [receipts.MODULE, "test_storage_supplement"]
         baseline = run(modules)
         require(
-            baseline["count"] == 9 + int(expanded)
+            baseline["count"] == 9 + additions.get(blob, 0)
             and not any(baseline[k] for k in ("errors", "failures", "excluded"))
         )
         detected = {}
