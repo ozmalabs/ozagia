@@ -485,7 +485,7 @@ def test_graph_cli_preview_and_review(tmp_path, monkeypatch, capsys):
     ],
 )
 @pytest.mark.parametrize(
-    "target", [("sdk", "inventory"), ("consumer", "inventory"), ("sdk", "other")]
+    "target", [("sdk", "inventory"), ("consumer", "inventory"), ("sdk", "other"), None]
 )
 def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
     from pathlib import Path
@@ -539,8 +539,8 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
         valid_from=1,
         expires_at=99,
         revoked=[],
-        project=target[0],
-        resource=target[1],
+        project=target[0] if target else "sdk",
+        resource=target[1] if target else "inventory",
         operations=["inspect"],
         ttl=5,
         why="session drill",
@@ -621,6 +621,7 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
 
     writer = session("first", "writer")
     claim = writer.acquire(ttl_ms=2000, request_id="write")
+    assert writer.on_sdk_wake(claim) is None
     job = dict(request_id="inspect.inventory", subject=a.digest(binding))
     with pytest.raises(PermissionError):
         writer.local_review(claim, point, "inspect", pytest.fail, **job)
@@ -655,6 +656,7 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
         )
         parent = response["record"]["point"]
         if role == "review":
+            assert writer.on_sdk_wake(claim) is None
             client = session(name, role)
             assert client.recover(handle) == handle
             report = client.inspect_pending(handle, repo)
@@ -671,7 +673,25 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
     with pytest.raises(PermissionError):
         session("second", "writer").recover(renewed)
     assert writer.recover(renewed) == renewed
+    if target is None:
+        import sqlite3
+        from contextlib import closing
+
+        with closing(sqlite3.connect(host / "authority.sqlite")) as db, db:
+            db.execute(
+                "CREATE TRIGGER fail_notify BEFORE INSERT ON outbox WHEN NEW.kind='sdk_inventory_completed' BEGIN SELECT RAISE(ABORT,'notification failed'); END"
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="notification failed"):
+            writer.on_sdk_wake(renewed)
+        with closing(sqlite3.connect(host / "authority.sqlite")) as db, db:
+            assert db.execute("SELECT outcome FROM local_reviews").fetchall() == [(None,)]
+            db.execute("DROP TRIGGER fail_notify")
+        with pytest.raises(RuntimeError, match="reconciliation"):
+            writer.on_sdk_wake(renewed)
+        assert not any(e["kind"] == "sdk_inventory_completed" for e in provider.notifications())
+        return
     if target != ("sdk", "inventory"):
+        assert writer.on_sdk_wake(renewed) is None
         with pytest.raises(PermissionError):
             writer.inspect_sdk_inventory(renewed, point)
         writer.release(renewed, request_id="done.writer")
@@ -706,11 +726,33 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
     with pytest.raises(RuntimeError, match="reconciliation"):
         writer.local_review(renewed, point, "inspect", pytest.fail, **second)
     assert len(calls) == 2
-    inspected = writer.inspect_sdk_inventory(renewed, point)
+    if sandbox:
+        inspected = writer.on_sdk_wake(renewed)
+    else:
+        # Simulate a prior completed review from before completion events existed.
+        inspected = writer.inspect_sdk_inventory(renewed, point)
+        import sqlite3
+        from contextlib import closing
+
+        with closing(sqlite3.connect(host / "authority.sqlite")) as db, db:
+            assert (
+                db.execute("DELETE FROM outbox WHERE kind='sdk_inventory_completed'").rowcount == 1
+            )
     assert inspected["binding"] == binding and not inspected["dispatch_authorized"]
     writer = session("first", "writer")
     writer.recover(renewed)
+    if not sandbox:
+        assert writer.on_sdk_wake(renewed) == inspected
     assert writer.inspect_sdk_inventory(renewed, point) == inspected
+    assert writer.on_sdk_wake(renewed) is None
+    completed = [
+        event for event in provider.notifications() if event["kind"] == "sdk_inventory_completed"
+    ]
+    assert len(completed) == 1 and completed[0]["point"] == point
+    assert (
+        completed[0]["data"]["result"] == inspected["result"]
+        and not completed[0]["dispatch_authorized"]
+    )
     with pytest.raises(PermissionError):
         writer.inspect_sdk_inventory(renewed, "wrong")
     with pytest.raises(PermissionError):

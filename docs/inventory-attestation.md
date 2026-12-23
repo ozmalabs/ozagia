@@ -261,6 +261,15 @@ installation. It reopens the writer comparison and checks its result digest
 even on replay. A new role revision cannot replay the prior request. This
 check covers the B0 writer inventory only; it grants no SDK edit or acceptance.
 
+Call `writer.on_sdk_wake(handle)` on startup or after `inspection_matched`.
+The host finds the current delegation in its own outbox. Other projects,
+resources, withdrawn grants and completed inspections produce no work.
+The writer saves the result and `sdk_inventory_completed` notification in
+one fenced transaction. A repeated wake returns `None`. A matching saved
+result without a notification can supply the missing event only if the input
+hashes and role revision still match. Publication failure leaves an unresolved
+intent for independent reconciliation. This API does not start a service.
+
 ### Alternative: operator root and separate Unix custodians
 
 Prepare an operator-controlled, authenticated JSON map from `operator`,

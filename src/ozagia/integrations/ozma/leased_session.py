@@ -169,8 +169,20 @@ class LeasedSession:
         self._check(expected)
         return self._authority.on_wake(repo)
 
+    def on_sdk_wake(self, expected):
+        """Handle one pending reviewer completion on startup or a host notification."""
+        require(self.role == "writer")
+        self._check(expected)
+        point = self._authority.pending_sdk_inventory(expected)
+        if point is None:
+            return None
+        return self._inspect_sdk_inventory(expected, point, wake=True)
+
     def inspect_sdk_inventory(self, expected, point):
         """One read-only writer inventory comparison per SDK delegation."""
+        return self._inspect_sdk_inventory(expected, point, wake=False)
+
+    def _inspect_sdk_inventory(self, expected, point, *, wake):
         from ozagia.core import inventory_attestation as inventory
         from hashlib import sha256
 
@@ -209,19 +221,35 @@ class LeasedSession:
             )
             return digest(dict(report, binding=observed))
 
-        result = self.local_review(
+        result, published = self._local_review(
             expected,
             point,
             "inspect",
             inspect,
             request_id="sdk.inventory." + digest(point),
             subject=report["subject"],
+            sdk_result=digest(report),
         )
         require(result == digest(report) and implementation() == inputs["implementation"])
         self._check(expected)
-        return dict(report, result=result)
+        if published or not wake:
+            return dict(report, result=result)
 
     def local_review(self, expected, point, operation, callback, *, request_id, subject):
+        require(not request_id.startswith("sdk.inventory."))
+        return self._local_review(
+            expected,
+            point,
+            operation,
+            callback,
+            request_id=request_id,
+            subject=subject,
+            sdk_result=None,
+        )
+
+    def _local_review(
+        self, expected, point, operation, callback, *, request_id, subject, sdk_result
+    ):
         require(self.role == "writer" and operation in ("inspect", "verify", "propose"))
         self._check(expected)
         lease = self._authority.acquire(point, operation)
@@ -235,6 +263,7 @@ class LeasedSession:
                 request_id=request_id,
                 subject=subject,
                 expected=expected,
+                sdk_result=sdk_result,
             )
         finally:
             self._authority.release(lease)
