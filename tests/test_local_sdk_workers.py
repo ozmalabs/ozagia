@@ -443,6 +443,59 @@ def test_storage_verifier_rejects_changed_model(count):
             verifier.control(source, count)
 
 
+@pytest.mark.parametrize("fault", ["none", "commit", "tests", "tree", "patch", "parent", "product"])
+def test_private_candidate_readback(tmp_path, monkeypatch, fault):
+    import json
+    from ozagia.integrations.ozma import sdk_integration as job
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    base = "b" * 40
+    folder = job.candidate_folder(tmp_path, base)
+    folder.mkdir(parents=True, mode=0o700)
+    (folder / "repo/.git").mkdir(parents=True)
+    (folder / "change.patch").write_text("diff")
+    assessment = dict(
+        base=base,
+        verified=True,
+        tree="tree",
+        product="product",
+        tests=["test"],
+        detected="test",
+        verification="local process",
+        approval=None,
+    )
+    saved = dict(commit="commit", assessment=assessment)
+    if fault == "commit":
+        saved["commit"] = "different"
+    if fault == "tests":
+        assessment["tests"] = []
+    if fault == "product":
+        assessment["product"] = "different"
+    (folder / "verification.json").write_text(json.dumps(saved))
+
+    def git(repo, command, *args):
+        if command == "remote":
+            return b""
+        if command == "rev-list":
+            return ("commit " + ("wrong" if fault == "parent" else base)).encode()
+        return b"commit" if args[0] == "HEAD" else b"tree"
+
+    monkeypatch.setattr(job, "git", git)
+    match = dict(
+        base=base,
+        product="product",
+        candidate_tree_match=True,
+        exact_single_file=True,
+        integrated_tree="wrong" if fault == "tree" else "tree",
+        patch=job.case.checksum(b"wrong" if fault == "patch" else b"diff"),
+    )
+    if fault == "none":
+        assert job.candidate_readback(tmp_path, match, ["test"], "test", None)["commit"] == "commit"
+    else:
+        with pytest.raises(PermissionError):
+            job.candidate_readback(tmp_path, match, ["test"], "test", None)
+
+
 def test_private_storage_candidate(tmp_path, monkeypatch):
     import difflib
     from ozagia.integrations.ozma import sdk_integration as job, storage_isolation as iso

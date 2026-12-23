@@ -261,7 +261,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         == TARGET.encode() + b"\0"
     )
     require(not exact or tree == old["candidate_tree"])
-    return dict(
+    match = dict(
         preview_record=key,
         base=parent,
         revision=revision,
@@ -271,6 +271,13 @@ def reconcile(root, folder, revision, files, storage, verified):
         exact_single_file=exact,
         acceptance=None,
     )
+    if exact:
+        from .sdk_integration import candidate_readback
+
+        match["private_candidate"] = candidate_readback(
+            root, match, storage["tests"], test, old["preview"]
+        )
+    return match
 
 
 def diagnose(line, row, source):
