@@ -1,4 +1,4 @@
-"""Separate offline checker for the two reviewed storage test increments."""
+"""Separate offline checker for reviewed storage test increments."""
 
 import json
 import os
@@ -16,6 +16,11 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    "fa14f8a272c4a51f67282107867e24eb0a03f5f4": (
+        "358cd91a9bf47a42ee85e151edbefd67907bb98b",
+        11,
+        "test_retry_expected_revision_conflict",
+    ),
     "00ab5e78d5e2be99d3a215333ec5210c045ab8b9": (
         "6322eb9a3c120643a4c41dd1613fc690b2ffa0a1",
         9,
@@ -33,6 +38,9 @@ def control(source, count):
     if count == 9:
         old = b"if key in self.receipts:"
         new = b"if caller == 'b' and ('a', request_id) in self.receipts:\n            raise Refused('conflict')\n        if key in self.receipts:"
+    elif count == 11:
+        old = b"if content != original:"
+        new = b"if content[:1]+content[2:] != original[:1]+original[2:]:"
     else:
         require(count == 10)
         old = b"if content != original:"

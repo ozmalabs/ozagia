@@ -84,14 +84,36 @@ MEDIA_CASE = """
 """
 
 
-def media_control(model):
+REVISION_TEST = MODULE + ".StorageSupplement.test_retry_expected_revision_conflict"
+REVISION_BLOB = "358cd91a9bf47a42ee85e151edbefd67907bb98b"
+REVISION_CASE = """
+    def test_retry_expected_revision_conflict(self):
+        self.seed()
+        with self.assertRaisesRegex(Refused, '^conflict$'):
+            self.store.commit('a', 'id', 'item', '1', b'x')
+        self.seed()
+"""
+
+
+def retry_control(model, revision_field=False):
     field = b"content = item, expected, media_type, encoding, value"
     require(model.count(field) == 1)
-    return model.replace(field, b"content = item, expected, None, encoding, value")
+    replacement = (
+        b"content = item, None, media_type, encoding, value"
+        if revision_field
+        else b"content = item, expected, None, encoding, value"
+    )
+    return model.replace(field, replacement)
 
 
-def media_proposal(root, revision, current, storage, folder, original, model):
-    changed = media_control(model)
+def retry_proposal(root, revision, current, storage, folder, original, model):
+    revision_field = storage["files"][TARGET] == MEDIA_BLOB
+    test, addition, kind = (
+        (REVISION_TEST, REVISION_CASE, "retry-expected-revision")
+        if revision_field
+        else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
+    )
+    changed = retry_control(model, revision_field)
     expected = storage["tests"][2:]
 
     def check(data):
@@ -105,17 +127,16 @@ def media_proposal(root, revision, current, storage, folder, original, model):
                 row = diagnostic_suite.run_suite(mounts, [MODULE], [], folder, overlay=overlay)
                 require(not row["errors"] and not row["excluded"])
                 require(
-                    sorted(row["tests"])
-                    == sorted(expected + ([] if data == original else [MEDIA_TEST]))
+                    sorted(row["tests"]) == sorted(expected + ([] if data == original else [test]))
                 )
                 if not overlay or data == original:
                     require(not row["failures"])
                 else:
-                    require(row["failures"] == 1 and row["failed_tests"] == [MEDIA_TEST])
-        return ["media type omitted from retry comparison"] if data == original else []
+                    require(row["failures"] == 1 and row["failed_tests"] == [test])
+        return [kind + " omission survived"] if data == original else []
 
     packet = dict(
-        task=dict(id="ozma-sdk:storage:retry-media-type"),
+        task=dict(id="ozma-sdk:storage:" + kind),
         revision=revision,
         snapshot=digest(storage),
     )
@@ -125,7 +146,7 @@ def media_proposal(root, revision, current, storage, folder, original, model):
         case.checksum(original),
         packet,
         check,
-        [("retry-media-type", lambda src, _: src + MEDIA_CASE)],
+        [(kind, lambda src, _: src + addition)],
     )
     require(report["status"] == "review_required" and current() == revision)
     patch = report["diff"].replace(
@@ -138,8 +159,8 @@ def media_proposal(root, revision, current, storage, folder, original, model):
         preview=patch,
         attempts=report["attempts"],
         candidate_tree=tree,
-        passed=sorted([*expected, MEDIA_TEST]),
-        detected=[MEDIA_TEST],
+        passed=sorted([*expected, test]),
+        detected=[test],
         product=case.checksum(text.encode()),
         acceptance=None,
         dispatch_authorized=False,
@@ -169,22 +190,25 @@ def reconcile(root, folder, revision, files, storage, verified):
         row = completed_selection(folder, snapshot, key, history)
         if row is not None:
             rows[key] = row
-    media = storage["files"][TARGET] == MEDIA_BLOB
+    field, test = {
+        MEDIA_BLOB: ("followup", MEDIA_TEST),
+        REVISION_BLOB: ("revision_check", REVISION_TEST),
+    }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
         for k, r in rows.items()
         if r["scope"]["kind"] == "storage-isolation"
         and r["status"] == "observed"
-        and (r["result"].get("followup", {}) if media else r["result"]).get("status")
+        and (r["result"].get(field, {}) if field else r["result"]).get("status")
         == "review_required"
     ]
     if len(candidates) != 1:
         return None
     key = candidates[0]
     old = rows[key]["result"]
-    if media:
-        old = old["followup"]
-        verified = verified["followup"]
+    if field:
+        old = old[field]
+        verified = verified[field]
     cursor = key
     for kind in ("storage-isolation", "storage-reference", "local-sdk-verify"):
         row = rows[cursor]
@@ -214,7 +238,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         and old["dispatch_authorized"] is False
         and old["acceptance"] is None
         and old["passed"] == storage["tests"][2:]
-        and old["detected"] == verified["detected"] == [MEDIA_TEST if media else TEST]
+        and old["detected"] == verified["detected"] == [test]
     )
     base = git(root, "show", parent + ":" + TARGET)
     product = git(root, "show", revision + ":" + TARGET)
@@ -237,7 +261,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         == TARGET.encode() + b"\0"
     )
     require(not exact or tree == old["candidate_tree"])
-    return dict(
+    match = dict(
         preview_record=key,
         base=parent,
         revision=revision,
@@ -247,6 +271,13 @@ def reconcile(root, folder, revision, files, storage, verified):
         exact_single_file=exact,
         acceptance=None,
     )
+    if exact:
+        from .sdk_integration import candidate_readback
+
+        match["private_candidate"] = candidate_readback(
+            root, match, storage["tests"], test, old["preview"]
+        )
+    return match
 
 
 def diagnose(line, row, source):
@@ -295,14 +326,15 @@ def propose(root, revision, current, storage):
         baseline = run(False)
         require(baseline["tests"] == storage["tests"][2:] and not baseline["failures"])
         control = run(True)
-        if storage["files"][TARGET] in (EXPANDED, MEDIA_BLOB):
+        if storage["files"][TARGET] in (EXPANDED, MEDIA_BLOB, REVISION_BLOB):
             require(
                 control["failed_tests"] == [TEST]
                 and control["failures"] == 1
                 and TEST in baseline["tests"]
             )
-            if storage["files"][TARGET] == MEDIA_BLOB:
-                changed = media_control(model)
+            extra = {}
+            if storage["files"][TARGET] in (MEDIA_BLOB, REVISION_BLOB):
+                changed = retry_control(model)
                 result = run(True)
                 require(result["failed_tests"] == [MEDIA_TEST] and result["failures"] == 1)
                 followup = dict(
@@ -312,11 +344,21 @@ def propose(root, revision, current, storage):
                     product=case.checksum(original),
                     acceptance=None,
                 )
+                if storage["files"][TARGET] == REVISION_BLOB:
+                    changed = retry_control(model, True)
+                    result = run(True)
+                    require(result["failed_tests"] == [REVISION_TEST] and result["failures"] == 1)
+                    extra["revision_check"] = dict(followup, detected=[REVISION_TEST])
+                else:
+                    extra["revision_check"] = retry_proposal(
+                        root, revision, current, storage, folder, original, model
+                    )
             else:
-                followup = media_proposal(root, revision, current, storage, folder, original, model)
+                followup = retry_proposal(root, revision, current, storage, folder, original, model)
             return dict(
                 status="verified",
                 followup=followup,
+                **extra,
                 revision=revision,
                 detected=[TEST],
                 product=case.checksum(original),

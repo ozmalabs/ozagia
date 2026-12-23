@@ -175,7 +175,7 @@ with owner(sys.argv[1], standby=True):
             proc.wait()
 
 
-@pytest.mark.parametrize("retry", [False, True])
+@pytest.mark.parametrize("retry", [None, "followup", "revision_check"])
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
     import difflib
@@ -206,12 +206,16 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
         assert command == "diff"
         return iso.TARGET.encode() + b"\0"
 
-    test = iso.MEDIA_TEST if retry else iso.TEST
+    test, blob = {
+        None: (iso.TEST, iso.EXPANDED),
+        "followup": (iso.MEDIA_TEST, iso.MEDIA_BLOB),
+        "revision_check": (iso.REVISION_TEST, iso.REVISION_BLOB),
+    }[retry]
 
     def propose(*args):
         result = proposal()
         if retry:
-            return dict(status="verified", revision=rev, followup=result)
+            return dict(status="verified", revision=rev, **{retry: result})
         return result
 
     def proposal():
@@ -255,7 +259,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
             status="passed",
             revision=rev,
             tests=["one", "two", test],
-            files={iso.TARGET: iso.MEDIA_BLOB if retry and rev == head else iso.EXPANDED},
+            files={iso.TARGET: blob if rev == head else iso.EXPANDED},
         ),
     )
     monkeypatch.setattr(iso, "propose", propose)
@@ -430,13 +434,66 @@ def test_event_preparation(tmp_path, monkeypatch, kind):
     assert result == (event if kind in ("held", "done") else dict(event, prepared="private"))
 
 
-@pytest.mark.parametrize("count", [9, 10])
+@pytest.mark.parametrize("count", [9, 10, 11])
 def test_storage_verifier_rejects_changed_model(count):
     from ozagia.integrations.ozma import sdk_storage_verifier as verifier
 
     for source in (b"", b"if key in self.receipts:\nif content != original:\n" * 2):
         with pytest.raises(PermissionError):
             verifier.control(source, count)
+
+
+@pytest.mark.parametrize("fault", ["none", "commit", "tests", "tree", "patch", "parent", "product"])
+def test_private_candidate_readback(tmp_path, monkeypatch, fault):
+    import json
+    from ozagia.integrations.ozma import sdk_integration as job
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    base = "b" * 40
+    folder = job.candidate_folder(tmp_path, base)
+    folder.mkdir(parents=True, mode=0o700)
+    (folder / "repo/.git").mkdir(parents=True)
+    (folder / "change.patch").write_text("diff")
+    assessment = dict(
+        base=base,
+        verified=True,
+        tree="tree",
+        product="product",
+        tests=["test"],
+        detected="test",
+        verification="local process",
+        approval=None,
+    )
+    saved = dict(commit="commit", assessment=assessment)
+    if fault == "commit":
+        saved["commit"] = "different"
+    if fault == "tests":
+        assessment["tests"] = []
+    if fault == "product":
+        assessment["product"] = "different"
+    (folder / "verification.json").write_text(json.dumps(saved))
+
+    def git(repo, command, *args):
+        if command == "remote":
+            return b""
+        if command == "rev-list":
+            return ("commit " + ("wrong" if fault == "parent" else base)).encode()
+        return b"commit" if args[0] == "HEAD" else b"tree"
+
+    monkeypatch.setattr(job, "git", git)
+    match = dict(
+        base=base,
+        product="product",
+        candidate_tree_match=True,
+        exact_single_file=True,
+        integrated_tree="wrong" if fault == "tree" else "tree",
+        patch=job.case.checksum(b"wrong" if fault == "patch" else b"diff"),
+    )
+    if fault == "none":
+        assert job.candidate_readback(tmp_path, match, ["test"], "test", None)["commit"] == "commit"
+    else:
+        with pytest.raises(PermissionError):
+            job.candidate_readback(tmp_path, match, ["test"], "test", None)
 
 
 def test_private_storage_candidate(tmp_path, monkeypatch):

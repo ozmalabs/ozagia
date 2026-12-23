@@ -257,8 +257,20 @@ and compares the old and new suites against its own fault. Only the new
 test may fail under that fault. The listener creates a private commit and
 rehearses integration and rollback. `prepared` includes the commit and
 technical assessment. A checkout already containing both changes needs no
-candidate. Built-in verification is cached separately from custom callbacks.
+media-type candidate. The next check isolates `expectedRevision`: after a
+successful create, changing only the expected revision to the current one
+must conflict. The original retry must still replay its first result. This
+appears under `proposal.revision_check`. The built-in verifier independently
+omits that field from tuple comparison and requires only the new test to fail.
+Built-in verification is cached separately from custom callbacks.
 Both processes use the same local account; neither supplies project approval.
+
+When that same checkout advances directly to the integrated change, the
+event readback and joined hosted comparison look for the private commit
+created by this verifier version. `private_candidate` reports its ID,
+assessment digest, test count and detected fault after checking the parent,
+tree, product, patch and test identities. A missing candidate gives no
+attribution. An inconsistent stored candidate prevents a successful match.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

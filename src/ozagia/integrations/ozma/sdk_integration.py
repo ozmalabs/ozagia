@@ -42,10 +42,13 @@ def storage_candidate(root, parent):
     lines = []
     source = "/dev/null"
     if git(root, "ls-tree", parent, "--", path):
-        from .storage_isolation import ADDITION, MEDIA_CASE
+        from .storage_isolation import ADDITION, MEDIA_CASE, REVISION_CASE
 
         previous = git(root, "show", parent + ":" + path)
-        if previous == (text + ADDITION).encode():
+        if previous == (text + ADDITION + MEDIA_CASE).encode():
+            text += ADDITION + MEDIA_CASE
+            addition = REVISION_CASE
+        elif previous == (text + ADDITION).encode():
             text += ADDITION
             addition = MEDIA_CASE
         else:
@@ -73,16 +76,74 @@ def prepare_storage(root, *, review, stopped):
         return _prepare_owned(checkout, review=review, stopped=stopped)
 
 
+def candidate_folder(checkout, base):
+    from . import sdk_storage_verifier
+
+    return state_path(
+        checkout,
+        "sdk-candidates",
+        base + "-" + digest(Path(sdk_storage_verifier.__file__).read_bytes().hex()),
+    )
+
+
+def candidate_readback(checkout, match, tests, detected, patch):
+    """Link a direct integration to the exact local private commit, when present."""
+    base = match["base"]
+    folder = candidate_folder(checkout, base)
+    if not os.path.lexists(folder):
+        return None
+    repo = folder / "repo"
+    require(
+        folder.resolve() == folder
+        and repo.resolve() == repo
+        and (repo / ".git").resolve() == repo / ".git"
+    )
+    require(folder.stat().st_uid == os.geteuid() and folder.stat().st_mode & 0o077 == 0)
+    for name in ("verification.json", "change.patch"):
+        path = folder / name
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size < 131072)
+    saved = json.loads((folder / "verification.json").read_bytes())
+    raw = (folder / "change.patch").read_bytes()
+    require(case.checksum(raw) == match["patch"] if patch is None else raw == patch.encode())
+    assessment = saved["assessment"]
+    commit = git(repo, "rev-parse", "HEAD").decode().strip()
+    require(commit == saved["commit"] and not git(repo, "remote"))
+    require(
+        git(repo, "rev-list", "--parents", "-n", "1", commit).decode().split() == [commit, base]
+    )
+    tree = git(repo, "rev-parse", "HEAD^{tree}").decode().strip()
+    require(
+        match["candidate_tree_match"]
+        and match["exact_single_file"]
+        and tree == match["integrated_tree"]
+    )
+    require(
+        assessment["verified"] is True
+        and assessment["base"] == base
+        and assessment["tree"] == tree
+        and assessment["product"] == match["product"]
+    )
+    require(
+        assessment["tests"] == tests
+        and assessment["detected"] == detected
+        and assessment["verification"] == "local process"
+        and assessment["approval"] is None
+    )
+    return dict(
+        commit=commit,
+        assessment_digest=digest(assessment),
+        tests=len(tests),
+        detected=detected,
+        approval=None,
+    )
+
+
 def _prepare_owned(checkout, *, review, stopped, event=None):
     base = git(checkout, "rev-parse", "HEAD").decode().strip()
     folder = state_path(checkout, "sdk-candidates", base)
     if event is not None:
         # A custom host's assessment cannot substitute for the built-in checker.
-        from . import sdk_storage_verifier
-
-        folder = folder.with_name(
-            base + "-" + digest(Path(sdk_storage_verifier.__file__).read_bytes().hex())
-        )
+        folder = candidate_folder(checkout, base)
     require(not os.environ.get("OZAGIA_STATE_DIR") and folder.resolve() == folder)
 
     def guard():
@@ -112,7 +173,7 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     )
     proposal = event["proposal"]
     if proposal["status"] == "verified":
-        proposal = proposal["followup"]
+        proposal = proposal.get("revision_check") or proposal["followup"]
     require(proposal["status"] == "review_required" and proposal["revision"] == base)
     expected = storage_candidate(checkout, base)
     tree = expected["candidate_tree"]
@@ -336,7 +397,7 @@ def rehearse(root, *, review=None, check_owner=None):
                 if git(root, "ls-tree", parent, "--", target):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
-                        proposed = proposed["followup"]
+                        proposed = proposed.get("revision_check") or proposed["followup"]
                     require(
                         proposed["status"] == "review_required"
                         and proposed["candidate_tree"] == tree

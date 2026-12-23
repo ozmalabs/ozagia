@@ -139,7 +139,11 @@ def storage_check(root, revision, current):
     }
     inventory = git(root, "ls-tree", "-rz", revision, "--", *sorted(expected))
     blob = git(root, "rev-parse", revision + ":" + supplement).decode().strip()
-    additions = {storage_isolation.EXPANDED: 1, storage_isolation.MEDIA_BLOB: 2}
+    additions = {
+        storage_isolation.EXPANDED: 1,
+        storage_isolation.MEDIA_BLOB: 2,
+        storage_isolation.REVISION_BLOB: 3,
+    }
     if blob in additions:
         expected[supplement] = blob
     if inventory != b"".join(
@@ -423,7 +427,7 @@ def _prepare(root, event):
 
     proposal = event.get("proposal") or {}
     if proposal.get("status") == "verified":
-        proposal = proposal.get("followup") or {}
+        proposal = proposal.get("revision_check") or proposal.get("followup") or {}
     if event["status"] != "passed" or proposal.get("status") != "review_required":
         return event
     folder = state_path(root, "sdk-events", digest(str(root)))

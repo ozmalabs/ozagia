@@ -311,8 +311,25 @@ def joined(root, state, *, plan_path=None, pin=None, review=None):
             or local["readback"]["candidate_tree_match"] is not True
         ):
             raise ValueError("unverified local integration")
+        candidate = None
+        if local.get("storage") and local.get("proposal"):
+            from ozagia.integrations.ozma import storage_isolation
+
+            match = local["readback"]
+            blob = local["storage"]["files"][storage_isolation.TARGET]
+            detected = {
+                storage_isolation.EXPANDED: storage_isolation.TEST,
+                storage_isolation.MEDIA_BLOB: storage_isolation.MEDIA_TEST,
+                storage_isolation.REVISION_BLOB: storage_isolation.REVISION_TEST,
+            }.get(blob)
+            if detected:
+                candidate = sdk_integration.candidate_readback(
+                    checkout, match, local["storage"]["tests"], detected, None
+                )
+                guard(revision)
         result = dict(
             local=local,
+            private_candidate=candidate,
             revision=revision,
             acceptance=None,
             dispatch_authorized=False,
