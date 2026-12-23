@@ -22,3 +22,10 @@ The capture digest binds the complete reviewed response, including step names
 and results. New commits and new attempts need independent review. The report
 is separate from the watcher journal. It gives no comparison, acceptance,
 deployment or dispatch credit and leaves the source queue unchanged.
+
+For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
+checks ancestry from the reviewed renewal merge and compares exact Git blob
+IDs and modes for the role lease, ledger, lease tests, schema and specification.
+The reader reopens the current v79 packet and loose tracking ref. It does not
+execute the new SDK revision. Unchanged paths do not establish compatibility
+of other files, passing CI or authority for a new revision.
