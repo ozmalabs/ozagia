@@ -20,6 +20,9 @@ from ozagia.integrations.ozma.sdk_self_check import compare, digest
         "unsupported",
         "count",
         "timeout",
+        "bool_exit",
+        "bool_count",
+        "null_errors",
     ],
 )
 def test_compare_exact_self_check(tmp_path, fault):
@@ -70,6 +73,12 @@ def test_compare_exact_self_check(tmp_path, fault):
         report["tests"][1]["outcome"] = "skipped"
     if fault == "timeout":
         report["timed_out"] = True
+    if fault == "bool_exit":
+        report["exit_code"] = False
+    if fault == "bool_count":
+        report["counts"]["error"] = False
+    if fault == "null_errors":
+        report["collection_errors"] = None
     if fault in ("unreported", "unsupported"):
         report[fault + "_files"] = [file]
     raw = json.dumps(report).encode()

@@ -23,6 +23,9 @@ from ozagia.integrations.ozma import supervised_ref as ref
         "held",
         "early",
         "pause_after",
+        "tests",
+        "tests_held",
+        "moved_during_tests",
     ],
 )
 def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
@@ -82,6 +85,19 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
         return dict(merge=base if fault == "remote" else merge, tree=tree)
 
     monkeypatch.setattr(ref, "hosted", hosted)
+    from ozagia.integrations.ozma import merge_tests
+
+    def verify(repo, reviewed, merged, path, pin, checkpoint):
+        assert repo == root and reviewed == plan and merged["merge"] == merge
+        assert (path, pin) == ("report", "pin")
+        checkpoint()
+        if fault == "tests_held":
+            raise PermissionError()
+        if fault == "moved_during_tests":
+            git("update-ref", ref.REF, base)
+        return dict(status="matched")
+
+    monkeypatch.setattr(merge_tests, "verify", verify)
     if fault == "pause":
         (root / "PAUSE").touch()
     with lock.open("rb") as busy:
@@ -105,10 +121,16 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
                 lock,
                 tmp_path,
                 on_capture=captured,
+                tests=("report", "pin") if "tests" in fault else None,
             )
 
         if fault == "held":
             assert not check()["ready_for_review"]
+        elif fault in ("tests", "tests_held"):
+            result = check()
+            assert result["merge"] == merge and result["local_tests"]["status"] == (
+                "held" if fault == "tests_held" else "matched"
+            )
         elif fault in ("none", "follow"):
             assert check()["merge"] == merge
         else:
