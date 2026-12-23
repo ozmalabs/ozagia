@@ -177,14 +177,18 @@ class LeasedSession:
         require(self.role == "writer")
         self._check(expected)
         binding = self._authority.sdk_inventory(point)
+
+        def implementation():
+            return [
+                sha256(Path(path).read_bytes()).hexdigest()
+                for path in (__file__, inventory.__file__, inventory.inventory_brief.__file__)
+            ]
+
         inputs = dict(
             operation="sdk.inventory.inspect/1",
             point=point,
             binding=binding,
-            implementation=[
-                sha256(Path(path).read_bytes()).hexdigest()
-                for path in (__file__, inventory.__file__, inventory.inventory_brief.__file__)
-            ],
+            implementation=implementation(),
         )
         report = dict(
             subject=digest(inputs),
@@ -198,8 +202,11 @@ class LeasedSession:
         )
 
         def inspect(_fence):
+            require(implementation() == inputs["implementation"])
             observed = inventory.subject(self._authority.export())
-            require(digest(observed) == digest(binding))
+            require(
+                digest(observed) == digest(binding) and implementation() == inputs["implementation"]
+            )
             return digest(dict(report, binding=observed))
 
         result = self.local_review(
@@ -210,7 +217,8 @@ class LeasedSession:
             request_id="sdk.inventory." + digest(point),
             subject=report["subject"],
         )
-        require(result == digest(report))
+        require(result == digest(report) and implementation() == inputs["implementation"])
+        self._check(expected)
         return dict(report, result=result)
 
     def local_review(self, expected, point, operation, callback, *, request_id, subject):

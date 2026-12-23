@@ -711,6 +711,10 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
     writer = session("first", "writer")
     writer.recover(renewed)
     assert writer.inspect_sdk_inventory(renewed, point) == inspected
+    with pytest.raises(PermissionError):
+        writer.inspect_sdk_inventory(renewed, "wrong")
+    with pytest.raises(PermissionError):
+        session("third", "review").inspect_sdk_inventory(renewed, point)
     import sqlite3
     from contextlib import closing
 
@@ -740,7 +744,15 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
                 "SELECT outcome FROM local_reviews WHERE request='expires'"
             ).fetchone() == (None,)
     else:
-        writer.release(renewed, request_id="done.writer")
+        with closing(sqlite3.connect(host / "authority.sqlite")) as db, db:
+            db.execute(
+                "UPDATE local_reviews SET outcome=? WHERE request LIKE 'sdk.inventory.%'",
+                (inspected["result"],),
+            )
+        successor = writer.renew(renewed, ttl_ms=4000, request_id="renew.again")
+        with pytest.raises(PermissionError):
+            writer.inspect_sdk_inventory(successor, point)
+        writer.release(successor, request_id="done.writer")
     with pytest.raises(PermissionError):
         session("first", "review").acquire(ttl_ms=2000, request_id="late")
 
