@@ -6,6 +6,82 @@ from ozagia.integrations.ozma import merge_dependents as m
     "fault",
     [
         "none",
+        "wrong_tip",
+        "wrong_plan",
+        "changed",
+        "paused",
+        "unverified",
+        "failure",
+        "unmatched",
+        "authority",
+        "missing_pair",
+        "replaced_pair",
+    ],
+)
+def test_sdk_hosted_comparison(tmp_path, monkeypatch, fault):
+    from ozagia.core import sdk_tracking_ci
+    from ozagia.core.bootstrap_review import PAIR
+
+    state = tmp_path / "state"
+    state.mkdir()
+    if fault != "missing_pair":
+        (state / PAIR).touch()
+    plan = tmp_path / "plan"
+    plan.write_text("data")
+    match = dict(
+        status="held" if fault == "unmatched" else "matched",
+        revision="a" * 40,
+        tree="b" * 40,
+        private_candidate=dict(commit="c" * 40),
+    )
+    if fault == "paused":
+        (state / "PAUSE").touch()
+    calls = []
+
+    def hosted(folder, *, plan_path, pin, check_local):
+        assert (folder, plan_path, pin) == (state, plan, "pin")
+        calls.append(1)
+        check_local(match["revision"])
+        if fault == "changed":
+            plan.write_text("new")
+        if fault == "replaced_pair":
+            temp = state / "next"
+            temp.touch()
+            temp.replace(state / PAIR)
+        return dict(
+            revision="d" * 40 if fault == "wrong_tip" else match["revision"],
+            verified=fault != "unverified",
+            review_digest="wrong" if fault == "wrong_plan" else pin,
+            failures=["failure"] if fault == "failure" else [],
+            dispatch_authorized=fault == "authority",
+            acceptance=None,
+        )
+
+    monkeypatch.setattr(sdk_tracking_ci, "hosted", hosted)
+
+    def run():
+        return m.hosted_comparison(match, (state, plan, "pin"), lambda: None)
+
+    if fault == "none":
+        row = run()
+        assert (
+            row["status"] == "passed"
+            and row["tree"] == match["tree"]
+            and row["private_commit"] == "c" * 40
+        )
+    elif fault in ("missing_pair", "replaced_pair"):
+        with pytest.raises(m.PublicationUnavailable):
+            run()
+    else:
+        with pytest.raises(PermissionError):
+            run()
+    assert len(calls) == int(fault not in ("paused", "unmatched", "missing_pair"))
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
         "short",
         "base",
         "private",

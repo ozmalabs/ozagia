@@ -100,6 +100,15 @@ commit and verifier assessment. Inspect `dependents.checks.sdk_integration`.
 A mismatch holds the comparison and preserves the prepared work. This
 local comparison does not establish remote publication or SDK CI status.
 
+To verify the associated SDK push, add `--sdk-hosted STATE PLAN PIN`
+with the portfolio state and separately reviewed SDK CI plan and digest.
+The reader only requests hosted metadata after matching the local SDK
+integration. It checks the portfolio tracking revision, reviewed workflow
+attempts and ordered step results. `dependents.checks.sdk_hosted` records
+the SDK push separately from the Ozagia pull request. If unavailable,
+`dependents.holds.sdk_hosted` retains the reason while the local results
+remain available. Replay rechecks hosted metadata. It never reruns CI.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one

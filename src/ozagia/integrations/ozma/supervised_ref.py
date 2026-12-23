@@ -31,6 +31,7 @@ def observe(
     dependents=None,
     prepare_storage=False,
     sdk_integration=None,
+    sdk_hosted=None,
 ):
     require(
         not (save_tests and replay_tests is not None)
@@ -235,6 +236,7 @@ def observe(
                         checkpoint,
                         prepare=prepare_storage,
                         integrated=sdk_integration,
+                        hosted=sdk_hosted,
                     )
                 except (
                     OSError,
@@ -296,7 +298,15 @@ if __name__ == "__main__":
         metavar="COMMIT",
         help="compare private storage work with a pinned direct SDK integration already present locally",
     )
+    parser.add_argument(
+        "--sdk-hosted",
+        nargs=3,
+        metavar=("STATE", "PLAN", "PIN"),
+        help="compare reviewed SDK push evidence for the matched integration",
+    )
     args = parser.parse_args()
+    if args.sdk_hosted and not args.sdk_integration:
+        parser.error("--sdk-hosted requires --sdk-integration")
     if args.sdk_integration is not None and not args.prepare_storage:
         parser.error("--sdk-integration requires --prepare-storage")
     if args.prepare_storage and not args.dependent_sdk:
@@ -321,6 +331,7 @@ if __name__ == "__main__":
         tests=args.verify_tests,
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,
+        sdk_hosted=args.sdk_hosted,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
         replay_tests=args.replay_tests,
