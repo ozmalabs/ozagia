@@ -118,6 +118,75 @@ def test_os_event_unsupported_or_paused(tmp_path, monkeypatch):
         sdk_os.follow(None, "key", "sdk", lambda: "sdk", tmp_path)
 
 
+@pytest.mark.parametrize("mode", ["recover", "twice", "blocked", "pause"])
+def test_os_check_interruption(tmp_path, monkeypatch, mode):
+    import io
+    import tarfile
+    import json
+    from hashlib import sha256
+    from ozagia.integrations.ozma import sdk_os
+    from ozagia.core.work_generation import Worklist, StartHistory
+
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w"):
+        pass
+    raw = archive.getvalue()
+    tip = "b" * 40
+    monkeypatch.setattr(sdk_os, "ARCHIVES", {tip: sha256(raw).hexdigest()})
+    monkeypatch.setattr(
+        sdk_os.leases.delivery,
+        "original",
+        lambda root, cmd, *args: raw if cmd == "archive" else tip.encode(),
+    )
+    calls = []
+
+    def execute(tmp, selectors):
+        calls.append(tmp)
+        if mode == "blocked":
+            raise ValueError("failed")
+        return selectors
+
+    monkeypatch.setattr(sdk_os.leases, "execute", execute)
+    monkeypatch.setattr(sdk_os, "completed", lambda names: sorted(names))
+    selected = []
+
+    def allocate(jobs, done):
+        ids = [j["id"] for j in jobs]
+        selected.extend(ids)
+        return dict(selected=ids, deferred={}, next_ms=None, dispatch_authorized=False)
+
+    def run():
+        work = Worklist(tmp_path, "a" * 64, allocate)
+        work.results["sdk"] = dict(status="passed")
+        return sdk_os.follow(work, "sdk", "sdk", lambda: "sdk", tmp_path)
+
+    def interrupt(*args):
+        raise InterruptedError()
+
+    if mode != "blocked":
+        with monkeypatch.context() as patch:
+            patch.setattr(StartHistory, "complete", interrupt)
+            for _ in range(2 if mode == "twice" else 1):
+                with pytest.raises(InterruptedError):
+                    run()
+        if mode == "pause":
+            (tmp_path / "PAUSE").touch()
+            with pytest.raises(PermissionError):
+                run()
+            assert len(selected) == 1
+            (tmp_path / "PAUSE").unlink()
+    row = run()
+    again = run()
+    assert row["status"] == ("held" if mode in ("twice", "blocked") else "passed")
+    assert again["reused"] and again["record"] == row["record"] == selected[-1]
+    assert len(calls) == len(set(selected)) == len(selected) == (1 if mode == "blocked" else 2)
+    assert row["interrupted"] == selected[:-1]
+    first = next(tmp_path.glob("generated-*/" + selected[0] + ".json"))
+    assert json.loads(first.read_bytes())["status"] == (
+        "blocked" if mode == "blocked" else "running"
+    )
+
+
 @pytest.mark.parametrize("mode", ["missing", "changed", "ready"])
 def test_media_delivery_dependency(tmp_path, monkeypatch, mode):
     from ozagia.integrations.ozma import sdk_media as media

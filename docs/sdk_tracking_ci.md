@@ -178,6 +178,11 @@ It uses the local stable Rust toolchain, cached Cargo registry and one build
 job in a network-isolated sandbox. It verifies all 14 test identities and
 the complete test summary. OS STOP, PAUSE or a different revision holds the
 `ozmaos` result separately. These tests do not acquire a host lease.
+If the listener exits during this disposable check, the next owner may run
+one replacement with the same SDK prerequisite and OS archive. The original
+record remains intact and appears in `ozmaos.interrupted`. A second
+interruption or a recorded failure holds the result. This recovery applies
+only to local checks and never triggers a hosted workflow retry.
 
 To check Ozagia itself, add `--ozagia CHECKOUT FULL_COMMIT` to an SDK
 listener. Use only a trusted, clean Ozagia checkout: this runs its selected
