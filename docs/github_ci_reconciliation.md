@@ -1,5 +1,12 @@
 # Reconcile GitHub Actions evidence
 
+For an open supervised Ozagia PR, use
+`python -IB -m ozagia.integrations.ozma.supervised_ci PLAN PIN` with the
+independently reviewed canonical plan digest. The command reads GitHub
+metadata through `gh`, compares the exact ten-job profile and rechecks both
+PR revisions and the workflow attempt. `ready_for_review` requires a clean
+merge state and all steps passing. No push, merge or approval is performed.
+
 Run `python -m ozagia.integrations.github_ci plan.json run.json jobs.json`
 on an authenticated GitHub REST capture. Supply the workflow run object and
 its **attempt-specific** jobs response with `per_page=100`. Only complete
