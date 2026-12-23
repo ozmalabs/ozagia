@@ -323,7 +323,15 @@ def solo(root, *, preview=False):
                         )
                     )
                 case.reopen(folder, results)
+                require(current() == revision)
+                tree = case.candidate_tree(
+                    root,
+                    revision,
+                    (folder / "sdk-review.patch").read_bytes(),
+                    (folder / "proposal" / case.PATH).read_bytes(),
+                )
                 report.update(
+                    candidate_tree=tree,
                     passed=results[1]["passed"],
                     preview=(folder / "sdk-review.patch").read_text(),
                     negative_control=True,
@@ -332,6 +340,14 @@ def solo(root, *, preview=False):
                 )
         else:
             report["passed"] = checkout_tests(root, revision)["passed"]
+            if report["files"][retention.TEST_PATH] == retention.REVERSE_TEST:
+                from . import sdk_consumer
+
+                def guard():
+                    require(current() == revision)
+
+                report["consumer"] = sdk_consumer.check(root, revision, guard)
+                report["scope"] = "committed SDK role files and local Ozagia consumer"
             if preview:
                 report["preview"] = None
         report["status"] = "passed"

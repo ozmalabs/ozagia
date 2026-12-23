@@ -32,6 +32,37 @@ def checksum(raw):
     return sha256(raw).hexdigest()
 
 
+def candidate_tree(repo, revision, patch, expected):
+    """Apply to a private index, read back the product, then reverse to the base."""
+    from pathlib import Path
+    from ozagia.core.media_delivery import git
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        git(root, "init", "-q", "--template=")
+        objects = (
+            git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+            .decode()
+            .rstrip("\n")
+        )
+        require(Path(objects).is_absolute() and "\n" not in objects)
+        (root / ".git/objects/info/alternates").write_text(objects + "\n")
+        git(root, "read-tree", revision)
+        base = git(root, "write-tree")
+        require(base == git(root, "rev-parse", revision + "^{tree}"))
+        (root / "change.patch").write_bytes(patch)
+        git(root, "apply", "--cached", "change.patch")
+        git(root, "diff", "--cached", "--check", revision)
+        tree = git(root, "write-tree").decode().strip()
+        require(
+            git(root, "diff", "--name-only", "-z", revision, tree) == PATH.encode() + b"\0"
+            and git(root, "show", tree + ":" + PATH) == expected
+        )
+        git(root, "apply", "--cached", "--reverse", "change.patch")
+        require(git(root, "write-tree") == base)
+        return tree
+
+
 def run(role, folder, state, revision, stopped, parents):
     from .local_sdk_workers import sdk_tests
 

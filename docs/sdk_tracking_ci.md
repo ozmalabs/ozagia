@@ -80,6 +80,54 @@ Add `--preview-reverse` to generate, test and reverse the missing coverage
 in temporary storage. The patch goes to stdout. On a checkout that already
 has the new case, the command runs the suite and produces no patch.
 
+`ozagia check --sdk-roles --events` reads one `wake` line at a time from
+standard input. Connect a trusted local post-checkout or CI event source;
+the command installs no hook. A wake carries no repository, command, role
+or approval. Ozagia checks HEAD and selects a scratch preview for the old
+suite or verification for the expanded suite. Each JSON line identifies
+the work record and whether it was reused. State lives under the checkout's
+Ozagia state directory. Duplicate wakes and restarts reuse completed results.
+Inspect held work before retrying. No changes are applied to tracked files.
+
+On Linux with `inotifywait` and `setpriv`, `ozagia check --sdk-roles --watch` runs in the
+foreground. It checks HEAD at startup and listens for checkouts, local branch
+updates and packed ref changes. No hook, daemon or network fetch is installed.
+Create `PAUSE` in the checkout to suspend selection and remove it to recheck;
+`STOP` exits. The command follows the checked-out commit, not remote tracking
+refs or uncommitted edits. An unsupported revision or failed check stops the
+command for inspection. Use only in a trusted checkout.
+`--watch` and `--events` take the same advisory lock on the checkout
+directory for the lifetime of the listener. A second listener exits with
+status 2. Exit releases the lock; a replacement rechecks HEAD and reuses
+completed work. The filesystem monitor requests termination on parent death.
+
+When verification follows a single-parent commit and the checkout retains
+one preview for its parent, `readback` links that record to the tested
+revision. Ozagia replays the saved patch against the parent, compares the
+committed bytes and test identities, and reports whether any other paths
+changed. `null` means there is no unique direct preview to compare. No
+local comparison establishes remote publication, hosted CI or acceptance.
+Preview also applies the patch to a temporary Git index using a private
+object store, verifies the staged bytes and path, records the candidate tree
+ID, and reverses the patch to the original tree. The source checkout's
+index and working files stay untouched. `candidate_tree_match` compares the
+integrated tree with that ID; older previews without a tree return `null`.
+
+For a trusted checkout already at the single-file reviewer-first change,
+`ozagia check --sdk-roles --rehearse` reconstructs the prior proposal from
+the direct parent. Only an exact tree match advances a private detached HEAD
+under `.ozagia/sdk-rehearsals`. The command rechecks the resulting revision
+and rolls a separate scratch ref back to the parent. Reruns reuse saved jobs.
+The original checkout must retain both commits. The rehearsal requires the
+default local state directory and never publishes or modifies a source ref.
+
+After the expanded SDK suite passes, Ozagia compares its bundled lease and
+ledger sources with the verified revision. Six short local processes use the
+same temporary database: a writer records a result, an overlapping claim is
+denied, the writer releases, a successor claims and records a result, the
+old writer is fenced, and the successor releases. `consumer` identifies this
+as a local mock self-check. It confers no operating authority.
+
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state

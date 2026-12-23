@@ -626,7 +626,16 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="with --sdk-roles, preview and test missing reverse coverage in scratch",
     )
+    ap.add_argument('--events', action='store_true', help='with --sdk-roles, read local wake lines and select preview or verification from HEAD')
+    ap.add_argument('--watch', action='store_true', help='with --sdk-roles, process local Git HEAD changes in the foreground')
+    ap.add_argument('--rehearse',action='store_true',help='reconstruct and verify a committed SDK role change in private Git state')
     args = ap.parse_args(argv)
+    if args.rehearse and (not args.sdk_roles or args.watch or args.events or args.preview_reverse):
+        ap.error('--rehearse requires --sdk-roles alone')
+    if args.watch and (not args.sdk_roles or args.preview_reverse or args.events):
+        ap.error('--watch requires --sdk-roles alone')
+    if args.events and (not args.sdk_roles or args.preview_reverse):
+        ap.error('--events requires --sdk-roles and selects the work itself')
     selection = None
     if args.changed:
         from ozagia.core import testing
@@ -669,6 +678,16 @@ def main(argv: list[str] | None = None) -> int:
         from ozagia.core.code_review import CodeReviewError
 
         try:
+            if args.rehearse:
+                from ozagia.integrations.ozma.sdk_integration import rehearse
+                print(json.dumps(rehearse(args.root),sort_keys=True))
+                return 0
+            if args.watch:
+                from ozagia.integrations.ozma.sdk_events import watch
+                return watch(args.root)
+            if args.events:
+                from ozagia.integrations.ozma.sdk_events import listen
+                return listen(args.root, sys.stdin)
             report = solo(args.root, preview=args.preview_reverse)
         except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
             print(f"SDK self-check incomplete: {exc}", file=sys.stderr)
@@ -681,6 +700,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"{len(report['files'])} committed files matched, {len(report.get('passed', []))} tests passed. "
                 + report.get("reason", "")
             )
+            if report.get('consumer'):
+                print('Local mock consumer: writer release, takeover and stale writer exclusion passed.')
             if report.get("preview"):
                 print(report["preview"], end="")
         return 0 if report["status"] == "passed" else 2

@@ -1,0 +1,148 @@
+"""Rehearse the checked-out SDK change in a private, local Git repository."""
+
+import fcntl
+import os
+import tempfile
+from pathlib import Path
+
+from ozagia.config import state_path
+from ozagia.core.media_delivery import git
+from ozagia.core.work_generation import digest
+from . import sdk_events, sdk_reverse_case as case
+from .local_authority import require
+
+
+def rehearse(root):
+    root = Path(root).resolve(strict=True)
+
+    def head(repo):
+        return git(repo, "rev-parse", "--verify", "HEAD").decode().strip()
+
+    revision = head(root)
+    chain = git(root, "rev-list", "--parents", "-n", "1", revision).decode().split()
+    require(len(chain) == 2)
+    parent = chain[1]
+    require(
+        case.retention.compare(root, parent)["files"] == case.retention.FILES
+        and case.retention.compare(root, revision)["files"][case.PATH]
+        == case.retention.REVERSE_TEST
+    )
+    require(
+        git(
+            root,
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--ignore-submodules=none",
+            "-z",
+            parent,
+            revision,
+        )
+        == case.PATH.encode() + b"\0"
+    )
+    tree = git(root, "rev-parse", revision + "^{tree}").decode().strip()
+    folder = state_path(root, "sdk-rehearsals", digest([str(root), revision]))
+    repo = folder / "scratch"
+
+    def guard():
+        require(
+            head(root) == revision
+            and not any(
+                os.path.lexists(d / n)
+                for d in (
+                    root,
+                    root / ".ozagia",
+                    folder.parent.parent,
+                    folder,
+                    repo,
+                    repo / ".ozagia",
+                )
+                for n in ("STOP", "PAUSE")
+            )
+        )
+
+    guard()
+    require(folder.resolve() == folder and not os.environ.get("OZAGIA_STATE_DIR"))
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(folder.stat().st_uid == os.geteuid() and folder.stat().st_mode & 0o077 == 0)
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        guard()
+        if not repo.exists():
+            objects = (
+                git(root, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+                .decode()
+                .rstrip("\n")
+            )
+            require(Path(objects).is_absolute() and "\n" not in objects)
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                fresh = Path(tmp) / "new"
+                fresh.mkdir(mode=0o700)
+                git(fresh, "init", "-q", "--template=")
+                (fresh / ".git/objects/info/alternates").write_text(objects + "\n")
+                # Git init creates a symbolic HEAD even on an unborn branch.
+                # Only replace it unconditionally inside the unpublished new repo.
+                git(fresh, "update-ref", "--no-deref", "HEAD", parent)
+                require(
+                    head(fresh) == parent and (fresh / ".git/HEAD").read_text().strip() == parent
+                )
+                guard()
+                fresh.rename(repo)
+        require(
+            repo.resolve() == repo and (repo / ".git").is_dir() and not (repo / ".git").is_symlink()
+        )
+        require(git(repo, "rev-parse", "--absolute-git-dir").decode().strip() == str(repo / ".git"))
+        transition = folder / "integrated"
+        current = head(repo)
+        require(current in (parent, revision))
+        if current == parent and not transition.exists():
+            guard()
+            proposal = sdk_events.wake(repo)
+            require(
+                proposal["status"] == "passed"
+                and proposal["task"] == "preview"
+                and proposal["candidate_tree"] == tree
+            )
+            guard()
+            git(repo, "update-ref", "--no-deref", "HEAD", revision, parent)
+        guard()
+        require(head(repo) == revision)
+        verified = sdk_events.wake(repo)
+        match = verified.get("readback")
+        require(
+            verified["status"] == "passed"
+            and match
+            and match["candidate_tree_match"] is True
+            and match["exact_single_file"] is True
+            and match["integrated_tree"] == tree
+        )
+        guard()
+        # The rollback drill uses a second private ref. Never move the source or replay a completed drill.
+        ref = "refs/ozagia/rollback"
+        if not transition.exists():
+            position = git(repo, "for-each-ref", "--format=%(objectname)", ref).decode().strip()
+            if not position:
+                git(repo, "update-ref", "--no-deref", ref, revision, "0" * 40)
+                position = revision
+            guard()
+            if position == revision:
+                git(repo, "update-ref", "--no-deref", ref, parent, revision)
+            require(git(repo, "rev-parse", ref).decode().strip() == parent)
+            with transition.open("x") as f:
+                f.write(digest(match))
+        require(
+            transition.read_text() == digest(match)
+            and git(repo, "rev-parse", ref).decode().strip() == parent
+            and head(repo) == revision
+        )
+        guard()
+        return dict(
+            verified,
+            rollback_revision=parent,
+            scope="private SDK integration rehearsal",
+            published=False,
+            live_handover=False,
+        )
+    finally:
+        os.close(fd)

@@ -7,6 +7,344 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+def test_event_owner_release(tmp_path, monkeypatch):
+    from io import StringIO
+    from ozagia.integrations.ozma import sdk_events as events
+
+    with events.owner(tmp_path):
+        monkeypatch.setenv("OZAGIA_STATE_DIR", str(tmp_path / "other"))
+        with pytest.raises(ValueError, match="already active"):
+            events.listen(tmp_path, StringIO(""))
+        with pytest.raises(ValueError, match="already active"):
+            events.watch(tmp_path)
+        other = tmp_path / "second"
+        other.mkdir()
+        assert events.listen(other, StringIO("")) == 0
+    assert events.listen(tmp_path, StringIO("")) == 0
+
+
+def test_consumer_handoff(tmp_path):
+    from ozagia.integrations.ozma import sdk_consumer as consumer
+
+    epoch = time.time_ns() // 1000000
+
+    def run(phase):
+        return consumer.step(tmp_path, epoch, phase)
+
+    assert run("start") == [1, 1]
+    assert run("overlap") == "excluded"
+    assert run("release") == "release"
+    assert run("takeover") == [2, 1]
+    assert run("stale") == "fenced"
+    assert run("finish") == "release"
+    assert (tmp_path / "1").read_text() == "incumbent"
+    assert (tmp_path / "2").read_text() == "successor"
+    with pytest.raises(PermissionError):
+        run("takeover")
+
+
+def test_consumer_source_drift(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma import sdk_consumer as consumer
+
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: b"drift")
+    with pytest.raises(PermissionError):
+        consumer.check(tmp_path, "a" * 40, lambda: pytest.fail())
+
+
+def test_private_rehearsal_resume(tmp_path, monkeypatch):
+    import subprocess
+    from ozagia.integrations.ozma import sdk_integration as job
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+
+    def git(*args):
+        return (
+            subprocess.check_output(
+                [
+                    "git",
+                    "-C",
+                    tmp_path,
+                    "-c",
+                    "user.name=test",
+                    "-c",
+                    "user.email=t@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                    *args,
+                ]
+            )
+            .decode()
+            .strip()
+        )
+
+    git("init", "-q", "--template=")
+    path = tmp_path / job.case.PATH
+    path.parent.mkdir(parents=True)
+    for version in ("base", "new"):
+        path.write_text(version + "\n")
+        git("add", "--", job.case.PATH)
+        git("commit", "-qm", version)
+    head = git("rev-parse", "HEAD")
+    parent = git("rev-parse", "HEAD^")
+    tree = git("rev-parse", "HEAD^{tree}")
+    path.write_text("pending\n")
+    monkeypatch.setattr(
+        m.retention,
+        "compare",
+        lambda root, rev: dict(
+            files=m.retention.FILES if rev == parent else {job.case.PATH: m.retention.REVERSE_TEST}
+        ),
+    )
+    calls = []
+
+    def wake(root):
+        assert root != tmp_path
+        current = job.git(root, "rev-parse", "HEAD").decode().strip()
+        calls.append(current)
+        if current == parent:
+            return dict(status="passed", task="preview", candidate_tree=tree)
+        if len(calls) == 2:
+            raise InterruptedError()
+        return dict(
+            status="passed",
+            readback=dict(candidate_tree_match=True, exact_single_file=True, integrated_tree=tree),
+        )
+
+    monkeypatch.setattr(job.sdk_events, "wake", wake)
+    original = job.git
+
+    def strict_git(repo, *args):
+        if args[:3] == ("update-ref", "--no-deref", "HEAD"):
+            previous = (repo / ".git/HEAD").read_text().strip()
+            if previous.startswith("ref:"):
+                assert args[3:] == (parent,)
+            else:
+                assert args[3:] == (head, parent)
+        return original(repo, *args)
+
+    monkeypatch.setattr(job, "git", strict_git)
+    with pytest.raises(InterruptedError):
+        job.rehearse(tmp_path)
+    assert job.rehearse(tmp_path)["rollback_revision"] == parent
+    assert not job.rehearse(tmp_path)["published"]
+    assert (
+        calls == [parent, head, head, head]
+        and git("rev-parse", "HEAD") == head
+        and path.read_text() == "pending\n"
+    )
+    (tmp_path / "PAUSE").touch()
+    with pytest.raises(PermissionError):
+        job.rehearse(tmp_path)
+
+
+def test_private_tree_preserves_checkout(tmp_path):
+    import subprocess
+    from ozagia.integrations.ozma import sdk_reverse_case as case
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-C",
+                tmp_path,
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ]
+        )
+
+    git("init", "-q", "--template=")
+    path = tmp_path / case.PATH
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"old\n")
+    git("add", "--", case.PATH)
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD").decode().strip()
+    path.write_bytes(b"new\n")
+    git("add", "--", case.PATH)
+    patch = git("diff", "--cached")
+    tree = git("write-tree").decode().strip()
+    path.write_bytes(b"unrelated\n")
+    assert case.candidate_tree(tmp_path, base, patch, b"new\n") == tree
+    with pytest.raises(PermissionError):
+        case.candidate_tree(tmp_path, base, patch, b"wrong\n")
+    assert git("diff", "--cached") == patch and path.read_bytes() == b"unrelated\n"
+
+
+@pytest.mark.parametrize("fault", ["none", "extra", "changed", "missing", "tree"])
+def test_event_readback(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import sdk_events as events
+    import difflib
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    parent = "a" * 40
+    head = "b" * 40
+    rev = parent
+    path = events.case.PATH
+    before = b"one\ntwo\nthree\n"
+    after = b"one\ntwo\nadded\nthree\n"
+    patch = "".join(
+        difflib.unified_diff(
+            before.decode().splitlines(True),
+            after.decode().splitlines(True),
+            "a/" + path,
+            "b/" + path,
+        )
+    )
+
+    def git(root, command, *args):
+        if command == "rev-parse":
+            return rev.encode()
+        if command == "rev-list":
+            return (head + " " + parent).encode()
+        if command == "show":
+            return before if args[0].startswith(parent) else after
+        assert command == "diff"
+        return path.encode() + b"\0" + (b"extra\0" if fault == "extra" else b"")
+
+    def files(*_):
+        data = m.retention.FILES.copy()
+        if rev == head:
+            data[path] = m.retention.REVERSE_TEST
+        return dict(files=data)
+
+    def solo(root, preview):
+        return dict(
+            revision=rev,
+            **files(),
+            status="passed",
+            acceptance=None,
+            independent_review=False,
+            dispatch_authorized=False,
+            preview=patch,
+            candidate_tree=head if fault == "none" else "d" * 40,
+            rollback=events.case.checksum(before),
+            negative_control=True,
+            passed=[events.case.CASE] + [str(i) for i in range(12)],
+        )
+
+    monkeypatch.setattr(m.retention.migration_delivery, "original", git)
+    monkeypatch.setattr(m.retention, "compare", files)
+    monkeypatch.setattr(m, "solo", solo)
+    if fault != "missing":
+        prior = events.wake(tmp_path)
+    rev = head
+    if fault in ("changed", "tree"):
+        if fault == "changed":
+            after += b"different\n"
+        with pytest.raises(PermissionError):
+            events.wake(tmp_path)
+        return
+    result = events.wake(tmp_path)["readback"]
+    if fault == "missing":
+        assert result is None
+    else:
+        assert result["candidate_tree_match"] == (fault == "none")
+        assert result["preview_record"] == prior["record"] and result["exact_single_file"] == (
+            fault == "none"
+        )
+        assert events.wake(tmp_path)["readback"] == result
+
+
+def test_local_git_events(tmp_path, monkeypatch):
+    import subprocess
+    import shutil
+    from ozagia.integrations.ozma import sdk_events as events
+
+    if not all(shutil.which(tool, path="/usr/bin") for tool in ("inotifywait", "setpriv")):
+        pytest.skip("requires inotifywait and setpriv")
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+
+    def git(*args):
+        return subprocess.check_output(
+            [
+                "git",
+                "-C",
+                tmp_path,
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ]
+        )
+
+    git("init", "-q", "--template=")
+    git("commit", "--allow-empty", "-qm", "first")
+    branch = git("symbolic-ref", "HEAD").decode().strip()
+    assert tmp_path / ".git" / branch in events.git_inputs(tmp_path)
+    calls = []
+
+    def wake(root):
+        calls.append(git("rev-parse", "HEAD"))
+        if len(calls) == 1:
+            git("commit", "--allow-empty", "-qm", "second")
+        else:
+            (root / "STOP").touch()
+        return dict(status="passed")
+
+    monkeypatch.setattr(events, "wake", wake)
+    assert events.watch(tmp_path) == 0
+    assert len(calls) == len(set(calls)) == 2
+
+
+@pytest.mark.parametrize("mode", ["success", "failure", "pause", "move"])
+def test_event_selection(tmp_path, monkeypatch, mode):
+    from ozagia.integrations.ozma import sdk_events as events
+    from io import StringIO
+
+    rev = "a" * 40
+    calls = []
+    files = dict(m.retention.FILES)
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: rev.encode())
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=files.copy()))
+
+    def solo(root, preview):
+        nonlocal rev
+        calls.append(preview)
+        if mode == "failure":
+            raise ValueError("no result")
+        if mode == "move":
+            rev = "c" * 40
+        return dict(
+            revision=rev,
+            files=files.copy(),
+            status="passed",
+            independent_review=False,
+            dispatch_authorized=False,
+            acceptance=None,
+        )
+
+    monkeypatch.setattr(m, "solo", solo)
+    with pytest.raises(ValueError):
+        events.listen(tmp_path, StringIO("arbitrary command\n"))
+    if mode == "pause":
+        (tmp_path / "PAUSE").touch()
+        with pytest.raises(PermissionError):
+            events.wake(tmp_path)
+        assert calls == []
+        return
+    first = events.wake(tmp_path)
+    if mode != "success":
+        assert first["status"] == "held"
+        rev = "a" * 40
+        assert events.wake(tmp_path)["status"] == "held" and calls == [True]
+        return
+    assert not first["reused"] and first["task"] == "preview"
+    assert events.wake(tmp_path) == dict(first, reused=True)
+    rev = "b" * 40
+    files[m.retention.TEST_PATH] = m.retention.REVERSE_TEST
+    assert events.wake(tmp_path)["task"] == "verify"
+    assert calls == [True, False]
+
+
 @pytest.mark.parametrize("mode", ["ok", "missing", "pause", "changed"])
 def test_solo_checkout(tmp_path, monkeypatch, capsys, mode):
     import json
