@@ -773,7 +773,18 @@ def test_private_storage_candidate(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "fault",
-    ["none", "local", "moved", "offline", "stop", "wrong_runs", "wrong_tip", "pin", "missing"],
+    [
+        "none",
+        "local",
+        "moved",
+        "offline",
+        "stop",
+        "wrong_runs",
+        "wrong_tip",
+        "pin",
+        "missing",
+        "replaced",
+    ],
 )
 def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
     from ozagia.core import media_delivery, sdk_tracking_ci
@@ -801,9 +812,14 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
         )
 
     hosted = []
+    (tmp_path / "plan").touch()
 
     def compare(state, *, plan_path, pin, check_local):
         hosted.append(state)
+        if fault == "replaced":
+            replacement = tmp_path / "replacement"
+            replacement.touch()
+            replacement.replace(plan_path)
         assert plan_path == tmp_path / "plan" and pin == "review"
         if fault == "pin":
             raise ValueError("mismatched review")
@@ -821,11 +837,28 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
         tmp_path, dict(status="passed", revision=rev), (tmp_path, tmp_path / "plan", "review")
     )
     assert result["status"] == "passed" and not result["ci_discovery"]["verified"]
-    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin")
+    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin", "replaced")
     assert result["ci_discovery"]["status"] == ("review_required" if ready else "held")
     assert hosted == ([tmp_path] if ready else [])
     assert result["hosted_ci"]["verified"] == (fault == "none")
     assert calls == ([] if fault in ("local", "stop") else [rev])
+
+
+def test_plan_input_arrival(tmp_path):
+    from ozagia.integrations.ozma.sdk_events import _plan_input
+
+    plan = tmp_path / "review" / "plan"
+    assert _plan_input(plan) == (plan.parent, None)
+    plan.parent.mkdir()
+    assert _plan_input(plan) == (plan, None)
+    plan.touch()
+    first = _plan_input(plan)
+    other = tmp_path / "same"
+    other.touch()
+    other.replace(plan)
+    assert first[1] and first != _plan_input(plan)
+    plan.unlink()
+    assert _plan_input(plan) == (plan, None)
 
 
 @pytest.mark.parametrize("fault", ["paused", "interrupted", "blocked", "passed"])

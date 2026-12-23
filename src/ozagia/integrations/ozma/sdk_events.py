@@ -531,13 +531,17 @@ def _discover(root, event, hosted=None):
                 require(tip == revision)
 
             try:
+                plan_path = Path(plan).absolute()
+                before = consumer_intake.stamp(plan_path)
+                require(before is not None and plan_path.resolve(strict=True) == plan_path)
                 report = sdk_tracking_ci.hosted(
                     Path(state).absolute(),
-                    plan_path=Path(plan).absolute(),
+                    plan_path=plan_path,
                     pin=pin,
                     check_local=check_local,
                 )
                 check_local(report["revision"])
+                require(consumer_intake.stamp(plan_path) == before)
                 require(
                     report["verified"] is True and sorted(result["runs"].values()) == report["runs"]
                 )
@@ -678,6 +682,20 @@ def _secondary_inputs(checkout):
     return targets
 
 
+def _plan_input(plan):
+    from ozagia.core.consumer_intake import stamp
+
+    path = Path(plan).absolute()
+    target = path
+    while not target.parent.is_dir():
+        require(target != target.parent)
+        target = target.parent
+    try:
+        return target, stamp(path)
+    except OSError as exc:
+        return target, ("unavailable", exc.errno)
+
+
 def _watch(
     root,
     *,
@@ -699,6 +717,8 @@ def _watch(
     def inputs():
         primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
         secondary = set()
+        if hosted:
+            secondary.add(_plan_input(hosted[1])[0])
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
             if checkout is None:
                 continue
@@ -757,6 +777,8 @@ def _watch(
                             revision = (revision, _tracking(root))
                         except (OSError, subprocess.SubprocessError):
                             revision = (revision, None)
+                        if hosted:
+                            revision = (revision, _plan_input(hosted[1]))
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
                         if checkout is None:
                             continue

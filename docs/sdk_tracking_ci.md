@@ -330,6 +330,11 @@ token output budget and 120-second socket timeout. Missing credentials hold
 only new reviews; an existing report can be read offline. Incomplete answers
 leave the reservation held. Keep the private review directory across restarts.
 
+With `--watch --discover-ci --hosted-ci STATE PLAN PIN`, the listener also
+wakes when the plan arrives, disappears or is replaced. A changed plan must
+still match the independently supplied pin. Replacement during a hosted
+comparison holds that observation. A new review pin requires a new invocation.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,
