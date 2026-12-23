@@ -243,6 +243,14 @@ current role and custodian's exact reviewed request before and after signing.
 Only the reviewer can `inspect_pending`. `local_review` scopes a writer's
 short host-selected inspection, verification or proposal to a resource lease
 and releases it on return. Never dispatch a member edit through this API.
+Supply a stable `request_id` and the `subject` SHA-256 of the exact inputs,
+including the operation implementation and its arguments. The host callback
+returns only the SHA-256 of its retained result. A fenced intent commits
+before invocation. A second fenced transaction records the outcome. Retrying
+the same request under the same role revision returns the original digest
+without invoking the callback. A missing outcome requires independent
+reconciliation; never replace the request ID to force a retry. Expiry or
+revocation before result publication can leave such an unresolved intent.
 
 ### Alternative: operator root and separate Unix custodians
 

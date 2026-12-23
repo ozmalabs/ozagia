@@ -169,12 +169,20 @@ class LeasedSession:
         self._check(expected)
         return self._authority.on_wake(repo)
 
-    def local_review(self, expected, point, operation, callback):
+    def local_review(self, expected, point, operation, callback, *, request_id, subject):
         require(self.role == "writer" and operation in ("inspect", "verify", "propose"))
         self._check(expected)
         lease = self._authority.acquire(point, operation)
         try:
             self._check(expected)
-            return self._authority.fenced(lease, point, operation, callback)
+            return self._authority.review_once(
+                lease,
+                point,
+                operation,
+                callback,
+                request_id=request_id,
+                subject=subject,
+                expected=expected,
+            )
         finally:
             self._authority.release(lease)

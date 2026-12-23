@@ -152,6 +152,9 @@ class LocalAuthority:
                 CREATE TABLE IF NOT EXISTS receipts(scope TEXT, consumer TEXT, seq INTEGER,
                     PRIMARY KEY(scope,consumer));
                 CREATE TABLE IF NOT EXISTS role_fences(scope TEXT PRIMARY KEY, fence INTEGER, assumption TEXT);
+                CREATE TABLE IF NOT EXISTS local_reviews(scope TEXT, request TEXT,
+                    binding TEXT NOT NULL, fence INTEGER NOT NULL, outcome TEXT,
+                    PRIMARY KEY(scope, request));
             """)
 
     def _validate(self, event):
@@ -628,8 +631,56 @@ class LocalAuthority:
             raise
         return lease
 
+    def review_once(self, lease, point, operation, callback, *, request_id, subject, expected):
+        """Persist intent before local work. A missing outcome never retries a callback."""
+        require(
+            label(request_id) and type(subject) is str and re.fullmatch("[a-f0-9]{64}", subject)
+        )
+        binding = digest([point, operation, subject, expected])
+
+        def reserve(db, fence, assumption):
+            require(expected is not None and expected == assumption)
+            row = db.execute(
+                "SELECT binding,outcome FROM local_reviews WHERE scope=? AND request=?",
+                (self.scope, request_id),
+            ).fetchone()
+            if row:
+                require(row[0] == binding)
+                if row[1] is None:
+                    raise RuntimeError("interrupted local review requires reconciliation")
+                require(re.fullmatch("[a-f0-9]{64}", row[1]))
+                return row[1]
+            db.execute(
+                "INSERT INTO local_reviews VALUES(?,?,?,?,NULL)",
+                (self.scope, request_id, binding, fence),
+            )
+            return None
+
+        # Keep the intent durable independently of the guarded callback transaction.
+        previous = self._guarded(lease, point, operation, reserve)
+        if previous is not None:
+            return previous
+        result = self.fenced(lease, point, operation, callback)
+        require(type(result) is str and re.fullmatch("[a-f0-9]{64}", result))
+
+        def finish(db, fence, assumption):
+            require(assumption == expected)
+            require(
+                db.execute(
+                    "UPDATE local_reviews SET outcome=? WHERE scope=? AND request=? AND binding=? AND fence=? AND outcome IS NULL",
+                    (result, self.scope, request_id, binding, fence),
+                ).rowcount
+                == 1
+            )
+            return result
+
+        return self._guarded(lease, point, operation, finish)
+
     def fenced(self, lease, point, operation, callback):
         """Only short host-selected local review operations; no external effects."""
+        return self._guarded(lease, point, operation, lambda db, fence, assumption: callback(fence))
+
+    def _guarded(self, lease, point, operation, callback):
 
         def guarded(fence):
             with closing(sqlite3.connect(self.path)) as db, db:
@@ -662,7 +713,7 @@ class LocalAuthority:
                 self._check_enrollment(grant)
                 require(assumption == self._assumption("writer", grant))
                 require(last <= self.clock() < min(lease.expires_ns, deadline))
-                return callback(fence)
+                return callback(db, fence, assumption)
 
         return self.leases.fenced(lease, guarded)
 
