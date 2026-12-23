@@ -217,6 +217,99 @@ def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
     return dict(report, snapshot=V79, record=before[1], portfolio_packet=before[0])
 
 
+def discover(state):
+    """List SDK push metadata only. Never substitute discovery for reviewed evidence."""
+    import os
+    import subprocess
+    import tempfile
+
+    state = Path(state).resolve(strict=True)
+    revision = sdk_tip.observe(sdk_tip.tracking(state))
+    if not re.fullmatch("[a-f0-9]{40}", revision):
+        raise ValueError("invalid tracking revision")
+
+    def guard():
+        if any(os.path.lexists(d / n) for d in (state, state.parent) for n in ("PAUSE", "STOP")):
+            raise PermissionError("SDK discovery paused")
+        if sdk_tip.observe(sdk_tip.tracking(state)) != revision:
+            raise consumer_intake.InputChanged("SDK tracking ref moved")
+
+    guard()
+    fields = (
+        "attempt,conclusion,databaseId,event,headBranch,headSha,name,status,url,workflowDatabaseId"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = subprocess.check_output(
+            [
+                "gh",
+                "run",
+                "list",
+                "-R",
+                "github.com/ozmalabs/ozma-sdk",
+                "--branch",
+                "main",
+                "--event",
+                "push",
+                "--commit",
+                revision,
+                "--limit",
+                "5",
+                "--json",
+                fields,
+            ],
+            cwd=tmp,
+            timeout=45,
+            env=dict(os.environ, GH_PROMPT_DISABLED="1", GH_HOST="github.com"),
+        )
+    guard()
+    rows = consumer_intake.parse(raw)
+    if type(rows) is not list or len(rows) > len(WORKFLOWS):
+        raise ValueError("unexpected SDK workflow inventory")
+    runs = {}
+    pending = []
+    failed = []
+    for row in rows:
+        if type(row) is not dict or set(row) != set(fields.split(",")):
+            raise ValueError("unexpected SDK run fields")
+        name = row["name"]
+        number = row["databaseId"]
+        if (
+            type(name) is not str
+            or name not in WORKFLOWS
+            or name in runs
+            or type(number) is not int
+            or number <= 0
+            or number in runs.values()
+            or row["workflowDatabaseId"] != WORKFLOWS[name][0]
+            or type(row["attempt"]) is not int
+            or row["attempt"] != 1
+            or row["event"] != "push"
+            or row["headBranch"] != "main"
+            or row["headSha"] != revision
+            or row["url"] != f"https://github.com/ozmalabs/ozma-sdk/actions/runs/{number}"
+        ):
+            raise ValueError("unexpected SDK run identity")
+        runs[name] = number
+        if row["status"] != "completed":
+            pending.append(name)
+        elif row["conclusion"] != "success":
+            failed.append(name)
+    missing = sorted(set(ROLE_RUNS) - runs.keys())
+    guard()
+    return dict(
+        revision=revision,
+        runs=runs,
+        missing=missing,
+        pending=sorted(pending),
+        failed=sorted(failed),
+        status="held" if pending or failed or missing else "review_required",
+        verified=False,
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+    )
+
+
 def hosted(state, *, plan_path=None, pin=None, diagnose=False, check_local=None):
     """Fetch only reviewed SDK workflow attempts. Never derive a review pin from the response."""
     import json
@@ -372,7 +465,25 @@ if __name__ == "__main__":
         help="with --hosted, verify local integration before matching the watcher and CI",
     )
     parser.add_argument("--diagnose-failure", action="store_true")
+    parser.add_argument(
+        "--discover",
+        action="store_true",
+        help="list unverified SDK main push metadata for independent review",
+    )
     args = parser.parse_args()
+    if args.discover:
+        if (
+            args.hosted
+            or args.capture
+            or args.review
+            or args.review_pin is not None
+            or args.rehearse
+            or args.diagnose_failure
+        ):
+            parser.error("--discover takes only the state directory")
+        result = discover(args.state)
+        print(json.dumps(result, sort_keys=True))
+        raise SystemExit(2 if result["status"] == "held" else 0)
     if args.hosted == bool(args.capture):
         parser.error("choose one capture file or --hosted")
     if args.rehearse:

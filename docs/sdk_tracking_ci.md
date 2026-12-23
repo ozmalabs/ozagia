@@ -289,6 +289,13 @@ no remote or borrowed objects. The child directory is named by commit ID.
 Restart reuses a clean matching checkout and refuses to replace edits.
 `STOP` or `PAUSE` in the destination prevents transfer. The export does
 not authorize publication.
+
+`python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
+`main` push metadata for the current tracking revision. It checks workflow
+IDs, repository URLs, branch, event and attempt before reporting pending,
+failed or missing runs. A complete successful inventory is `review_required`.
+Discovery never fetches job evidence, creates a review pin or changes the
+watcher. Use the separately reviewed plan and pin for `--hosted`.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the
