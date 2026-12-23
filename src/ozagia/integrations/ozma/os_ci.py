@@ -132,7 +132,18 @@ if __name__ == "__main__":
     parser.add_argument("event", choices=("push", "pull_request"))
     parser.add_argument("number", type=int)
     parser.add_argument("attempt", type=int)
+    parser.add_argument(
+        "--matrix",
+        metavar="CHECKOUT",
+        help="read the nine GitHub artifacts and run the pinned development validators",
+    )
     args = parser.parse_args()
-    result = inspect(parse(sys.stdin.buffer.read()), **vars(args))
+    matrix = vars(args).pop("matrix")
+    row = parse(sys.stdin.buffer.read())
+    result = inspect(row, **vars(args))
+    if matrix and result["verified"]:
+        from .os_matrix import validate
+
+        result["matrix"] = validate(matrix, row, **vars(args))
     print(json.dumps(result, sort_keys=True))
     sys.exit(0 if result["verified"] else 2)

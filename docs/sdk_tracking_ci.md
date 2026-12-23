@@ -327,7 +327,16 @@ Use the complete current inventory after a partial rerun. A single attempt
 containing only retried jobs cannot stand in for all 17 jobs. This checks
 the nine StatusRead cases and aggregate, job counts and expected platform
 and diagnostic skips. It reports cancelled jobs separately and grants no
-approval. It does not validate the contents of downloaded artifacts.
+approval. By default it checks job metadata only.
+
+Add `--matrix CHECKOUT` with a trusted OzmaOS checkout at the stated commit
+to fetch the actual development reports. Budget about 590 MB of downloads
+and up to 4.5 GB of disposable disk. The reader requires all nine artifact
+names exactly once, validates run and revision, checks sizes and SHA-256,
+then runs the pinned strict validators from a temporary source projection.
+Missing, duplicate, expired and changed evidence holds the comparison.
+Incomplete-attempt diagnostics are excluded. Report validation does not
+qualify a deployment or issue a lease.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

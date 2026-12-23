@@ -6,6 +6,92 @@ from ozagia.integrations.ozma import os_ci as ci
     "fault",
     [
         "none",
+        "duplicate",
+        "partial",
+        "expired",
+        "wrong_run",
+        "wrong_rev",
+        "diagnostic",
+        "missing",
+        "size",
+    ],
+)
+def test_matrix_inventory(fault):
+    from ozagia.integrations.ozma import os_matrix as m
+
+    rows = [
+        dict(
+            name=m.PREFIX + c,
+            id=i,
+            size_in_bytes=1,
+            digest="sha256:" + "1" * 64,
+            expired=False,
+            workflow_run=dict(id=1, head_sha="rev"),
+        )
+        for i, c in enumerate(ci.CASES, 1)
+    ]
+    if fault == "duplicate":
+        rows.append(rows[0])
+    if fault == "expired":
+        rows[0]["expired"] = True
+    if fault == "wrong_run":
+        rows[0]["workflow_run"]["id"] = 2
+    if fault == "wrong_rev":
+        rows[0]["workflow_run"]["head_sha"] = "other"
+    if fault == "missing":
+        rows.pop()
+    if fault == "diagnostic":
+        rows.append(dict(name="ozmaos-incomplete-status-read-mapping-ready-1"))
+    if fault == "size":
+        rows[0]["size_in_bytes"] = 1_000_000_000
+    data = dict(artifacts=rows, total_count=len(rows) + int(fault == "partial"))
+    if fault in ("none", "diagnostic"):
+        assert len(m.inventory(data, 1, "rev")) == 9
+    else:
+        with pytest.raises(ValueError):
+            m.inventory(data, 1, "rev")
+
+
+@pytest.mark.parametrize(
+    "fault", ["none", "digest", "size", "parent", "absolute", "alias", "symlink"]
+)
+def test_matrix_extract(tmp_path, fault):
+    import io
+    import zipfile
+    import stat
+    import hashlib
+    from ozagia.integrations.ozma import os_matrix as m
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        name = {"parent": "../outside", "absolute": "/outside"}.get(fault, "report")
+        entry = zipfile.ZipInfo(name)
+        if fault == "symlink":
+            entry.external_attr = stat.S_IFLNK << 16
+        z.writestr(entry, b"content")
+        if fault == "alias":
+            z.writestr("./report", b"other")
+    raw = out.getvalue()
+    checksum = "sha256:" + hashlib.sha256(raw).hexdigest()
+    folder = tmp_path / "case"
+    if fault == "none":
+        m.extract(raw, folder, len(raw), checksum)
+        assert (folder / "report").read_bytes() == b"content"
+    else:
+        with pytest.raises(ValueError):
+            m.extract(
+                raw,
+                folder,
+                len(raw) + int(fault == "size"),
+                "wrong" if fault == "digest" else checksum,
+            )
+        assert not folder.exists()
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
         "cancelled",
         "missing",
         "duplicate",
