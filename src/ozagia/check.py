@@ -740,8 +740,26 @@ def main(argv: list[str] | None = None) -> int:
         for item in resolved["ignored"]:
             print(f"  {item['key']}: {item['reason']}", file=sys.stderr)
         return 4
+    test_env = None
+    if args.integrated and (root / 'src/ozagia/__init__.py').is_file():
+        # A separate clean worktree may share the invoking editable install.
+        source = root / 'src'
+        expected = source / 'ozagia/__init__.py'
+        test_env = {'PYTHONPATH': str(source)}
+        try:
+            loaded = subprocess.check_output(
+                [args.python or default_python(root), '-B', '-c',
+                 'import ozagia; print(ozagia.__file__)'],
+                cwd=root, env=dict(os.environ, **test_env), timeout=15, text=True,
+            ).strip()
+            if Path(loaded).resolve(strict=True) != expected or held() or clean_head() != revision:
+                raise ValueError('checkout import or revision changed')
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(f'Local check not started: {exc}', file=sys.stderr)
+            return 2
+        comparison['ozagia_source'] = str(expected.relative_to(root))
     result = run_tests(args.root, selectors, python=args.python,
-                       timeout_s=args.timeout)
+                       timeout_s=args.timeout, env=test_env)
     result["ignored_keys"] = resolved["ignored"]
     result['verification'] = 'self-check'
     result['independent_review'] = False

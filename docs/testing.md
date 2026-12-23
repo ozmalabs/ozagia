@@ -29,6 +29,9 @@ this covers the changes introduced on the destination branch. The report
 includes both commit IDs under `integration`. A dirty checkout, missing
 parent, or change to HEAD or workspace files during the check prevents a
 passing result. Use the checkout's test environment and dependencies.
+For Ozagia's own `src/ozagia` layout, the test process uses the checkout's
+`src` as `PYTHONPATH`. A preflight import must resolve to the local package,
+even when the command itself runs from another editable installation.
 
 These are self-checks. A local verifier exit can advance an authorized
 project task under its existing policy. It cannot establish separate reviewer

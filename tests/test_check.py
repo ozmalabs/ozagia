@@ -51,6 +51,25 @@ def test_changed_self_check_without_registry(tmp_path, capsys, mode):
         assert result['status'] == 'incomplete' and not result['ok']
 
 
+def test_integrated_uses_checkout_source(tmp_path, capsys, monkeypatch):
+    import subprocess
+    def git(*args):
+        subprocess.run(['git', '-c', 'user.email=test@example.invalid', '-c', 'user.name=test',
+                        '-c', 'commit.gpgsign=false', *args], cwd=tmp_path, check=True)
+    git('init', '-q', '--template=')
+    _write(tmp_path, 'src/ozagia/__init__.py', 'checkout_only = 123\n')
+    git('add', 'src')
+    git('commit', '-qm', 'base')
+    _write(tmp_path, 'tests/test_import.py', 'import ozagia\ndef test_source(): assert ozagia.checkout_only == 123\n')
+    git('add', 'tests')
+    git('commit', '-qm', 'test')
+    monkeypatch.setenv('PYTHONPATH', str(Path(check.__file__).parents[1]))
+    assert check.main(['--root', str(tmp_path), '--integrated', '--json']) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report['integration']['ozagia_source'] == 'src/ozagia/__init__.py'
+    assert report['counts']['passed'] == 1
+
+
 def _write(root: Path, rel: str, text: str) -> None:
     p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
