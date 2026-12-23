@@ -14,7 +14,7 @@ from ozagia.core import testing
 from ozagia.core.migration_delivery import original
 from ozagia.core.work_generation import digest
 from .local_authority import require
-from . import overview_repair
+from . import overview_repair, overview_verifier
 
 
 def compare(local, path, pin, guard):
@@ -98,7 +98,7 @@ def follow(work, parent, revision, current, target):
     planner = digest(Path(testing.__file__).read_bytes().hex())
     overview = [
         digest(Path(m.__file__).read_bytes().hex())
-        for m in (overview_repair, overview_repair.repo_shape)
+        for m in (overview_repair, overview_repair.repo_shape, overview_verifier)
     ]
 
     def guard():
@@ -107,7 +107,7 @@ def follow(work, parent, revision, current, target):
             overview
             == [
                 digest(Path(m.__file__).read_bytes().hex())
-                for m in (overview_repair, overview_repair.repo_shape)
+                for m in (overview_repair, overview_repair.repo_shape, overview_verifier)
             ]
         )
         require(
@@ -183,11 +183,19 @@ def follow(work, parent, revision, current, target):
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                     preview = dict(status="held", reason=type(exc).__name__)
             guard()
+        rehearsal = None
+        if preview and preview["status"] == "review_required":
+            try:
+                rehearsal = overview_verifier.rehearse(root, pin, preview, guard)
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+                rehearsal = dict(status="held", reason=type(exc).__name__)
+            guard()
         return dict(
             status="passed"
             if ok and (preview is None or preview["status"] in ("current", "unassessed"))
             else "held",
             overview=preview,
+            overview_verification=rehearsal,
             revision=pin,
             base=result["integration"]["base"],
             counts=result["counts"],
