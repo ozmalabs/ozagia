@@ -617,6 +617,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--json", action="store_true")
     ap.add_argument('--changed', action='store_true', help='plan and run local Python tests for workspace changes since HEAD')
     ap.add_argument('--integrated',action='store_true',help='run local Python checks for the clean HEAD change against its first parent')
+    ap.add_argument('--integration-base',metavar='COMMIT',help='with --integrated, select the full change since a pinned ancestor of HEAD')
     ap.add_argument(
         "--sdk-roles",
         action="store_true",
@@ -682,6 +683,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.events and (not args.sdk_roles or args.preview_reverse):
         ap.error('--events requires --sdk-roles and selects the work itself')
     selection = None
+    if args.integration_base is not None and not args.integrated:
+        ap.error('--integration-base requires --integrated')
     if args.integrated and args.changed:
         ap.error('--integrated and --changed select different changes')
     if args.changed or args.integrated:
@@ -706,6 +709,12 @@ def main(argv: list[str] | None = None) -> int:
                 from ozagia.core.migration_delivery import original
                 revision=clean_head()
                 parent=original(root,'rev-parse','--verify',revision+'^1').decode().strip()
+                if args.integration_base is not None:
+                    base=args.integration_base
+                    if (len(base)!=40 or any(c not in '0123456789abcdef' for c in base)
+                            or base==revision or original(root,'merge-base',base,revision).decode().strip()!=base):
+                        raise ValueError('integration base must be a full ancestor commit distinct from HEAD')
+                    parent=base
                 comparison=dict(base=parent,head=revision)
             changed = testing.changed_files(root,**comparison)
             policy = testing.load_policy(root, paths=changed)
