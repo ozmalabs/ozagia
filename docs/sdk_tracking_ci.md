@@ -1,4 +1,10 @@
-# Reconcile the v79 SDK tracking observation
+# Reconcile the SDK tracking observation
+
+The SDK listener watches the reviewed plan, `handover-publication.json`, and
+STOP and PAUSE in the supplied state directory and its parent. A portfolio
+refresh temporarily removes the publication. Hosted comparison stays held
+until it returns, then reopens the evidence even if SDK HEAD did not move.
+Replacing either file during the comparison invalidates that observation.
 
 Under the shared lock, run `python -IB -m ozagia.core.sdk_tracking_ci STATE CAPTURE`
 using the supervised checkout interpreter. Supply the active rounds directory

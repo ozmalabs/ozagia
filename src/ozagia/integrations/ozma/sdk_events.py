@@ -546,8 +546,9 @@ def _discover(root, event, hosted=None):
 
             try:
                 plan_path = Path(plan).absolute()
-                before = consumer_intake.stamp(plan_path)
-                require(before is not None and plan_path.resolve(strict=True) == plan_path)
+                before = _hosted_inputs(hosted)
+                require(before[0][1] is not None and plan_path.resolve(strict=True) == plan_path)
+                require(before[1][1] is not None and all(stamp is None for _, stamp in before[2:]))
                 report = sdk_tracking_ci.hosted(
                     Path(state).absolute(),
                     plan_path=plan_path,
@@ -555,7 +556,7 @@ def _discover(root, event, hosted=None):
                     check_local=check_local,
                 )
                 check_local(report["revision"])
-                require(consumer_intake.stamp(plan_path) == before)
+                require(_hosted_inputs(hosted) == before)
                 require(
                     report["verified"] is True and sorted(result["runs"].values()) == report["runs"]
                 )
@@ -730,6 +731,15 @@ def _intake_inputs(coordinator, checkout):
     )
 
 
+def _hosted_inputs(hosted):
+    from ozagia.core.bootstrap_review import PAIR
+
+    state, plan, _ = hosted
+    state = Path(state).absolute()
+    controls = [folder / name for folder in (state, state.parent) for name in ("STOP", "PAUSE")]
+    return tuple(_plan_input(path) for path in (plan, state / PAIR, *controls))
+
+
 def _workflow_notice(path, revision):
     """Only a wake hint. The notice cannot supply evidence, commands or a pin."""
     from ozagia.core import consumer_intake as inputs, sdk_tracking_ci as ci
@@ -798,7 +808,7 @@ def _watch(
         if workflow_event:
             secondary.add(_plan_input(workflow_event)[0])
         if hosted:
-            secondary.add(_plan_input(hosted[1])[0])
+            secondary.update(path for path, _ in _hosted_inputs(hosted))
         if coordinator:
             secondary.update(p for p, _ in _intake_inputs(coordinator, root))
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
@@ -863,7 +873,7 @@ def _watch(
                         except (OSError, subprocess.SubprocessError):
                             revision = (revision, None)
                         if hosted:
-                            revision = (revision, _plan_input(hosted[1]))
+                            revision = (revision, _hosted_inputs(hosted))
                         if workflow_event:
                             if notice_tip != head:
                                 notices.clear()

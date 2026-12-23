@@ -870,6 +870,7 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
 
     hosted = []
     (tmp_path / "plan").touch()
+    (tmp_path / "handover-publication.json").touch()
 
     def compare(state, *, plan_path, pin, check_local):
         hosted.append(state)
@@ -899,6 +900,38 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
     assert hosted == ([tmp_path] if ready else [])
     assert result["hosted_ci"]["verified"] == (fault == "none")
     assert calls == ([] if fault in ("local", "stop") else [rev])
+
+
+def test_hosted_inputs_follow_publication_and_controls(tmp_path):
+    from ozagia.integrations.ozma.sdk_events import _hosted_inputs
+    from ozagia.core.bootstrap_review import PAIR
+
+    state = tmp_path / "state"
+    state.mkdir()
+    plan = tmp_path / "plan"
+    plan.touch()
+
+    def current():
+        return _hosted_inputs((state, plan, "pin"))
+
+    initial = current()
+    assert initial[1] == (state / PAIR, None)
+    (state / PAIR).touch()
+    published = current()
+    assert published != initial
+    for folder in (state, tmp_path):
+        for name in ("STOP", "PAUSE"):
+            marker = folder / name
+            marker.touch()
+            assert current() != published
+            marker.unlink()
+            assert current() == published
+    other = state / "other"
+    other.touch()
+    other.replace(state / PAIR)
+    assert current() != published
+    (state / PAIR).unlink()
+    assert current() == initial
 
 
 def test_plan_input_arrival(tmp_path):
