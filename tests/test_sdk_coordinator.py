@@ -72,3 +72,50 @@ def test_coordinator_ref(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         stage()
     assert git(dest, "rev-parse", result["ref"]) == base
+
+
+def test_reconcile_coordinator_ref(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    dest = tmp_path / "dest"
+    dest.mkdir(mode=0o700)
+    (dest / ".git").mkdir()
+    base = "a" * 40
+    revision = "b" * 40
+    commit = "c" * 40
+    tree = "d" * 40
+    ref = "refs/ozagia/review/" + base
+
+    def git(root, command, *args):
+        if command == "rev-parse":
+            return (revision if args[0] == "HEAD" else tree).encode()
+        if command == "for-each-ref":
+            return (commit + " " + ref).encode()
+        if command == "remote":
+            return b""
+        assert command == "rev-list"
+        return (args[-1] + " " + base).encode()
+
+    monkeypatch.setattr(intake, "git", git)
+    monkeypatch.setattr(sdk_events, "git_inputs", lambda _: set())
+    candidate = dict(commit=commit, assessment_digest="e" * 64)
+    match = dict(
+        private_candidate=candidate,
+        revision=revision,
+        base=base,
+        integrated_tree=tree,
+        candidate_tree_match=True,
+        exact_single_file=True,
+    )
+    event = dict(status="passed", revision=revision, proposal=dict(readback=match))
+
+    def read():
+        return intake.reconcile(source, dest, event)["coordinator_readback"]
+
+    assert read()["status"] == "matched" and read()["hosted_capture"] is None
+    event["hosted_ci"] = dict(verified=True, revision=base, capture="f" * 64)
+    assert read()["hosted_capture"] is None
+    event["hosted_ci"]["revision"] = revision
+    assert read()["hosted_capture"] == "f" * 64
+    candidate["commit"] = "0" * 40
+    assert read()["status"] == "held"
