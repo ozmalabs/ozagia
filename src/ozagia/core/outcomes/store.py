@@ -1164,6 +1164,19 @@ class OutcomeStore:
             "path": self.journal.as_posix(),
         }
 
+    def delta_head(self, intent_id: str | None = None) -> str | None:
+        """Project the validated journal on demand without admitting or starting work."""
+        import sqlite3
+        from ozagia.integrations.ozma.outcome_delta import project
+        with _locked(self.directory):
+            scan = self._scan()
+            if scan.torn_bytes:
+                raise OutcomeStoreError('Recover the torn outcome journal before synchronizing OzmaDelta.')
+            try:
+                return project(self.directory, S.replay_records(scan.records).records, intent=intent_id)
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                raise OutcomeStoreError(f'Cannot synchronize OzmaDelta: {exc}') from exc
+
     # -- write execution -------------------------------------------------
 
     def _request_matches(self, record: R.OutcomeRecord,
