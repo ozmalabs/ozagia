@@ -29,6 +29,48 @@ def test_capture_requires_exact_revision_and_complete_reviewed_results(monkeypat
         inspect()
 
 
+@pytest.mark.parametrize(
+    "fault", ["none", "skipped", "pending", "inconsistent", "changed", "passed"]
+)
+def test_failed_push_is_diagnostic_only(monkeypatch, fault):
+    step = dict(status="completed", name="discover", number=3, conclusion="failure")
+    job = dict(
+        status="completed", name="python-minimum", databaseId=23, steps=[step], conclusion="failure"
+    )
+    rows = [
+        dict(databaseId=i, status="completed", jobs=[], name=str(i), conclusion="success")
+        for i in range(4)
+    ]
+    rows[0].update(jobs=[job], conclusion="failure")
+    if fault == "skipped":
+        step["conclusion"] = "skipped"
+    if fault == "pending":
+        job["status"] = "in_progress"
+    if fault == "inconsistent":
+        job["conclusion"] = "success"
+    monkeypatch.setattr(ci, "CAPTURE", ci.digest(rows))
+    if fault == "changed":
+        step["name"] = "different"
+    monkeypatch.setattr(
+        ci.delivery_ci, "inspect_commit", lambda *_: dict(verified=fault == "passed")
+    )
+    if fault != "none":
+        with pytest.raises(ValueError):
+            ci.inspect(rows, tracking=ci.REVISION, diagnose=True)
+        return
+    with pytest.raises(ValueError):
+        ci.inspect(rows, tracking=ci.REVISION)
+    report = ci.inspect(rows, tracking=ci.REVISION, diagnose=True)
+    assert report["failed_steps"] == [
+        dict(workflow="0", run=0, job="python-minimum", job_id=23, step=3, name="discover")
+    ]
+    assert (
+        not report["verified"]
+        and not report["dispatch_authorized"]
+        and not report["repair_authorized"]
+    )
+
+
 def test_successor_does_not_inherit_previous_capture(monkeypatch):
     rows = [dict(databaseId=n) for n in range(4)]
     monkeypatch.setattr(ci, "CAPTURE", ci.digest(rows))

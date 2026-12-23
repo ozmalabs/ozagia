@@ -35,6 +35,14 @@ four-workflow profiles are supported. Built-in pins cannot be overridden.
 Both files and the active tracking packet are reread. The CLI does not
 authenticate a reviewer, promote a candidate or write the watcher journal.
 
+Use `--diagnose-failure` with a separately reviewed failed push to show the
+workflow, job ID, step number and step name for explicit failures. It uses
+the same capture and current packet checks and emits `verified: false` and
+`repair_authorized: false`. A successful diagnostic command means the
+failure report was produced. It supplies no passing CI evidence. The default
+reader still rejects the failed push. Inspect the provider logs separately
+before proposing a repair; later skipped steps do not identify a cause.
+
 For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
 checks ancestry from the reviewed renewal merge and compares exact Git blob
 IDs and modes for the role lease, ledger, lease tests, schema and specification.
