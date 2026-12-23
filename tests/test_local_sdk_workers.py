@@ -175,7 +175,7 @@ with owner(sys.argv[1], standby=True):
             proc.wait()
 
 
-@pytest.mark.parametrize("retry", [None, "followup", "revision_check"])
+@pytest.mark.parametrize("retry", [None, "followup", "revision_check", "item_check"])
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
     import difflib
@@ -210,6 +210,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
         None: (iso.TEST, iso.EXPANDED),
         "followup": (iso.MEDIA_TEST, iso.MEDIA_BLOB),
         "revision_check": (iso.REVISION_TEST, iso.REVISION_BLOB),
+        "item_check": (iso.ITEM_TEST, iso.ITEM_BLOB),
     }[retry]
 
     def propose(*args):
@@ -434,7 +435,63 @@ def test_event_preparation(tmp_path, monkeypatch, kind):
     assert result == (event if kind in ("held", "done") else dict(event, prepared="private"))
 
 
-@pytest.mark.parametrize("count", [9, 10, 11])
+@pytest.mark.parametrize("fault", ["none", "contract", "reference", "already", "errors"])
+def test_contract_selection(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import storage_isolation as iso
+    import json
+
+    fields = ["item", "requestId", "expectedRevision", "mediaType", "encoding", "value"]
+
+    def git(root, command, *args):
+        if command == "show":
+            return json.dumps(
+                dict(operations=dict(commit=dict(input=dict(required=fields), repeatSafe=True)))
+            ).encode()
+        path = args[-1]
+        if path == iso.CONTRACT:
+            blob = iso.CONTRACT_BLOB if fault != "contract" else "changed"
+        else:
+            blob = "fe1f5426b7cffab5b8e40fea97d82eb0bc29e331" if fault != "reference" else "changed"
+        return f"100644 blob {blob}\t{path}\n".encode()
+
+    def suite(*args, overlay):
+        data = overlay[1]
+        hits = (
+            []
+            if b"media_type, None," in data or (b"= None," in data and fault != "already")
+            else ["case"]
+        )
+        return dict(
+            tests=["case"],
+            failed_tests=hits,
+            failures=len(hits),
+            errors=fault == "errors",
+            excluded=[],
+        )
+
+    monkeypatch.setattr(iso.case.retention.migration_delivery, "original", git)
+    monkeypatch.setattr(iso.diagnostic_suite, "run_suite", suite)
+
+    def scan():
+        return iso.contract_scan(
+            tmp_path,
+            "rev",
+            lambda: "rev",
+            tmp_path,
+            b"content = item, expected, media_type, encoding, value",
+            ["case"],
+        )
+
+    if fault == "errors":
+        with pytest.raises(PermissionError):
+            scan()
+    elif fault in ("reference", "contract"):
+        assert scan()["status"] == "held"
+    else:
+        assert scan()["pending"] == ([] if fault == "already" else ["item"])
+
+
+@pytest.mark.parametrize("count", [9, 10, 11, 12])
 def test_storage_verifier_rejects_changed_model(count):
     from ozagia.integrations.ozma import sdk_storage_verifier as verifier
 

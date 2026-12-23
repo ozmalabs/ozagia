@@ -16,6 +16,11 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    "358cd91a9bf47a42ee85e151edbefd67907bb98b": (
+        "31801fc01ff8fcd38e1d9fc10afc638fa193c8f6",
+        12,
+        "test_retry_item_conflict",
+    ),
     "fa14f8a272c4a51f67282107867e24eb0a03f5f4": (
         "358cd91a9bf47a42ee85e151edbefd67907bb98b",
         11,
@@ -38,6 +43,9 @@ def control(source, count):
     if count == 9:
         old = b"if key in self.receipts:"
         new = b"if caller == 'b' and ('a', request_id) in self.receipts:\n            raise Refused('conflict')\n        if key in self.receipts:"
+    elif count == 12:
+        old = b"if content != original:"
+        new = b"if content[1:] != original[1:]:"
     elif count == 11:
         old = b"if content != original:"
         new = b"if content[:1]+content[2:] != original[:1]+original[2:]:"

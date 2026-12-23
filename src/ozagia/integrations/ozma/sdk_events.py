@@ -143,6 +143,7 @@ def storage_check(root, revision, current):
         storage_isolation.EXPANDED: 1,
         storage_isolation.MEDIA_BLOB: 2,
         storage_isolation.REVISION_BLOB: 3,
+        storage_isolation.ITEM_BLOB: 4,
     }
     if blob in additions:
         expected[supplement] = blob
@@ -427,7 +428,12 @@ def _prepare(root, event):
 
     proposal = event.get("proposal") or {}
     if proposal.get("status") == "verified":
-        proposal = proposal.get("revision_check") or proposal.get("followup") or {}
+        proposal = (
+            proposal.get("item_check")
+            or proposal.get("revision_check")
+            or proposal.get("followup")
+            or {}
+        )
     if event["status"] != "passed" or proposal.get("status") != "review_required":
         return event
     folder = state_path(root, "sdk-events", digest(str(root)))

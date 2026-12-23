@@ -1,5 +1,6 @@
 """Propose caller isolation coverage only if the reviewed storage suite misses it."""
 
+import json
 from pathlib import Path
 import tempfile
 
@@ -95,15 +96,83 @@ REVISION_CASE = """
 """
 
 
-def retry_control(model, revision_field=False):
-    field = b"content = item, expected, media_type, encoding, value"
-    require(model.count(field) == 1)
-    replacement = (
-        b"content = item, None, media_type, encoding, value"
-        if revision_field
-        else b"content = item, expected, None, encoding, value"
+CONTRACT = "spec/contracts/item-store-draft-1.json"
+CONTRACT_BLOB = "57acef572d1e3e09000669436442862916dd0664"
+ITEM_TEST = MODULE + ".StorageSupplement.test_retry_item_conflict"
+ITEM_BLOB = "31801fc01ff8fcd38e1d9fc10afc638fa193c8f6"
+ITEM_CASE = """
+    def test_retry_item_conflict(self):
+        self.seed()
+        with self.assertRaisesRegex(Refused, '^conflict$'):
+            self.store.commit('a', 'id', 'other', None, b'x')
+        self.seed()
+"""
+
+
+def contract_scan(root, revision, current, folder, model, baseline):
+    git = case.retention.migration_delivery.original
+    if (
+        git(root, "ls-tree", revision, "--", CONTRACT)
+        != f"100644 blob {CONTRACT_BLOB}\t{CONTRACT}\n".encode()
+    ):
+        return dict(status="held", reason="unreviewed contract", revision=revision)
+    op = json.loads(git(root, "show", revision + ":" + CONTRACT))["operations"]["commit"]
+    fields = [name for name in op["input"]["required"] if name != "requestId"]
+    require(
+        fields == ["item", "expectedRevision", "mediaType", "encoding", "value"]
+        and op["repeatSafe"] is True
     )
-    return model.replace(field, replacement)
+    hits = {}
+    for index, name in enumerate(fields):
+        require(current() == revision)
+        changed = omit(model, index)
+        row = diagnostic_suite.run_suite(
+            {k: folder / k for k in ("tools", "conformance")},
+            [MODULE],
+            [],
+            folder,
+            overlay=(MODEL, changed),
+        )
+        require(
+            row["tests"] == baseline
+            and not row["errors"]
+            and not row["excluded"]
+            and row["failures"] == len(row["failed_tests"])
+        )
+        hits[name] = row["failed_tests"]
+    require(current() == revision)
+    gaps = [name for name in fields if not hits[name]]
+    # The separately reviewed reference suite already checks encoding on retry.
+    reference = "conformance/suites/core/test_storage_reference.py"
+    if (
+        git(root, "ls-tree", revision, "--", reference)
+        != b"100644 blob fe1f5426b7cffab5b8e40fea97d82eb0bc29e331\t" + reference.encode() + b"\n"
+    ):
+        return dict(status="held", reason="unreviewed reference suite", revision=revision)
+    pending = [name for name in gaps if name != "encoding"]
+    return dict(
+        status="observed",
+        revision=revision,
+        contract=CONTRACT_BLOB,
+        scope=MODULE,
+        detected=hits,
+        uncovered=gaps,
+        covered_elsewhere=["encoding"],
+        pending=pending,
+        selected=pending[0] if pending else None,
+    )
+
+
+def omit(model, index):
+    names = [b"item", b"expected", b"media_type", b"encoding", b"value"]
+    field = b"content = " + b", ".join(names)
+    require(model.count(field) == 1 and 0 <= index < len(names))
+    names[index] = b"None"
+    return model.replace(field, b"content = " + b", ".join(names))
+
+
+def retry_control(model, revision_field=False):
+    return omit(model, 1 if revision_field else 2)
 
 
 def retry_proposal(root, revision, current, storage, folder, original, model):
@@ -113,7 +182,11 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         if revision_field
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
-    changed = retry_control(model, revision_field)
+    if storage["files"][TARGET] == REVISION_BLOB:
+        test, addition, kind = ITEM_TEST, ITEM_CASE, "retry-item"
+        changed = omit(model, 0)
+    else:
+        changed = retry_control(model, revision_field)
     expected = storage["tests"][2:]
 
     def check(data):
@@ -193,6 +266,7 @@ def reconcile(root, folder, revision, files, storage, verified):
     field, test = {
         MEDIA_BLOB: ("followup", MEDIA_TEST),
         REVISION_BLOB: ("revision_check", REVISION_TEST),
+        ITEM_BLOB: ("item_check", ITEM_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -326,14 +400,14 @@ def propose(root, revision, current, storage):
         baseline = run(False)
         require(baseline["tests"] == storage["tests"][2:] and not baseline["failures"])
         control = run(True)
-        if storage["files"][TARGET] in (EXPANDED, MEDIA_BLOB, REVISION_BLOB):
+        if storage["files"][TARGET] in (EXPANDED, MEDIA_BLOB, REVISION_BLOB, ITEM_BLOB):
             require(
                 control["failed_tests"] == [TEST]
                 and control["failures"] == 1
                 and TEST in baseline["tests"]
             )
             extra = {}
-            if storage["files"][TARGET] in (MEDIA_BLOB, REVISION_BLOB):
+            if storage["files"][TARGET] in (MEDIA_BLOB, REVISION_BLOB, ITEM_BLOB):
                 changed = retry_control(model)
                 result = run(True)
                 require(result["failed_tests"] == [MEDIA_TEST] and result["failures"] == 1)
@@ -344,11 +418,22 @@ def propose(root, revision, current, storage):
                     product=case.checksum(original),
                     acceptance=None,
                 )
-                if storage["files"][TARGET] == REVISION_BLOB:
+                if storage["files"][TARGET] in (REVISION_BLOB, ITEM_BLOB):
                     changed = retry_control(model, True)
                     result = run(True)
                     require(result["failed_tests"] == [REVISION_TEST] and result["failures"] == 1)
                     extra["revision_check"] = dict(followup, detected=[REVISION_TEST])
+                    scan = contract_scan(root, revision, current, folder, model, baseline["tests"])
+                    extra["contract_scan"] = scan
+                    if storage["files"][TARGET] == ITEM_BLOB:
+                        require(
+                            scan["status"] == "observed" and scan["detected"]["item"] == [ITEM_TEST]
+                        )
+                        extra["item_check"] = dict(followup, detected=[ITEM_TEST])
+                    elif scan.get("selected") == "item":
+                        extra["item_check"] = retry_proposal(
+                            root, revision, current, storage, folder, original, model
+                        )
                 else:
                     extra["revision_check"] = retry_proposal(
                         root, revision, current, storage, folder, original, model

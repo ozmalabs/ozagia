@@ -138,7 +138,7 @@ ozagia check --sdk-roles --watch --media ../ozma --ozmaos ../ozmaos
 ```
 
 The OS check recognizes the reviewed `110e4f1b`, `abce6d22`, `1da5b9de`
-and `0d879871` archives.
+`0d879871` and `68034c11` archives.
 It uses the local stable Rust toolchain, cached Cargo registry and one build
 job in a network-isolated sandbox. It verifies all 14 test identities and
 the complete test summary. OS STOP, PAUSE or a different revision holds the
@@ -271,6 +271,15 @@ created by this verifier version. `private_candidate` reports its ID,
 assessment digest, test count and detected fault after checking the parent,
 tree, product, patch and test identities. A missing candidate gives no
 attribution. An inconsistent stored candidate prevents a successful match.
+
+On the reviewed revision-retry supplement, `proposal.contract_scan` reads
+the pinned item-store commit contract. It omits each comparison field in
+turn in the scratch model and records which supplement tests detect the
+omission. Encoding is covered by the separately reviewed reference suite;
+the worker checks its blob before excluding that gap. It takes the first
+remaining field in contract order. Only the reviewed item-only change is
+implemented here. `proposal.item_check` reports the candidate or its
+verification. This measures reference-test coverage, not provider behavior.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the
