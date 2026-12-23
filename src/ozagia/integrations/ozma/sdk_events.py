@@ -423,7 +423,7 @@ def listen(root, stream, **options):
         return _listen(checkout, stream, **options)
 
 
-def _prepare(root, event):
+def _prepare(root, event, review_dir=None):
     from . import sdk_integration, sdk_storage_verifier
 
     proposal = event.get("proposal") or {}
@@ -444,16 +444,18 @@ def _prepare(root, event):
     result = sdk_integration._prepare_owned(
         root, review=sdk_storage_verifier.review, stopped=stopped, event=event
     )
+    if review_dir:
+        result["review_checkout"] = sdk_integration.stage_review(root, result, review_dir, stopped)
     return dict(event, prepared=result)
 
 
-def _listen(root, stream, *, prepare=False, **options):
+def _listen(root, stream, *, prepare=False, review_dir=None, **options):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
         result = wake(root, **options)
         if prepare:
-            result = _prepare(root, result)
+            result = _prepare(root, result, review_dir)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -495,7 +497,7 @@ def watch(root, *, standby=False, **options):
         return _watch(checkout, **options)
 
 
-def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False):
+def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False, review_dir=None):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
 
@@ -586,7 +588,7 @@ def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False):
                                 else wake(root)
                             )
                             if prepare:
-                                result = _prepare(root, result)
+                                result = _prepare(root, result, review_dir)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)

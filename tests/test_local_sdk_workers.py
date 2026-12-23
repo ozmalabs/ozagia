@@ -613,6 +613,26 @@ def test_private_storage_candidate(tmp_path, monkeypatch):
     assert not (tmp_path / ".ozagia/sdk-candidates" / base).exists()
     first = prepare(lambda *_: good)
     assert not first["reused"] and prepare(lambda *_: pytest.fail()) == dict(first, reused=True)
+    source = tmp_path / ".ozagia/sdk-candidates" / base
+    monkeypatch.setattr(job, "candidate_folder", lambda *_: source)
+    destination = tmp_path.parent / (tmp_path.name + "-review")
+    destination.mkdir(mode=0o700)
+
+    def export():
+        return job.stage_review(tmp_path, first, destination, lambda: False)
+
+    (destination / "STOP").touch()
+    with pytest.raises(PermissionError):
+        export()
+    (destination / "STOP").unlink()
+    receipt = export()
+    assert not receipt["reused"] and export() == dict(receipt, reused=True)
+    review = destination / first["candidate"]
+    assert not (review / ".git/objects/info/alternates").exists()
+    (review / iso.TARGET).write_text("reviewer edit")
+    with pytest.raises(PermissionError):
+        export()
+    assert (review / iso.TARGET).read_text() == "reviewer edit"
     assert git("rev-parse", "HEAD") == base and path.read_text() == old
     (tmp_path / ".ozagia/sdk-candidates" / base / "change.patch").write_text("wrong")
     with pytest.raises(PermissionError):

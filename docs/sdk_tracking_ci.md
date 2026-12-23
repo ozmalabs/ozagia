@@ -280,6 +280,15 @@ the worker checks its blob before excluding that gap. It takes the first
 remaining field in contract order. Only the reviewed item-only change is
 implemented here. `proposal.item_check` reports the candidate or its
 verification. This measures reference-test coverage, not provider behavior.
+
+With `--prepare-storage`, use `--review-dir DIR` to transfer the verified
+commit to a separate checkout for coordinator review. Supply an existing
+private directory outside the source checkout. The listener exports a
+detached shallow checkout containing the candidate and its parent, with
+no remote or borrowed objects. The child directory is named by commit ID.
+Restart reuses a clean matching checkout and refuses to replace edits.
+`STOP` or `PAUSE` in the destination prevents transfer. The export does
+not authorize publication.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the
