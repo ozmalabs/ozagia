@@ -89,13 +89,17 @@ the work record and whether it was reused. State lives under the checkout's
 Ozagia state directory. Duplicate wakes and restarts reuse completed results.
 Inspect held work before retrying. No changes are applied to tracked files.
 
-On Linux with `inotifywait`, `ozagia check --sdk-roles --watch` runs in the
+On Linux with `inotifywait` and `setpriv`, `ozagia check --sdk-roles --watch` runs in the
 foreground. It checks HEAD at startup and listens for checkouts, local branch
 updates and packed ref changes. No hook, daemon or network fetch is installed.
 Create `PAUSE` in the checkout to suspend selection and remove it to recheck;
 `STOP` exits. The command follows the checked-out commit, not remote tracking
 refs or uncommitted edits. An unsupported revision or failed check stops the
 command for inspection. Use only in a trusted checkout.
+`--watch` and `--events` take the same advisory lock on the checkout
+directory for the lifetime of the listener. A second listener exits with
+status 2. Exit releases the lock; a replacement rechecks HEAD and reuses
+completed work. The filesystem monitor requests termination on parent death.
 
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested

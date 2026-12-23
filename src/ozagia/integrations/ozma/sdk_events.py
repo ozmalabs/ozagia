@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 
 from ozagia.config import state_path
@@ -185,7 +186,27 @@ def wake(root):
         os.close(fd)
 
 
+@contextmanager
+def owner(root):
+    """One foreground SDK event source per checkout, even with redirected job state."""
+    root = Path(root).resolve(strict=True)
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("SDK event owner already active in this checkout") from exc
+        yield root
+    finally:
+        os.close(fd)
+
+
 def listen(root, stream):
+    with owner(root) as checkout:
+        return _listen(checkout, stream)
+
+
+def _listen(root, stream):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
@@ -227,6 +248,11 @@ def git_inputs(root):
 
 
 def watch(root):
+    with owner(root) as checkout:
+        return _watch(checkout)
+
+
+def _watch(root):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import subprocess
     import select
@@ -239,6 +265,10 @@ def watch(root):
             return 0
         dirs = {p.parent for p in paths}
         cmd = [
+            "setpriv",
+            "--pdeathsig",
+            "TERM",
+            "--",
             "inotifywait",
             "-m",
             "-e",

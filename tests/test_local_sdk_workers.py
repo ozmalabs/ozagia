@@ -7,6 +7,22 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+def test_event_owner_release(tmp_path, monkeypatch):
+    from io import StringIO
+    from ozagia.integrations.ozma import sdk_events as events
+
+    with events.owner(tmp_path):
+        monkeypatch.setenv("OZAGIA_STATE_DIR", str(tmp_path / "other"))
+        with pytest.raises(ValueError, match="already active"):
+            events.listen(tmp_path, StringIO(""))
+        with pytest.raises(ValueError, match="already active"):
+            events.watch(tmp_path)
+        other = tmp_path / "second"
+        other.mkdir()
+        assert events.listen(other, StringIO("")) == 0
+    assert events.listen(tmp_path, StringIO("")) == 0
+
+
 def test_consumer_handoff(tmp_path):
     from ozagia.integrations.ozma import sdk_consumer as consumer
 
@@ -227,8 +243,8 @@ def test_local_git_events(tmp_path, monkeypatch):
     import shutil
     from ozagia.integrations.ozma import sdk_events as events
 
-    if not shutil.which("inotifywait"):
-        pytest.skip("requires inotifywait")
+    if not all(shutil.which(tool,path='/usr/bin') for tool in ('inotifywait','setpriv')):
+        pytest.skip("requires inotifywait and setpriv")
     monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
 
     def git(*args):
