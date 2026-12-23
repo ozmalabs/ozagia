@@ -93,6 +93,10 @@ def compare(local, path, pin, guard):
 
 def follow(work, parent, revision, current, target):
     checkout, pin, *comparison = target
+    # Optional report pair precedes the optional ancestor in the CLI target.
+    base = comparison.pop() if len(comparison) in (1, 3) else None
+    if base is not None:
+        require(re.fullmatch("[0-9a-f]{40}", base) and base != pin)
     require(len(comparison) in (0, 2))
     root = Path(checkout).resolve(strict=True)
     planner = digest(Path(testing.__file__).read_bytes().hex())
@@ -129,6 +133,9 @@ def follow(work, parent, revision, current, target):
             )
         )
 
+        if base is not None:
+            require(original(root, "merge-base", base, pin).decode().strip() == base)
+
     def run():
         guard()
         with tempfile.TemporaryDirectory() as tmp:
@@ -141,6 +148,7 @@ def follow(work, parent, revision, current, target):
                     "--root",
                     str(root),
                     "--integrated",
+                    *(["--integration-base", base] if base else []),
                     "--json",
                     "--python",
                     sys.executable,
@@ -161,6 +169,7 @@ def follow(work, parent, revision, current, target):
         result = json.loads(output.stdout)
         require(
             result["integration"]["head"] == pin
+            and (base is None or result["integration"]["base"] == base)
             and result["integration"]["ozagia_source"] == "src/ozagia/__init__.py"
             and result["independent_review"] is False
         )
@@ -220,6 +229,7 @@ def follow(work, parent, revision, current, target):
         [
             str(root),
             pin,
+            base,
             digest(Path(__file__).read_text()),
             digest(Path(check.__file__).read_text()),
             overview,
@@ -237,6 +247,7 @@ def follow(work, parent, revision, current, target):
     require(result["revision"] == pin)
     if key in work.results:
         require(result.get("planner") == planner)
+        require(base is None or result.get("base") == base)
     row = dict(result, record=key, reused=not executed)
     if comparison:
         try:

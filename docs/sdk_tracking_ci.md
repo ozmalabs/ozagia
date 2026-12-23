@@ -185,6 +185,12 @@ Changing planner bytes during a check holds that result.
 The `skipped` list names tests that received no execution credit. A passing
 self-check with skips still needs separate evidence for those tests.
 
+For a branch with multiple commits, add `--integration-base FULL_COMMIT`
+to `--ozagia CHECKOUT REVISION` to select tests from a reviewed ancestor
+through the pinned tip. By default the listener checks the first-parent
+change. Different bases have separate journal entries. Use the same base
+when producing a separate report with `check --integrated`.
+
 Add `--ozagia-comparison REPORT SHA256` to compare a separately supplied
 `check --integrated --json` result (regular file up to 4 MiB) against the
 listener's original test inventory. Pin the exact report bytes. The base,
