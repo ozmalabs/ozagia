@@ -1,0 +1,180 @@
+"""Host-owned adapter for one authenticated graph role and its inventory operations."""
+
+from copy import deepcopy
+from pathlib import Path
+import os
+import time
+
+from .local_authority import LocalAuthority, digest, require
+from .role_session import RoleSession
+from .role_vault import Vault, resolve
+
+
+class LeasedSession:
+    """Keep the adapter and its callbacks inside the trusted coordinator."""
+
+    def __init__(
+        self,
+        *,
+        scope,
+        role,
+        authenticated,
+        registry,
+        registry_pin,
+        graph_pin,
+        vault_directory,
+        witness,
+        authority_directory,
+        issuer,
+        operator_key,
+        checkpoint,
+        export,
+        stopped,
+        clock=time.time_ns,
+    ):
+        require(role in ("writer", "designation", "review"))
+        self.role = role
+        self._receipt = None
+        self._pin = graph_pin
+        vault_directory = Path(vault_directory)
+
+        def held():
+            return stopped() is not False or any(
+                os.path.lexists(vault_directory / name) for name in ("STOP", "PAUSE")
+            )
+
+        def milliseconds():
+            return clock() // 1_000_000
+
+        session = RoleSession(
+            scope=scope,
+            authenticated=authenticated,
+            registry=registry,
+            checkpoint=registry_pin,
+            clock=milliseconds,
+        )
+
+        def enrollment():
+            graph = self._vault.public_graph()
+            require(digest(graph) == graph_pin() == session.control()["graph"])
+            require(resolve(graph, scope)["operator"] == dict(principal=issuer, key=operator_key))
+            return graph
+
+        def principal():
+            return resolve(enrollment(), scope)[role]["principal"]
+
+        self._vault = Vault(
+            vault_directory,
+            scope=scope,
+            witness=witness,
+            principal=principal,
+            agent=session.agent,
+            eligible=session.eligible,
+            control=session.control,
+            activation=lambda requested: self._receipt if requested == role else None,
+            stopped=held,
+            clock=milliseconds,
+        )
+        self._vault.reconcile()
+        require(not held())
+        enrollment()
+        self._authority = LocalAuthority(
+            authority_directory,
+            issuer=issuer,
+            root_key=operator_key,
+            scope=scope,
+            checkpoint=checkpoint,
+            enrollment=enrollment,
+            export=export,
+            principal=principal,
+            holder=self._vault.holder,
+            stopped=held,
+            clock=clock,
+        )
+
+    def acquire(self, *, ttl_ms, request_id):
+        receipt = self._vault.assume(
+            self.role, graph_pin=self._pin, ttl_ms=ttl_ms, request_id=request_id
+        )
+        self._receipt = deepcopy(receipt)
+        return digest(receipt)
+
+    def renew(self, expected, *, ttl_ms, request_id):
+        require(self._receipt is not None and digest(self._receipt) == expected)
+        receipt = self._vault.renew(
+            self._receipt, graph_pin=self._pin, ttl_ms=ttl_ms, request_id=request_id
+        )
+        self._receipt = deepcopy(receipt)
+        return digest(receipt)
+
+    def recover(self, expected):
+        """Reopen an already witnessed current activation, without another claim."""
+        require(self._receipt is None)
+        receipt = self._vault.recover(self.role, expected, graph_pin=self._pin)
+        self._receipt = receipt
+        return digest(receipt)
+
+    def release(self, expected, *, request_id):
+        require(self._receipt is not None and digest(self._receipt) == expected)
+        self._vault.release(self._receipt, request_id=request_id)
+        self._receipt = None
+
+    def _check(self, expected):
+        require(
+            self._receipt is not None and self._vault.holder(self.role, self._pin()) == expected
+        )
+
+    def decide(self, expected, *, point, evidence, assess, detached):
+        require(self.role in ("designation", "review"))
+        self._check(expected)
+        return self._authority.decide(
+            self.role, point=point, evidence=evidence, assess=assess, detached=detached
+        )
+
+    def sign_reviewed(self, expected, request, *, reviewed, unlock):
+        """Custodian-side entry; the trusted reviewer supplies the independent lookup."""
+        from .authority_custody import sign_inventory
+
+        require(self.role in ("designation", "review"))
+        self._check(expected)
+        evidence = deepcopy(reviewed())
+        require(
+            type(evidence) is dict and set(evidence) == {"delegation", "parent", "reviewed_digest"}
+        )
+
+        def current():
+            self._check(expected)
+            require(digest(reviewed()) == digest(evidence))
+            delegation = evidence["delegation"]
+            now = self._authority.check_delegation(delegation) // 10**9
+            require(now < request["record"]["ref"]["issued_at"] + delegation["ref"]["ttl"])
+
+        current()
+        signed = sign_inventory(
+            None,
+            self.role,
+            None,
+            request,
+            **evidence,
+            vault=self._vault,
+            graph_pin=self._pin,
+            unlock=unlock,
+            clock=lambda: self._authority.clock() // 10**9,
+        )
+        current()
+        return signed
+
+    def inspect_pending(self, expected, repo):
+        require(self.role == "review")
+        self._check(expected)
+        return self._authority.on_wake(repo)
+
+    def local_review(self, expected, point, operation, callback):
+        require(self.role == "writer" and operation in ("inspect", "verify", "propose"))
+        self._check(expected)
+        lease = self._authority.acquire(point, operation)
+        try:
+            self._check(expected)
+            return self._authority.fenced(lease, point, operation, callback)
+        finally:
+            self._authority.release(lease)

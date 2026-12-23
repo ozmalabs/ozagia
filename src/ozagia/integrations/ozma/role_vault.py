@@ -273,6 +273,31 @@ class Vault:
 
         self._access(role, "release", digest(receipt), drop)
 
+    def recover(self, role, expected, *, graph_pin):
+        require(role in ("writer", "review", "designation"))
+        self.reconcile()
+        pin = graph_pin()
+        actor = self._actor(role)
+        with self._db() as db:
+            require(
+                db.execute(
+                    "SELECT receipt FROM activations WHERE scope=? AND role=?", (self.scope, role)
+                ).fetchone()
+                == (expected,)
+            )
+        leases = self._leases(pin)
+        with closing(leases._connect()) as db:
+            _, receipt = leases._current(db, role)
+        require(
+            receipt is not None
+            and digest(receipt) == expected
+            and receipt["holder"]["agent"] == actor
+        )
+        leases.fenced(receipt, "inventory." + role, lambda *_: None)
+        require(graph_pin() == pin and self._actor(role) == actor)
+        self.reconcile()
+        return receipt
+
     def _holder(self, role, pin):
         actor = self._actor(role)
         require(callable(self.activation))

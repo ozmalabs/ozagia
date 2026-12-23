@@ -228,6 +228,22 @@ and expiry limits of every ancestor. The registry must retain provenance
 through handoff; deleting a parent holds the descendant. The host remains
 responsible for authenticating agents and enrolling truthful relationships.
 
+`ozagia.integrations.ozma.leased_session.LeasedSession` composes the pinned
+registry, graph role vault, witness and installed local authority. Construct
+one host-side instance per authenticated session and role. Keep the object,
+review lookup, assessor, unlock and execution callbacks inside the trusted
+host. Callers must never select identity, supply executable callbacks or
+provide their own receipt. `acquire` returns a digest for subsequent calls;
+it is not a bearer capability. After restart call `recover` with the last
+acknowledged receipt digest and the same authenticated context. A lost
+acquisition reply can be reconciled with the exact same request ID. An expired or superseded
+receipt must not authorize work. `decide` requires an independent assessor
+and a detached exchange. `sign_reviewed` checks the installed delegation,
+current role and custodian's exact reviewed request before and after signing.
+Only the reviewer can `inspect_pending`. `local_review` scopes a writer's
+short host-selected inspection, verification or proposal to a resource lease
+and releases it on return. Never dispatch a member edit through this API.
+
 ### Alternative: operator root and separate Unix custodians
 
 Prepare an operator-controlled, authenticated JSON map from `operator`,

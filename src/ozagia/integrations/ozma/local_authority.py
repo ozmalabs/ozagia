@@ -308,6 +308,14 @@ class LocalAuthority:
             (self.scope, point, kind, json.dumps(data, sort_keys=True)),
         )
 
+    def check_delegation(self, record):
+        """Check the exact installed record, withdrawal and current host inputs."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            current, now = self._current(db)
+            require(digest(current) == digest(record))
+            return now
+
     def install(self, event):
         """Persist a separately signed grant only at the current host checkpoint."""
         with closing(sqlite3.connect(self.path)) as db, db:
