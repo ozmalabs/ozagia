@@ -203,3 +203,81 @@ def test_tls_role_binding(tmp_path, monkeypatch):
                     assert not calls
                 held = False
     assert calls == [("session.one", "trusted")]
+
+
+@pytest.mark.parametrize("fault", ["none", "lost", "wrong_client", "wrong_server"])
+def test_remote_witness(tmp_path, fault):
+    from ozagia.integrations.ozma import role_vault, vault_witness, witness_channel as wire
+
+    server, client, _, _ = tls_pair(tmp_path)
+
+    def pin(name):
+        return sha256(ssl.PEM_cert_to_DER_cert((tmp_path / name).read_text())).hexdigest()
+
+    audit = tmp_path / "independent"
+    store = tmp_path / "vault"
+    for folder in (audit, store):
+        folder.mkdir(mode=0o700)
+    witness = vault_witness.Witness(audit, "sdk", create=True)
+    jobs = []
+
+    class Lost:
+        def advance(self, **request):
+            witness.advance(**request)
+            raise ConnectionError("lost acknowledgement")
+
+    def serve(left, drop):
+        wire.answer(
+            server.wrap_socket(left, server_side=True),
+            context=server,
+            client_pin=lambda: pin("host" if fault == "wrong_client" else "peer"),
+            witness=Lost() if drop else witness,
+        )
+
+    def connect():
+        left, right = socket.socketpair()
+        left.settimeout(5)
+        right.settimeout(5)
+        jobs.append(pool.submit(serve, left, fault == "lost" and len(jobs) == 1))
+        return client.wrap_socket(right, server_hostname="host")
+
+    with ThreadPoolExecutor(1) as pool:
+        remote = wire.RemoteWitness(
+            connect=connect,
+            context=client,
+            server_pin=lambda: pin("peer" if fault == "wrong_server" else "host"),
+        )
+        vault = role_vault.Vault(
+            store,
+            scope="sdk",
+            principal=lambda: "operator",
+            stopped=lambda: False,
+            witness=remote,
+            create=True,
+        )
+        if fault != "none":
+            with pytest.raises((PermissionError, OSError)):
+                vault.enroll("operator", pytest.fail)
+            rows = vault.audit()
+            assert len(rows) == int(fault == "lost")
+            assert witness.check("sdk", rows) == wire.digest(["sdk", rows])
+            if fault == "lost":
+                with pytest.raises(PermissionError):
+                    vault.enroll("operator", pytest.fail)
+                assert remote.check("sdk", rows, append=True) == wire.digest(["sdk", rows])
+            return
+        vault.enroll("operator", lambda: b"example-for-testing-only")
+        rows = vault.audit()
+        assert len(rows) == 2 and vault.reconcile() == remote.check("sdk", rows, append=True)
+        for job in jobs:
+            job.result()
+        for changed in [
+            [],
+            rows[:1],
+            [dict(rows[0], actor="another"), dict(rows[1], actor="another")],
+        ]:
+            with pytest.raises((PermissionError, OSError)):
+                remote.check("sdk", changed, append=True)
+            with pytest.raises(PermissionError):
+                jobs[-1].result()
+        assert witness.check("sdk", rows) == wire.digest(["sdk", rows])
