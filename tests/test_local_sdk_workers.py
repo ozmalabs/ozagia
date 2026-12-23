@@ -94,7 +94,8 @@ def test_consumer_source_drift(tmp_path, monkeypatch):
         consumer.check(tmp_path, "a" * 40, lambda: pytest.fail())
 
 
-def test_private_rehearsal_resume(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["role", "storage", "drift"])
+def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
     import subprocess
     from ozagia.integrations.ozma import sdk_integration as job
 
@@ -123,10 +124,24 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch):
     git("init", "-q", "--template=")
     path = tmp_path / job.case.PATH
     path.parent.mkdir(parents=True)
-    for version in ("base", "new"):
-        path.write_text(version + "\n")
-        git("add", "--", job.case.PATH)
-        git("commit", "-qm", version)
+    path.write_text("base\n")
+    git("add", "--", job.case.PATH)
+    git("commit", "-qm", "base")
+    if mode == "role":
+        path.write_text("new\n")
+    else:
+        path = tmp_path / job.sdk_events.SUPPLEMENT
+        path.parent.mkdir(parents=True)
+        path.write_text(job.storage_product())
+        git("add", "--", path)
+        assert (
+            git("rev-parse", ":" + job.sdk_events.SUPPLEMENT)
+            == "00ab5e78d5e2be99d3a215333ec5210c045ab8b9"
+        )
+        if mode == "drift":
+            path.write_text("drift\n")
+    git("add", "--", path)
+    git("commit", "-qm", "new")
     head = git("rev-parse", "HEAD")
     parent = git("rev-parse", "HEAD^")
     tree = git("rev-parse", "HEAD^{tree}")
@@ -135,7 +150,9 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch):
         m.retention,
         "compare",
         lambda root, rev: dict(
-            files=m.retention.FILES if rev == parent else {job.case.PATH: m.retention.REVERSE_TEST}
+            files=m.retention.FILES
+            if rev == parent and mode == "role"
+            else {job.case.PATH: m.retention.REVERSE_TEST}
         ),
     )
     calls = []
@@ -145,11 +162,15 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch):
         current = job.git(root, "rev-parse", "HEAD").decode().strip()
         calls.append(current)
         if current == parent:
+            if mode != "role":
+                return dict(status="passed", task="verify", revision=parent, storage=None)
             return dict(status="passed", task="preview", candidate_tree=tree)
         if len(calls) == 2:
             raise InterruptedError()
         return dict(
             status="passed",
+            revision=head,
+            storage=dict(status="passed", revision=head),
             readback=dict(candidate_tree_match=True, exact_single_file=True, integrated_tree=tree),
         )
 
@@ -166,6 +187,11 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch):
         return original(repo, *args)
 
     monkeypatch.setattr(job, "git", strict_git)
+    if mode == "drift":
+        with pytest.raises(PermissionError):
+            job.rehearse(tmp_path)
+        assert not calls
+        return
     with pytest.raises(InterruptedError):
         job.rehearse(tmp_path)
     assert job.rehearse(tmp_path)["rollback_revision"] == parent

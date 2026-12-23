@@ -32,7 +32,7 @@ def checksum(raw):
     return sha256(raw).hexdigest()
 
 
-def candidate_tree(repo, revision, patch, expected):
+def candidate_tree(repo, revision, patch, expected, *, path=PATH):
     """Apply to a private index, read back the product, then reverse to the base."""
     from pathlib import Path
     from ozagia.core.media_delivery import git
@@ -55,8 +55,8 @@ def candidate_tree(repo, revision, patch, expected):
         git(root, "diff", "--cached", "--check", revision)
         tree = git(root, "write-tree").decode().strip()
         require(
-            git(root, "diff", "--name-only", "-z", revision, tree) == PATH.encode() + b"\0"
-            and git(root, "show", tree + ":" + PATH) == expected
+            git(root, "diff", "--name-only", "-z", revision, tree) == path.encode() + b"\0"
+            and git(root, "show", tree + ":" + path) == expected
         )
         git(root, "apply", "--cached", "--reverse", "change.patch")
         require(git(root, "write-tree") == base)

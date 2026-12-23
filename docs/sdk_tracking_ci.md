@@ -120,6 +120,10 @@ under `.ozagia/sdk-rehearsals`. The command rechecks the resulting revision
 and rolls a separate scratch ref back to the parent. Reruns reuse saved jobs.
 The original checkout must retain both commits. The rehearsal requires the
 default local state directory and never publishes or modifies a source ref.
+The same command recognizes the single-file storage supplement addition.
+It reconstructs the seven tests from the original Ozagia proposal, applies
+the reviewed header and failure messages, and checks the complete Git tree
+before advancing private HEAD. It then requires the dependent storage checks.
 
 After the expanded SDK suite passes, Ozagia compares its bundled lease and
 ledger sources with the verified revision. Six short local processes use the
