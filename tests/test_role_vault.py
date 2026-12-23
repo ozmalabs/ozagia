@@ -649,7 +649,7 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
             generation=0,
             expiresAt=90000,
         )
-        for k in ["first", "second", "third"]
+        for k in ["first", "second", "third", "fourth"]
     }
     agents["child"] = dict(
         controller="fork", parents=["first"], roles=["review"], generation=1, expiresAt=90000
@@ -910,6 +910,25 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
         with pytest.raises(PermissionError):
             writer.inspect_sdk_inventory(successor, point)
         writer.release(successor, request_id="done.writer")
+        replacement = session("fourth", "writer")
+        claim2 = replacement.acquire(ttl_ms=2000, request_id="takeover")
+        replacement = session("fourth", "writer")
+        replacement.recover(claim2)
+        for wrong in [claim, renewed, claim2]:
+            with pytest.raises(PermissionError):
+                replacement.inspect_transfer(claim2, previous=wrong, ttl_ms=2000)
+        transfer = replacement.inspect_transfer(claim2, previous=successor, ttl_ms=2000)
+        assert transfer["generation"] == 2 and transfer["current"] == claim2
+        assert replacement.on_sdk_wake(claim2) is None
+        replacement.release(claim2, request_id="return")
+        restored = writer.acquire(ttl_ms=2000, request_id="resume")
+        assert writer.inspect_transfer(restored, previous=claim2, ttl_ms=2000)["generation"] == 3
+        assert writer.on_sdk_wake(restored) is None
+        writer.release(restored, request_id="finished")
+        assert (
+            len([e for e in provider.notifications() if e["kind"] == "sdk_inventory_completed"])
+            == 1
+        )
     with pytest.raises(PermissionError):
         session("first", "review").acquire(ttl_ms=2000, request_id="late")
 

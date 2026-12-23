@@ -331,6 +331,12 @@ requires a new release and a new claim. Expiry alone earns no release credit.
 This is a point-in-time role check, not a resource fence, task transfer,
 independent identity certification or B6 acceptance.
 
+With `LeasedSession`, keep only the predecessor digest and the successor's
+acquisition duration. After `recover` call `inspect_transfer(handle,
+previous=predecessor_digest, ttl_ms=duration)` on the successor session.
+The host resolves the prior receipt from the SDK journal and rechecks the
+current handle before returning. This does not reissue a completed inspection.
+
 Call `writer.on_sdk_wake(handle)` on startup or after `inspection_matched`.
 The host finds the current delegation in its own outbox. Other projects,
 resources, withdrawn grants and completed inspections produce no work.

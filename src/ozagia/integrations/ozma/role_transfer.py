@@ -10,19 +10,19 @@ from .local_authority import digest, require
 
 def inspect_transfer(vault, previous, current, *, graph_pin, ttl_ms):
     """Check the latest acquisition against the prior receipt and retained audit."""
-    old, new = deepcopy(previous), deepcopy(current)
+    return inspect_claim(vault, digest(previous), current, graph_pin=graph_pin, ttl_ms=ttl_ms)
+
+
+def inspect_claim(vault, previous_digest, current, *, graph_pin, ttl_ms):
+    """Resolve the predecessor from the SDK journal, never from an untrusted receipt."""
+    new = deepcopy(current)
     role = new["role"]
     pin = graph_pin()
     require(
         role in ("designation", "writer", "review")
-        and old["role"] == role
-        and old["scope"] == new["scope"] == vault.scope
-        and old["graph"] == new["graph"] == pin
-        and old["epoch"] == new["epoch"]
-        and old["control"] == new["control"]
-        and old["generation"] + 1 == new["generation"]
+        and new["scope"] == vault.scope
+        and new["graph"] == pin
         and new["revision"] == 1
-        and old["id"] != new["id"]
         and type(ttl_ms) is int
         and ttl_ms > 0
     )
@@ -31,9 +31,6 @@ def inspect_transfer(vault, previous, current, *, graph_pin, ttl_ms):
         h = r["holder"]
         return {h["agent"], h["controller"], *h["lineage"]}
 
-    require(
-        roots(old).isdisjoint(roots(new)) and old["holder"]["session"] != new["holder"]["session"]
-    )
     audit = vault.reconcile()
     require(vault.holder(role, pin) == digest(new))
     leases = vault._leases(pin)
@@ -66,9 +63,19 @@ def inspect_transfer(vault, previous, current, *, graph_pin, ttl_ms):
 
     rows = inspect()
     (_, claim, claim_hash), (_, release, release_hash), (_, prior, _) = rows
+    old = prior["result"]
     require(
         prior["action"] in ("acquire", "renew")
-        and digest(prior["result"]) == digest(old)
+        and digest(old) == previous_digest
+        and old["role"] == role
+        and old["scope"] == vault.scope
+        and old["graph"] == pin
+        and old["epoch"] == new["epoch"]
+        and old["control"] == new["control"]
+        and old["generation"] + 1 == new["generation"]
+        and old["id"] != new["id"]
+        and roots(old).isdisjoint(roots(new))
+        and old["holder"]["session"] != new["holder"]["session"]
         and prior["agent"] == release["agent"] == old["holder"]["agent"]
         and release["action"] == "release"
         and release["result"] == dict(action="release", id=old["id"], revision=old["revision"])
