@@ -144,6 +144,7 @@ def storage_check(root, revision, current):
         storage_isolation.MEDIA_BLOB: 2,
         storage_isolation.REVISION_BLOB: 3,
         storage_isolation.ITEM_BLOB: 4,
+        storage_isolation.EFFECT_BLOB: 4,
     }
     if blob in additions:
         expected[supplement] = blob
@@ -423,19 +424,21 @@ def listen(root, stream, **options):
         return _listen(checkout, stream, **options)
 
 
-def _prepare(root, event, review_dir=None):
+def _prepare(root, event, review_dir=None, reviewer=None, coordinator=None):
     from . import sdk_integration, sdk_storage_verifier
 
     proposal = event.get("proposal") or {}
     if proposal.get("status") == "verified":
         proposal = (
-            proposal.get("item_check")
+            proposal.get("effect_check")
+            or proposal.get("item_check")
             or proposal.get("revision_check")
             or proposal.get("followup")
             or {}
         )
     if event["status"] != "passed" or proposal.get("status") != "review_required":
         return event
+    require(reviewer is None or (review_dir and callable(reviewer)))
     folder = state_path(root, "sdk-events", digest(str(root)))
 
     def stopped():
@@ -445,7 +448,47 @@ def _prepare(root, event, review_dir=None):
         root, review=sdk_storage_verifier.review, stopped=stopped, event=event
     )
     if review_dir:
+        from . import sdk_review_packet
+
         result["review_checkout"] = sdk_integration.stage_review(root, result, review_dir, stopped)
+        result["review_packet"] = sdk_review_packet.packet(result)
+        if reviewer is not None:
+
+            def guard():
+                from ozagia.core.media_delivery import git
+
+                require(
+                    not stopped()
+                    and not any(
+                        os.path.lexists(p) for p in git_inputs(root) if p.name in ("STOP", "PAUSE")
+                    )
+                )
+                require(git(root, "rev-parse", "HEAD").decode().strip() == event["revision"])
+
+            from http.client import HTTPException
+
+            try:
+                result["advisory"] = sdk_review_packet.advisory(result, reviewer, guard)
+            except (HTTPException, OSError, ValueError, subprocess.SubprocessError) as exc:
+                guard()
+                result["advisory"] = dict(
+                    status="held",
+                    reason="review needs reconciliation",
+                    error=type(exc).__name__,
+                    approval=None,
+                )
+            if coordinator and result["advisory"]["status"] == "reported":
+                from . import sdk_coordinator
+
+                try:
+                    result["coordinator"] = sdk_coordinator.transfer(
+                        result, coordinator, reviewer, guard
+                    )
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    guard()
+                    result["coordinator"] = dict(
+                        status="held", error=type(exc).__name__, published=False
+                    )
     return dict(event, prepared=result)
 
 
@@ -500,13 +543,17 @@ def _discover(root, event, hosted=None):
                 require(tip == revision)
 
             try:
+                plan_path = Path(plan).absolute()
+                before = consumer_intake.stamp(plan_path)
+                require(before is not None and plan_path.resolve(strict=True) == plan_path)
                 report = sdk_tracking_ci.hosted(
                     Path(state).absolute(),
-                    plan_path=Path(plan).absolute(),
+                    plan_path=plan_path,
                     pin=pin,
                     check_local=check_local,
                 )
                 check_local(report["revision"])
+                require(consumer_intake.stamp(plan_path) == before)
                 require(
                     report["verified"] is True and sorted(result["runs"].values()) == report["runs"]
                 )
@@ -534,6 +581,8 @@ def _listen(
     *,
     prepare=False,
     review_dir=None,
+    reviewer=None,
+    coordinator=None,
     discover=False,
     hosted=None,
     os_ci=None,
@@ -544,7 +593,7 @@ def _listen(
             raise ValueError("expected one wake per line")
         result = wake(root, **options)
         if prepare:
-            result = _prepare(root, result, review_dir)
+            result = _prepare(root, result, review_dir, reviewer, coordinator)
         if discover:
             result = _discover(root, result, hosted)
         if os_ci:
@@ -646,6 +695,20 @@ def _secondary_inputs(checkout):
     return targets
 
 
+def _plan_input(plan):
+    from ozagia.core.consumer_intake import stamp
+
+    path = Path(plan).absolute()
+    target = path
+    while not target.parent.is_dir():
+        require(target != target.parent)
+        target = target.parent
+    try:
+        return target, stamp(path)
+    except OSError as exc:
+        return target, ("unavailable", exc.errno)
+
+
 def _watch(
     root,
     *,
@@ -654,6 +717,8 @@ def _watch(
     ozagia=None,
     prepare=False,
     review_dir=None,
+    reviewer=None,
+    coordinator=None,
     discover=False,
     hosted=None,
     os_ci=None,
@@ -666,7 +731,9 @@ def _watch(
     def inputs():
         primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
         secondary = set()
-        for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
+        if hosted:
+            secondary.add(_plan_input(hosted[1])[0])
+        for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
             if checkout is None:
                 continue
             secondary.update(_secondary_inputs(checkout))
@@ -724,7 +791,9 @@ def _watch(
                             revision = (revision, _tracking(root))
                         except (OSError, subprocess.SubprocessError):
                             revision = (revision, None)
-                    for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
+                        if hosted:
+                            revision = (revision, _plan_input(hosted[1]))
+                    for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
                         if checkout is None:
                             continue
                         try:
@@ -748,7 +817,7 @@ def _watch(
                                 else wake(root)
                             )
                             if prepare:
-                                result = _prepare(root, result, review_dir)
+                                result = _prepare(root, result, review_dir, reviewer, coordinator)
                             if discover:
                                 result = _discover(root, result, hosted)
                             if os_ci:

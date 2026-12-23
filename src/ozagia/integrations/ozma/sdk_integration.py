@@ -42,10 +42,13 @@ def storage_candidate(root, parent):
     lines = []
     source = "/dev/null"
     if git(root, "ls-tree", parent, "--", path):
-        from .storage_isolation import ADDITION, MEDIA_CASE, REVISION_CASE, ITEM_CASE
+        from .storage_isolation import ADDITION, MEDIA_CASE, REVISION_CASE, ITEM_CASE, EFFECT_CASE
 
         previous = git(root, "show", parent + ":" + path)
-        if previous == (text + ADDITION + MEDIA_CASE + REVISION_CASE).encode():
+        if previous == (text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE).encode():
+            text += ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE
+            addition = EFFECT_CASE
+        elif previous == (text + ADDITION + MEDIA_CASE + REVISION_CASE).encode():
             text += ADDITION + MEDIA_CASE + REVISION_CASE
             addition = ITEM_CASE
         elif previous == (text + ADDITION + MEDIA_CASE).encode():
@@ -266,7 +269,10 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     proposal = event["proposal"]
     if proposal["status"] == "verified":
         proposal = (
-            proposal.get("item_check") or proposal.get("revision_check") or proposal["followup"]
+            proposal.get("effect_check")
+            or proposal.get("item_check")
+            or proposal.get("revision_check")
+            or proposal["followup"]
         )
     require(proposal["status"] == "review_required" and proposal["revision"] == base)
     expected = storage_candidate(checkout, base)
@@ -492,7 +498,8 @@ def rehearse(root, *, review=None, check_owner=None):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
                         proposed = (
-                            proposed.get("item_check")
+                            proposed.get("effect_check")
+                            or proposed.get("item_check")
                             or proposed.get("revision_check")
                             or proposed["followup"]
                         )

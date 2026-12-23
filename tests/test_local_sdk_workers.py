@@ -175,7 +175,9 @@ with owner(sys.argv[1], standby=True):
             proc.wait()
 
 
-@pytest.mark.parametrize("retry", [None, "followup", "revision_check", "item_check"])
+@pytest.mark.parametrize(
+    "retry", [None, "followup", "revision_check", "item_check", "effect_check"]
+)
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
     import difflib
@@ -211,6 +213,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
         "followup": (iso.MEDIA_TEST, iso.MEDIA_BLOB),
         "revision_check": (iso.REVISION_TEST, iso.REVISION_BLOB),
         "item_check": (iso.ITEM_TEST, iso.ITEM_BLOB),
+        "effect_check": (iso.ITEM_TEST, iso.EFFECT_BLOB),
     }[retry]
 
     def propose(*args):
@@ -491,7 +494,7 @@ def test_contract_selection(tmp_path, monkeypatch, fault):
         assert scan()["pending"] == ([] if fault == "already" else ["item"])
 
 
-@pytest.mark.parametrize("count", [9, 10, 11, 12])
+@pytest.mark.parametrize("count", [9, 10, 11, 12, 13])
 def test_storage_verifier_rejects_changed_model(count):
     from ozagia.integrations.ozma import sdk_storage_verifier as verifier
 
@@ -551,6 +554,135 @@ def test_private_candidate_readback(tmp_path, monkeypatch, fault):
     else:
         with pytest.raises(PermissionError):
             job.candidate_readback(tmp_path, match, ["test"], "test", None)
+
+
+@pytest.mark.parametrize("fault", ["none", "interrupted", "corrupt", "pause", "dirty", "during"])
+def test_local_review_request_once(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import sdk_review_packet as review
+
+    root = tmp_path / "export"
+    root.mkdir()
+    context = {"commit": "a" * 40}
+    prepared = dict(review_packet=context, review_checkout=dict(path=str(root)))
+    monkeypatch.setattr(review, "packet", lambda _: context)
+    monkeypatch.setattr(review, "git", lambda *_: b"changed" if fault == "dirty" else b"")
+    calls = []
+
+    def reviewer(packet):
+        calls.append(packet)
+        if fault == "interrupted":
+            raise InterruptedError()
+        if fault == "during":
+            (root / "PAUSE").touch()
+        return "technical comments"
+
+    reviewer.reviewer_id = "test-reviewer"
+
+    def request():
+        return review.advisory(prepared, reviewer, lambda: None)
+
+    if fault in ("dirty", "pause"):
+        if fault == "pause":
+            (root / "PAUSE").touch()
+        with pytest.raises(PermissionError):
+            request()
+        assert calls == []
+    elif fault == "during":
+        with pytest.raises(PermissionError):
+            request()
+        (root / "PAUSE").unlink()
+        assert request()["status"] == "held" and len(calls) == 1
+    elif fault == "interrupted":
+        with pytest.raises(InterruptedError):
+            request()
+        assert request()["status"] == "held" and len(calls) == 1
+    else:
+        first = request()
+        assert first["approval"] is None and first["dispatch_authorized"] is False
+        if fault == "corrupt":
+            (report,) = tmp_path.glob("review-*/report.json")
+            report.write_text(report.read_text().replace("technical comments", "different"))
+            with pytest.raises(PermissionError):
+                request()
+        else:
+            assert request() == dict(first, reused=True)
+        assert len(calls) == 1
+
+
+def test_review_effect_extension_keeps_identity(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma import (
+        sdk_review_packet as packet,
+        storage_isolation as iso,
+        sdk_integration as job,
+    )
+    import json
+
+    old = (
+        job.storage_product() + iso.ADDITION + iso.MEDIA_CASE + iso.REVISION_CASE + iso.ITEM_CASE
+    ).encode()
+    data = old + iso.EFFECT_CASE.encode()
+    blobs = {
+        iso.TARGET: iso.EFFECT_BLOB,
+        iso.CONTRACT: iso.CONTRACT_BLOB,
+        iso.MODEL: "45f537d5753855a76198470f05794911d537db40",
+    }
+
+    def git(root, cmd, *args):
+        if cmd == "rev-list":
+            return b"commit base"
+        if cmd == "diff":
+            return iso.TARGET.encode() + b"\0"
+        if cmd == "rev-parse":
+            return iso.ITEM_BLOB.encode() if args[0].startswith("base:") else b"tree"
+        if cmd == "ls-tree":
+            return f"100644 blob {blobs[args[-1]]}\t{args[-1]}\n".encode()
+        ref, path = args[0].split(":")
+        if path == iso.MODEL:
+            return b"                raise Refused('conflict')\n"
+        if path == iso.CONTRACT:
+            return json.dumps(
+                dict(operations=dict(commit=dict(guarantees=["a", "b", "c", "d"])))
+            ).encode()
+        return old if ref == "base" else data
+
+    monkeypatch.setattr(packet, "git", git)
+    tests = [iso.ITEM_TEST, *map(str, range(12))]
+    product = iso.case.checksum(data)
+    local = dict(
+        revision="commit",
+        rollback_revision="base",
+        status="passed",
+        storage=dict(status="passed", revision="commit", tests=tests),
+        readback=dict(product=product, integrated_tree="tree"),
+    )
+    assessment = dict(
+        verified=True,
+        approval=None,
+        base="base",
+        verification="local process",
+        tree="tree",
+        tests=tests,
+        product=product,
+        detected=iso.ITEM_TEST,
+        results=dict(
+            parent_with_fault_passed=13,
+            candidate_passed=13,
+            candidate_with_fault_failed=[iso.ITEM_TEST],
+        ),
+    )
+    prepared = dict(
+        review_checkout=dict(path=str(tmp_path), commit="commit"),
+        candidate="commit",
+        base="base",
+        tree="tree",
+        local=local,
+        assessment=assessment,
+    )
+    report = packet.packet(prepared)
+    assert report["addition"] == iso.EFFECT_CASE and "orphan" in report["fault_only"]
+    assessment["results"]["candidate_passed"] = 14
+    with pytest.raises(PermissionError):
+        packet.packet(prepared)
 
 
 def test_private_storage_candidate(tmp_path, monkeypatch):
@@ -641,7 +773,18 @@ def test_private_storage_candidate(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "fault",
-    ["none", "local", "moved", "offline", "stop", "wrong_runs", "wrong_tip", "pin", "missing"],
+    [
+        "none",
+        "local",
+        "moved",
+        "offline",
+        "stop",
+        "wrong_runs",
+        "wrong_tip",
+        "pin",
+        "missing",
+        "replaced",
+    ],
 )
 def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
     from ozagia.core import media_delivery, sdk_tracking_ci
@@ -669,9 +812,14 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
         )
 
     hosted = []
+    (tmp_path / "plan").touch()
 
     def compare(state, *, plan_path, pin, check_local):
         hosted.append(state)
+        if fault == "replaced":
+            replacement = tmp_path / "replacement"
+            replacement.touch()
+            replacement.replace(plan_path)
         assert plan_path == tmp_path / "plan" and pin == "review"
         if fault == "pin":
             raise ValueError("mismatched review")
@@ -689,11 +837,28 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
         tmp_path, dict(status="passed", revision=rev), (tmp_path, tmp_path / "plan", "review")
     )
     assert result["status"] == "passed" and not result["ci_discovery"]["verified"]
-    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin")
+    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin", "replaced")
     assert result["ci_discovery"]["status"] == ("review_required" if ready else "held")
     assert hosted == ([tmp_path] if ready else [])
     assert result["hosted_ci"]["verified"] == (fault == "none")
     assert calls == ([] if fault in ("local", "stop") else [rev])
+
+
+def test_plan_input_arrival(tmp_path):
+    from ozagia.integrations.ozma.sdk_events import _plan_input
+
+    plan = tmp_path / "review" / "plan"
+    assert _plan_input(plan) == (plan.parent, None)
+    plan.parent.mkdir()
+    assert _plan_input(plan) == (plan, None)
+    plan.touch()
+    first = _plan_input(plan)
+    other = tmp_path / "same"
+    other.touch()
+    other.replace(plan)
+    assert first[1] and first != _plan_input(plan)
+    plan.unlink()
+    assert _plan_input(plan) == (plan, None)
 
 
 @pytest.mark.parametrize("fault", ["paused", "interrupted", "blocked", "passed"])

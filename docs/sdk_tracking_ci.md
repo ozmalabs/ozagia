@@ -302,6 +302,47 @@ Restart reuses a clean matching checkout and refuses to replace edits.
 `STOP` or `PAUSE` in the destination prevents transfer. The export does
 not authorize publication.
 
+The `review_packet` in the prepared result binds the exported commit and
+tree to its fixture, test addition, contract excerpt, reference model,
+separate verifier measurements and rollback revision. A local reviewer can
+inspect these without receiving credentials or an entire checkout. The
+packet gives no approval. `proposal.effect_check` extends the existing item
+conflict test to catch unintended writes. One control publishes a rejected
+item; the separate verifier stores an orphan value without a visible head.
+The test checks the page and next revision, so the test count stays the same.
+
+A trusted Python host may pass `reviewer=callback` to `sdk_events.listen`
+or `watch` with `prepare=True` and a private `review_dir`. The callback
+receives a copy of the measured packet and returns bounded advisory text.
+Set `callback.reviewer_id` to a stable local identifier for this reviewer.
+The host chooses the independent local reviewer and enforces provider and
+resource limits. The listener reserves the request before invoking it,
+stores the result outside the checkout and reuses it for an identical packet.
+A reservation with no result holds for reconciliation. No response text is
+executed or interpreted as approval. No callback is loaded from the SDK.
+
+For the local Glimmer gateway, add `--local-review` to `--prepare-storage
+--review-dir DIR` in event or watch mode. Supply `OZAGIA_LOCAL_REVIEW_KEY`
+through the host environment. The listener removes it before starting SDK
+jobs. Only the fixed loopback endpoint `127.0.0.1:18024` receives the bearer
+header. There is no redirect, fallback or retry. The request has a 2,048
+token output budget and 120-second socket timeout. Missing credentials hold
+only new reviews; an existing report can be read offline. Incomplete answers
+leave the reservation held. Keep the private review directory across restarts.
+
+With `--watch --discover-ci --hosted-ci STATE PLAN PIN`, the listener also
+wakes when the plan arrives, disappears or is replaced. A changed plan must
+still match the independently supplied pin. Replacement during a hosted
+comparison holds that observation. A new review pin requires a new invocation.
+
+`--coordinator-checkout DIR` with `--local-review` imports the exact reported
+candidate into a separate, trusted, private clone at the base with no remotes
+or object alternates. The listener takes the destination checkout lock and
+creates only `refs/ozagia/review/<base>` using Git's create-only update.
+Restart rechecks the same ref. A conflicting ref holds intake. The coordinator
+still decides publication; neither the advisory text nor this local ref is
+approval. HEAD and the working tree stay at the base.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,

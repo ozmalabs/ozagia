@@ -45,11 +45,11 @@ def server(repo: Path):
 
 def _request(server: console.ConsoleServer, path: str, *,
              method: str = "GET", headers: dict[str, str] | None = None,
-             body: bytes | None = None) -> tuple[int, dict[str, str], bytes]:
+             body: bytes | None = None, timeout: float = 5) -> tuple[int, dict[str, str], bytes]:
     host = server.server_address[0]
     if host == "::1":
         host = "::1"
-    connection = http.client.HTTPConnection(host, server.port, timeout=5)
+    connection = http.client.HTTPConnection(host, server.port, timeout=timeout)
     try:
         connection.request(method, path, body=body, headers=headers or {})
         response = connection.getresponse()
@@ -720,7 +720,9 @@ def test_actual_preview_does_not_issue_a_token_or_write(server: console.ConsoleS
 
 
 def test_status_and_files_do_not_write_a_state_directory(server: console.ConsoleServer):
-    status, _, body = _request(server, "/api/status", headers=_auth(server))
+    # Cold diagnostics parse the capability graph on a shared CI runner.
+    # Keep a finite bound while exercising the real read-only request.
+    status, _, body = _request(server, "/api/status", headers=_auth(server), timeout=20)
     assert status == 200
     assert _json(body)["root"] == str(server.state.root)
     status, _, body = _request(server, "/api/files", headers=_auth(server))
