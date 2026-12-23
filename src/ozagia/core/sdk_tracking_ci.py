@@ -98,7 +98,7 @@ def reviewed_input(plan, pin, revision):
     return profile
 
 
-def inspect(rows, *, tracking, plan=None, pin=None):
+def inspect(rows, *, tracking, plan=None, pin=None, diagnose=False):
     """Bind ordered step identities and results to the reviewed main push."""
     capture, workflows = (
         reviewed(tracking) if plan is None and pin is None else reviewed_input(plan, pin, tracking)
@@ -112,8 +112,35 @@ def inspect(rows, *, tracking, plan=None, pin=None):
         result = delivery_ci.inspect_commit(rows, tracking, workflows)
     except (KeyError, TypeError) as exc:
         raise ValueError("invalid SDK capture") from exc
-    if not result["verified"]:
+    if not result["verified"] and diagnose is not True:
         raise ValueError("unverified SDK tracking results")
+    if diagnose:
+        if result["verified"] or any(
+            item.get("status") != "completed"
+            for run in rows
+            for item in [run, *run["jobs"], *(s for j in run["jobs"] for s in j["steps"])]
+        ):
+            raise ValueError("expected completed failed SDK push")
+        failed = []
+        for run in rows:
+            for job in run["jobs"]:
+                for step in job["steps"]:
+                    if step["conclusion"] == "failure":
+                        if job["conclusion"] != "failure" or run["conclusion"] != "failure":
+                            raise ValueError("inconsistent SDK failure")
+                        failed.append(
+                            dict(
+                                workflow=run["name"],
+                                run=run["databaseId"],
+                                job=job["name"],
+                                job_id=job["databaseId"],
+                                step=step["number"],
+                                name=step["name"],
+                            )
+                        )
+        if not failed:
+            raise ValueError("no failed SDK steps")
+        result = dict(result, failed_steps=failed, repair_authorized=False)
     return dict(
         result,
         revision=tracking,
@@ -126,7 +153,7 @@ def inspect(rows, *, tracking, plan=None, pin=None):
     )
 
 
-def reconcile(state, capture, *, plan_path=None, pin=None):
+def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
     """Reopen the queue, tracking record and ref. No writes to watcher state."""
     from ozagia.core.bootstrap_review import read_pair, read_record
     from ozagia.core.review_portfolio import current_portfolio
@@ -180,6 +207,8 @@ def reconcile(state, capture, *, plan_path=None, pin=None):
 
     before = inputs()
     options = {} if before[4] is None else dict(plan=consumer_intake.parse(before[4]), pin=pin)
+    if diagnose:
+        options["diagnose"] = True
     report = inspect(consumer_intake.parse(before[2]), tracking=before[3], **options)
     if options:
         report["review_digest"] = pin
@@ -197,6 +226,7 @@ if __name__ == "__main__":
     parser.add_argument("capture", type=Path)
     parser.add_argument("--review", type=Path)
     parser.add_argument("--review-pin")
+    parser.add_argument("--diagnose-failure", action="store_true")
     args = parser.parse_args()
     print(
         json.dumps(
@@ -205,6 +235,7 @@ if __name__ == "__main__":
                 args.capture.absolute(),
                 plan_path=args.review.absolute() if args.review else None,
                 pin=args.review_pin,
+                diagnose=args.diagnose_failure,
             ),
             sort_keys=True,
         )
