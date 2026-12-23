@@ -10,6 +10,17 @@ outcome before a projection failure, inspect the existing evidence and call
 `delta_head('qualification')` on that store without executing the cases again.
 The head identifies local history. It does not confer acceptance or dispatch.
 
+For a closed, private SDK qualification directory, call
+`ozagia.core.sdk_qualification.reconcile(directory, expected, pin=pin)`
+with the absolute directory and a separately retained digest of `expected`.
+Pin `app`, `revision`, `initial` and `cases` before execution. This reader
+checks the journal's exact scenario and attempt sequence, case digests,
+evidence references, receipt versions, commands, actor and before/after
+states, and final state for each item. It requires full retained history
+for single-item transitions. Transfer batches and compacted histories need
+separate verification. The result covers the supplied cases only; it does
+not prove the generator is exhaustive or authenticate the fixture actor.
+
 Status: Stage 1 complete for the local slice (S1-A store, S1-B
 effects/validation/gates, S1-C view/CLI, S1-D integration). This documents the
 library contract and the disposable-Git exit proof of
