@@ -96,10 +96,11 @@ def delivery(work, parent, controller, tip, guard):
     return dict(result, record=key, reused=not executed)
 
 
-def follow(work, parent, root, revision, current, controller):
+def follow(work, parent, root, revision, current, controller, *, expected=None):
     controller = Path(controller).resolve(strict=True)
     identity = controller.stat()
     tip = head(controller)
+    require(expected is None or tip == expected)
     member = dict(
         id="ozma-media",
         root=str(controller),

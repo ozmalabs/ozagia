@@ -38,7 +38,7 @@ def completed(proc):
     return sorted(names)
 
 
-def follow(work, parent, revision, current, checkout):
+def follow(work, parent, revision, current, checkout, *, expected=None):
     root = Path(checkout).resolve(strict=True)
     git = leases.delivery.original
 
@@ -46,6 +46,7 @@ def follow(work, parent, revision, current, checkout):
         return git(root, "rev-parse", "--verify", "HEAD").decode().strip()
 
     tip = head()
+    require(expected is None or tip == expected)
 
     def guard():
         require(

@@ -192,11 +192,13 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root, *, media=None, ozmaos=None, ozagia=None):
+def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
     def current():
+        if checkpoint is not None:
+            checkpoint()
         require(
             not any(
                 os.path.lexists(d / name)
@@ -360,7 +362,15 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None):
             from . import sdk_media
 
             try:
-                comparison = sdk_media.follow(work, key, root, revision, current, media)
+                comparison = sdk_media.follow(
+                    work,
+                    key,
+                    root,
+                    revision,
+                    current,
+                    media,
+                    **({"expected": pins["media"]} if pins else {}),
+                )
             except (OSError, subprocess.SubprocessError):
                 comparison = dict(
                     status="held", revision=revision, reason="controller checkout unavailable"
@@ -370,7 +380,14 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None):
             from . import sdk_os
 
             try:
-                os_check = sdk_os.follow(work, key, revision, current, ozmaos)
+                os_check = sdk_os.follow(
+                    work,
+                    key,
+                    revision,
+                    current,
+                    ozmaos,
+                    **({"expected": pins["ozmaos"]} if pins else {}),
+                )
             except (OSError, subprocess.SubprocessError):
                 os_check = dict(status="held", reason="OS checkout unavailable or paused")
         own = None
