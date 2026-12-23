@@ -518,6 +518,70 @@ def _tracking(root):
     return git(root, "rev-parse", "--verify", "refs/remotes/origin/main").decode().strip()
 
 
+def _compare_tracking(root, event, hosted):
+    """Read only the reviewed successor; the selected work stays on its base."""
+    from ozagia.core import consumer_intake, sdk_tracking_ci
+    from ozagia.core.media_delivery import git
+    from . import merge_dependents
+
+    held = dict(
+        status="held", verified=False, approval=None, acceptance=None, dispatch_authorized=False
+    )
+    evidence = {}
+    try:
+        base = event["revision"]
+        revision = _tracking(root)
+        if revision == base:
+            return dict(event, tracking_comparison=dict(held, reason="awaiting tracking change"))
+        _, plan, pin = hosted
+        plan = Path(plan).absolute()
+        require(plan.resolve(strict=True) == plan)
+        before = _hosted_inputs(hosted)
+
+        def guard():
+            require(
+                not any(os.path.lexists(p) for p in git_inputs(root) if p.name in ("STOP", "PAUSE"))
+            )
+            require(
+                _hosted_inputs(hosted) == before and all(stamp is None for _, stamp in before[2:])
+            )
+            require(
+                git(root, "rev-parse", "HEAD").decode().strip() == base
+                and _tracking(root) == revision
+            )
+            require(
+                git(root, "config", "--local", "--get", "remote.origin.url").strip()
+                == b"https://github.com/ozmalabs/ozma-sdk.git"
+            )
+
+        guard()
+        sdk_tracking_ci.reviewed_input(
+            consumer_intake.parse(consumer_intake.load(plan)), pin, revision
+        )
+        candidate = event["prepared"]
+        require(candidate["base"] == base and candidate["assessment"]["verified"] is True)
+        match = merge_dependents.compare_integration(root, candidate, revision, guard)
+        evidence["integration"] = match
+        report = merge_dependents.hosted_comparison(match, hosted, guard)
+        guard()
+        return dict(
+            event,
+            tracking_comparison=dict(
+                held, **evidence, hosted=report, status="matched", verified=True
+            ),
+        )
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        consumer_intake.InputChanged,
+        subprocess.SubprocessError,
+    ) as exc:
+        return dict(event, tracking_comparison=dict(held, **evidence, reason=type(exc).__name__))
+
+
 def _discover(root, event, hosted=None):
     from ozagia.core import sdk_tracking_ci, consumer_intake
     from ozagia.core.media_delivery import git
@@ -875,6 +939,7 @@ def _watch(
     hosted=None,
     os_ci=None,
     workflow_event=None,
+    compare_tracking=False,
     heavy_lock=None,
     once=False,
 ):
@@ -882,6 +947,7 @@ def _watch(
     import select
 
     root = Path(root).resolve(strict=True)
+    require(not compare_tracking or (discover and hosted and prepare))
     binding = None
     if heavy_lock is not None:
         path = Path(heavy_lock).absolute()
@@ -959,16 +1025,18 @@ def _watch(
                     if discover:
                         head = revision.decode().strip()
                         try:
-                            revision = (revision, _tracking(root))
+                            tracking_tip = _tracking(root)
                         except (OSError, subprocess.SubprocessError):
-                            revision = (revision, None)
+                            tracking_tip = None
+                        revision = (revision, tracking_tip)
                         if hosted:
                             revision = (revision, _hosted_inputs(hosted))
                         if workflow_event:
-                            if notice_tip != head:
+                            notice_revision = tracking_tip if compare_tracking else head
+                            if notice_tip != notice_revision:
                                 notices.clear()
-                                notice_tip = head
-                            notice = _workflow_notice(workflow_event, head)
+                                notice_tip = notice_revision
+                            notice = _workflow_notice(workflow_event, notice_revision) if notice_revision else None
                             if notice and len(notices) < 16:
                                 notices.add(notice)
                             revision = (revision, tuple(sorted(notices)))
@@ -1009,7 +1077,9 @@ def _watch(
                                     result = _prepare(
                                         root, result, review_dir, reviewer, coordinator
                                     )
-                                if discover:
+                                if compare_tracking and result.get('prepared'):
+                                    result=_compare_tracking(root,result,hosted)
+                                elif discover:
                                     result = _discover(root, result, hosted)
                                 if os_ci:
                                     result = _os_inventory(root, result, ozmaos, os_ci)

@@ -646,7 +646,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--os-ci',nargs=4,metavar=('BRANCH','EVENT','RUN','ATTEMPT'),help='with --ozmaos, read the exact Rust Core job inventory')
     ap.add_argument('--local-review',action='store_true',help='with --review-dir, request advisory review from the local Glimmer gateway')
     ap.add_argument('--coordinator-checkout',help='with --local-review, stage a private review ref in a clean offline clone at the candidate base')
+    ap.add_argument('--compare-tracking',action='store_true',help='compare a separately pinned SDK main integration without moving the worker checkout')
     args = ap.parse_args(argv)
+    if args.compare_tracking and not (args.watch and args.prepare_storage and args.hosted_ci):
+        ap.error('--compare-tracking requires --watch --prepare-storage --hosted-ci')
     if args.heavy_lock and not args.watch:
         ap.error('--heavy-lock requires --watch')
     if args.workflow_event and not (args.watch and args.discover_ci):
@@ -765,6 +768,8 @@ def main(argv: list[str] | None = None) -> int:
                              reviewer=reviewer(local_key) if args.local_review else None,
                              coordinator=args.coordinator_checkout)
                 if args.watch:
+                    if args.compare_tracking:
+                        options['compare_tracking']=True
                     if args.once:
                         options['once']=True
                     if args.heavy_lock:

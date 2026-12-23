@@ -477,6 +477,17 @@ restart rechecks HEAD once. The file is a wake signal only. Run IDs used to
 fetch evidence still come from the separate review plan. This option does
 not install a webhook or authenticate the sender.
 
+For a prepared SDK candidate, add `--compare-tracking` to `--watch
+--prepare-storage --discover-ci --hosted-ci STATE PLAN PIN`. The worker
+stays on the base. When a coordinator fetches `origin/main`, the listener
+checks the reviewed successor against the retained private candidate,
+rollback, verifier, single changed path and complete tree. It then checks
+the pinned push with the portfolio record. See `tracking_comparison` for
+the separate result. A held comparison preserves the local work. The
+listener watches for publication changes and accepts workflow notices for
+the tracking revision in this mode. It never moves HEAD, fetches or pushes.
+The canonical origin for this mode is `https://github.com/ozmalabs/ozma-sdk.git`.
+
 ## OzmaOS hosted inventory
 
 For the Rust Core workflow at `68034c11`, check a complete GitHub run
