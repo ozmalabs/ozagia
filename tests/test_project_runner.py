@@ -54,6 +54,7 @@ def test_runner_advances_native_frontier_and_pins_receipts(tmp_path):
     detail = store.inspect(intent)
     assert {r['work_id']: r['state'] for r in detail['work']} == dict.fromkeys([first, second, milestone], 'completed')
     assert len(detail['evidence']) == 2
+    assert all(row['method'] == 'local-test-exit' for row in detail['evidence'])
     assert len(store.materialize().quota_settlements) == 3
     reopened_store = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
     replayed = reopened_store.inspect(intent)
@@ -112,7 +113,7 @@ def test_verifier_mutation_is_not_accepted_as_verified_candidate(tmp_path):
     assert runner.tick() == 'advanced'
     attempt, = store.inspect(intent)['attempts']
     assert attempt['work_id'] == first and attempt['outcome'] == 'failed'
-    assert 'Candidate changed during independent verification.' in attempt['detail']
+    assert 'Candidate changed during local verification.' in attempt['detail']
     assert source.read_text() == 'verifier mutation\n'
     assert not attempt['evidence_refs']
     assert runner.tick() == 'blocked: workspace differs from last verified candidate'
