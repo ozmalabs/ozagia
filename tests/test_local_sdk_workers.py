@@ -639,6 +639,39 @@ def test_private_storage_candidate(tmp_path, monkeypatch):
         prepare(lambda *_: pytest.fail())
 
 
+@pytest.mark.parametrize("fault", ["none", "local", "moved", "offline", "stop"])
+def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
+    from ozagia.core import media_delivery, sdk_tracking_ci
+    from ozagia.integrations.ozma import sdk_events
+
+    rev = "a" * 40
+    calls = []
+
+    def git(root, *args):
+        if args[0] == "config":
+            return (
+                b"/tmp/local" if fault == "local" else b"https://github.com/ozmalabs/ozma-sdk.git"
+            )
+        return b"b" * 40 if fault == "moved" and calls else rev.encode()
+
+    def read(revision, guard):
+        calls.append(revision)
+        if fault == "offline":
+            raise OSError()
+        guard()
+        return dict(status="review_required", verified=False)
+
+    monkeypatch.setattr(media_delivery, "git", git)
+    monkeypatch.setattr(sdk_events, "git_inputs", lambda root: {root / "STOP"})
+    monkeypatch.setattr(sdk_tracking_ci, "discover_revision", read)
+    if fault == "stop":
+        (tmp_path / "STOP").touch()
+    result = sdk_events._discover(tmp_path, dict(status="passed", revision=rev))
+    assert result["status"] == "passed" and not result["ci_discovery"]["verified"]
+    assert result["ci_discovery"]["status"] == ("review_required" if fault == "none" else "held")
+    assert calls == ([] if fault in ("local", "stop") else [rev])
+
+
 def test_consumer_source_drift(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import sdk_consumer as consumer
 

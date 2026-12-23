@@ -636,7 +636,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--ozagia',nargs=2,metavar=('CHECKOUT','REVISION'),help='with SDK events or watch, check a trusted clean Ozagia integration at an explicit commit')
     ap.add_argument('--prepare-storage',action='store_true',help='with SDK events or watch, verify pending storage tests in another process and create a private candidate')
     ap.add_argument('--review-dir',help='with --prepare-storage, export a detached two-commit checkout under an existing private directory')
+    ap.add_argument('--discover-ci',action='store_true',help='with SDK events or watch, read GitHub push metadata when HEAD matches origin/main')
     args = ap.parse_args(argv)
+    if args.discover_ci and not (args.events or args.watch):
+        ap.error('--discover-ci requires --events or --watch')
     if args.review_dir and not args.prepare_storage:
         ap.error('--review-dir requires --prepare-storage')
     if args.prepare_storage and not (args.events or args.watch):
@@ -717,10 +720,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             if args.watch:
                 from ozagia.integrations.ozma.sdk_events import watch
-                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir)
+                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci)
             if args.events:
                 from ozagia.integrations.ozma.sdk_events import listen
-                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir)
+                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci)
             report = solo(args.root, preview=args.preview_reverse)
         except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
             print(f"SDK self-check incomplete: {exc}", file=sys.stderr)

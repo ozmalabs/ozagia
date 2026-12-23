@@ -220,12 +220,10 @@ def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
 def discover(state):
     """List SDK push metadata only. Never substitute discovery for reviewed evidence."""
     import os
-    import subprocess
-    import tempfile
 
     state = Path(state).resolve(strict=True)
     revision = sdk_tip.observe(sdk_tip.tracking(state))
-    if not re.fullmatch("[a-f0-9]{40}", revision):
+    if not isinstance(revision, str) or not re.fullmatch("[a-f0-9]{40}", revision):
         raise ValueError("invalid tracking revision")
 
     def guard():
@@ -234,6 +232,16 @@ def discover(state):
         if sdk_tip.observe(sdk_tip.tracking(state)) != revision:
             raise consumer_intake.InputChanged("SDK tracking ref moved")
 
+    return discover_revision(revision, guard)
+
+
+def discover_revision(revision, guard):
+    import tempfile
+    import subprocess
+    import os
+
+    if not isinstance(revision, str) or not re.fullmatch("[a-f0-9]{40}", revision):
+        raise ValueError("invalid tracking revision")
     guard()
     fields = (
         "attempt,conclusion,databaseId,event,headBranch,headSha,name,status,url,workflowDatabaseId"

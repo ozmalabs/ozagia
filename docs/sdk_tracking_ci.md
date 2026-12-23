@@ -296,6 +296,13 @@ IDs, repository URLs, branch, event and attempt before reporting pending,
 failed or missing runs. A complete successful inventory is `review_required`.
 Discovery never fetches job evidence, creates a review pin or changes the
 watcher. Use the separately reviewed plan and pin for `--hosted`.
+
+Add `--discover-ci` to the SDK listener to request that metadata on an
+event. The local `origin` must name the Ozma SDK on GitHub and HEAD must
+match `refs/remotes/origin/main`. The listener never fetches Git refs.
+`--watch` notices changes to the tracking ref. A missing credential, changed
+revision or unavailable network holds `ci_discovery` separately. A later
+`wake` can refresh the metadata while reusing completed local checks.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

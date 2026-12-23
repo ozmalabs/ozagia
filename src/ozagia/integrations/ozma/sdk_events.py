@@ -449,20 +449,60 @@ def _prepare(root, event, review_dir=None):
     return dict(event, prepared=result)
 
 
-def _listen(root, stream, *, prepare=False, review_dir=None, **options):
+def _tracking(root):
+    from ozagia.core.media_delivery import git
+
+    return git(root, "rev-parse", "--verify", "refs/remotes/origin/main").decode().strip()
+
+
+def _discover(root, event):
+    from ozagia.core import sdk_tracking_ci, consumer_intake
+    from ozagia.core.media_delivery import git
+
+    revision = event["revision"]
+
+    def guard():
+        require(
+            not any(os.path.lexists(p) for p in git_inputs(root) if p.name in ("STOP", "PAUSE"))
+        )
+        require(
+            git(root, "rev-parse", "HEAD").decode().strip() == revision
+            and _tracking(root) == revision
+        )
+
+    try:
+        guard()
+        remote = git(root, "config", "--local", "--get", "remote.origin.url").decode().strip()
+        require(
+            remote
+            in (
+                "https://github.com/ozmalabs/ozma-sdk.git",
+                "https://github.com/ozmalabs/ozma-sdk",
+                "git@github.com:ozmalabs/ozma-sdk.git",
+            )
+        )
+        result = sdk_tracking_ci.discover_revision(revision, guard)
+    except (ValueError, OSError, subprocess.SubprocessError, consumer_intake.InputChanged) as exc:
+        result = dict(status="held", verified=False, reason=type(exc).__name__)
+    return dict(event, ci_discovery=result)
+
+
+def _listen(root, stream, *, prepare=False, review_dir=None, discover=False, **options):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
         result = wake(root, **options)
         if prepare:
             result = _prepare(root, result, review_dir)
+        if discover:
+            result = _discover(root, result)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
     return 0
 
 
-def git_inputs(root):
+def git_inputs(root, *, tracking=False):
     git = workers.retention.migration_delivery.original
 
     def path(name):
@@ -474,6 +514,9 @@ def git_inputs(root):
 
     head = path("HEAD")
     paths = {head, path("packed-refs")}
+    if tracking:
+        paths.add(path("refs/remotes/origin/main"))
+        paths.add(path("config"))
     ref = head.read_bytes().strip()
     if ref.startswith(b"ref: "):
         name = os.fsdecode(ref[5:])
@@ -497,14 +540,16 @@ def watch(root, *, standby=False, **options):
         return _watch(checkout, **options)
 
 
-def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False, review_dir=None):
+def _watch(
+    root, *, media=None, ozmaos=None, ozagia=None, prepare=False, review_dir=None, discover=False
+):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
 
     root = Path(root).resolve(strict=True)
 
     def inputs():
-        primary = git_inputs(root)
+        primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
         secondary = set()
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
             if checkout is None:
@@ -562,6 +607,11 @@ def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False, review_
                     revision = workers.retention.migration_delivery.original(
                         root, "rev-parse", "--verify", "HEAD"
                     )
+                    if discover:
+                        try:
+                            revision = (revision, _tracking(root))
+                        except (OSError, subprocess.SubprocessError):
+                            revision = (revision, None)
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
                         if checkout is None:
                             continue
@@ -589,6 +639,8 @@ def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False, review_
                             )
                             if prepare:
                                 result = _prepare(root, result, review_dir)
+                            if discover:
+                                result = _discover(root, result)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)
