@@ -460,18 +460,20 @@ def _discover(root, event):
     from ozagia.core.media_delivery import git
 
     revision = event["revision"]
+    reason = "checkout unavailable"
 
     def guard():
+        nonlocal reason
+        reason = "checkout paused or stopped"
         require(
             not any(os.path.lexists(p) for p in git_inputs(root) if p.name in ("STOP", "PAUSE"))
         )
+        reason = "checkout or tracking revision missing or changed"
         require(
             git(root, "rev-parse", "HEAD").decode().strip() == revision
             and _tracking(root) == revision
         )
-
-    try:
-        guard()
+        reason = "origin is not the reviewed SDK repository"
         remote = git(root, "config", "--local", "--get", "remote.origin.url").decode().strip()
         require(
             remote
@@ -481,9 +483,13 @@ def _discover(root, event):
                 "git@github.com:ozmalabs/ozma-sdk.git",
             )
         )
+        reason = "GitHub metadata unavailable or inconsistent"
+
+    try:
+        guard()
         result = sdk_tracking_ci.discover_revision(revision, guard)
     except (ValueError, OSError, subprocess.SubprocessError, consumer_intake.InputChanged) as exc:
-        result = dict(status="held", verified=False, reason=type(exc).__name__)
+        result = dict(status="held", verified=False, reason=reason, error=type(exc).__name__)
     return dict(event, ci_discovery=result)
 
 
