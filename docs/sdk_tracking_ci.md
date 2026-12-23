@@ -80,6 +80,15 @@ Add `--preview-reverse` to generate, test and reverse the missing coverage
 in temporary storage. The patch goes to stdout. On a checkout that already
 has the new case, the command runs the suite and produces no patch.
 
+`ozagia check --sdk-roles --events` reads one `wake` line at a time from
+standard input. Connect a trusted local post-checkout or CI event source;
+the command installs no hook. A wake carries no repository, command, role
+or approval. Ozagia checks HEAD and selects a scratch preview for the old
+suite or verification for the expanded suite. Each JSON line identifies
+the work record and whether it was reused. State lives under the checkout's
+Ozagia state directory. Duplicate wakes and restarts reuse completed results.
+Inspect held work before retrying. No changes are applied to tracked files.
+
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state

@@ -626,7 +626,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="with --sdk-roles, preview and test missing reverse coverage in scratch",
     )
+    ap.add_argument('--events', action='store_true', help='with --sdk-roles, read local wake lines and select preview or verification from HEAD')
     args = ap.parse_args(argv)
+    if args.events and (not args.sdk_roles or args.preview_reverse):
+        ap.error('--events requires --sdk-roles and selects the work itself')
     selection = None
     if args.changed:
         from ozagia.core import testing
@@ -669,6 +672,9 @@ def main(argv: list[str] | None = None) -> int:
         from ozagia.core.code_review import CodeReviewError
 
         try:
+            if args.events:
+                from ozagia.integrations.ozma.sdk_events import listen
+                return listen(args.root, sys.stdin)
             report = solo(args.root, preview=args.preview_reverse)
         except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
             print(f"SDK self-check incomplete: {exc}", file=sys.stderr)

@@ -7,6 +7,57 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("mode", ["success", "failure", "pause", "move"])
+def test_event_selection(tmp_path, monkeypatch, mode):
+    from ozagia.integrations.ozma import sdk_events as events
+    from io import StringIO
+
+    rev = "a" * 40
+    calls = []
+    files = dict(m.retention.FILES)
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: rev.encode())
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=files.copy()))
+
+    def solo(root, preview):
+        nonlocal rev
+        calls.append(preview)
+        if mode == "failure":
+            raise ValueError("no result")
+        if mode == "move":
+            rev = "c" * 40
+        return dict(
+            revision=rev,
+            files=files.copy(),
+            status="passed",
+            independent_review=False,
+            dispatch_authorized=False,
+            acceptance=None,
+        )
+
+    monkeypatch.setattr(m, "solo", solo)
+    with pytest.raises(ValueError):
+        events.listen(tmp_path, StringIO("arbitrary command\n"))
+    if mode == "pause":
+        (tmp_path / "PAUSE").touch()
+        with pytest.raises(PermissionError):
+            events.wake(tmp_path)
+        assert calls == []
+        return
+    first = events.wake(tmp_path)
+    if mode != "success":
+        assert first["status"] == "held"
+        rev = "a" * 40
+        assert events.wake(tmp_path)["status"] == "held" and calls == [True]
+        return
+    assert not first["reused"] and first["task"] == "preview"
+    assert events.wake(tmp_path) == dict(first, reused=True)
+    rev = "b" * 40
+    files[m.retention.TEST_PATH] = m.retention.REVERSE_TEST
+    assert events.wake(tmp_path)["task"] == "verify"
+    assert calls == [True, False]
+
+
 @pytest.mark.parametrize("mode", ["ok", "missing", "pause", "changed"])
 def test_solo_checkout(tmp_path, monkeypatch, capsys, mode):
     import json
