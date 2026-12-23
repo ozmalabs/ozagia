@@ -314,6 +314,7 @@ The test checks the page and next revision, so the test count stays the same.
 A trusted Python host may pass `reviewer=callback` to `sdk_events.listen`
 or `watch` with `prepare=True` and a private `review_dir`. The callback
 receives a copy of the measured packet and returns bounded advisory text.
+Set `callback.reviewer_id` to a stable local identifier for this reviewer.
 The host chooses the independent local reviewer and enforces provider and
 resource limits. The listener reserves the request before invoking it,
 stores the result outside the checkout and reuses it for an identical packet.

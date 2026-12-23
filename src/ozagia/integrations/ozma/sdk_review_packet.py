@@ -132,7 +132,9 @@ def advisory(prepared, reviewer, guard):
         )
 
     check()
-    token = digest(context)
+    identity = getattr(reviewer, "reviewer_id", None)
+    require(type(identity) is str and identity.strip() and len(identity) <= 128)
+    token = digest([identity, context])
     folder = root.parent / ("review-" + token)
     report = folder / "report.json"
     try:
@@ -163,6 +165,8 @@ def advisory(prepared, reviewer, guard):
     else:
         check()
         text = reviewer(json.loads(json.dumps(context)))
+        check()
+        require(reviewer.reviewer_id == identity)
         require(type(text) is str and text.strip() and len(text.encode()) <= 16384)
         saved = dict(
             packet=token, commit=context["commit"], text=text, digest=digest([token, text])
@@ -171,6 +175,7 @@ def advisory(prepared, reviewer, guard):
             tmp.write(json.dumps(saved, ensure_ascii=False).encode())
             tmp.flush()
             os.fsync(tmp.fileno())
+        check()
         os.link(tmp.name, report)
         os.unlink(tmp.name)
         reused = False
@@ -178,6 +183,7 @@ def advisory(prepared, reviewer, guard):
     require(type(text) is str and text.strip() and len(text.encode()) <= 16384)
     return dict(
         status="reported",
+        reviewer=identity,
         packet=token,
         text=text,
         reused=reused,

@@ -556,7 +556,7 @@ def test_private_candidate_readback(tmp_path, monkeypatch, fault):
             job.candidate_readback(tmp_path, match, ["test"], "test", None)
 
 
-@pytest.mark.parametrize("fault", ["none", "interrupted", "corrupt", "pause", "dirty"])
+@pytest.mark.parametrize("fault", ["none", "interrupted", "corrupt", "pause", "dirty", "during"])
 def test_local_review_request_once(tmp_path, monkeypatch, fault):
     from ozagia.integrations.ozma import sdk_review_packet as review
 
@@ -572,7 +572,11 @@ def test_local_review_request_once(tmp_path, monkeypatch, fault):
         calls.append(packet)
         if fault == "interrupted":
             raise InterruptedError()
+        if fault == "during":
+            (root / "PAUSE").touch()
         return "technical comments"
+
+    reviewer.reviewer_id = "test-reviewer"
 
     def request():
         return review.advisory(prepared, reviewer, lambda: None)
@@ -583,6 +587,11 @@ def test_local_review_request_once(tmp_path, monkeypatch, fault):
         with pytest.raises(PermissionError):
             request()
         assert calls == []
+    elif fault == "during":
+        with pytest.raises(PermissionError):
+            request()
+        (root / "PAUSE").unlink()
+        assert request()["status"] == "held" and len(calls) == 1
     elif fault == "interrupted":
         with pytest.raises(InterruptedError):
             request()
