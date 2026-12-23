@@ -43,6 +43,17 @@ failure report was produced. It supplies no passing CI evidence. The default
 reader still rejects the failed push. Inspect the provider logs separately
 before proposing a repair; later skipped steps do not identify a cause.
 
+For the optional Qt failure, `sdk_discovery_repair.preview` accepts a
+host-selected `ozma-sdk:ci:test_program_table` review packet and a separately
+pinned diagnostic. Both Python discovery jobs must have failed on the same
+run. The host supplies an isolated reproduction callback for each set of
+source bytes. Return `[FAILURE]` only for the confirmed module-level Qt skip,
+`[]` for a clean import, and raise on infrastructure failure. The single
+strategy moves the guard to Qt tests and keeps GTK independently eligible.
+It produces a preview only. Discovery can run zero pytest cases, so verify
+native test identities separately before considering the change for review.
+No member checkout, journal or workflow is updated by this helper.
+
 For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
 checks ancestry from the reviewed renewal merge and compares exact Git blob
 IDs and modes for the role lease, ledger, lease tests, schema and specification.
