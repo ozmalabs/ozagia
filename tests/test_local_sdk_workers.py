@@ -732,6 +732,26 @@ def test_media_recovery_one_replacement(fault):
     assert calls == (["first", "retry"] if fault in ("paused", "interrupted") else ["first"])
 
 
+def test_missing_checkout_rearms_at_nearest_directory(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma import sdk_events as events
+
+    checkout = tmp_path / "group/controller"
+
+    def unavailable(root):
+        raise FileNotFoundError()
+
+    monkeypatch.setattr(events, "git_inputs", unavailable)
+    assert events._secondary_inputs(checkout) == {tmp_path / "group"}
+    checkout.parent.mkdir()
+    assert events._secondary_inputs(checkout) == {checkout}
+    checkout.mkdir()
+    assert events._secondary_inputs(checkout) == {checkout, checkout / ".git"}
+    (checkout / ".git").mkdir()
+    assert checkout / ".git/HEAD" in events._secondary_inputs(checkout)
+    monkeypatch.setattr(events, "git_inputs", lambda root: {root / "PAUSE"})
+    assert checkout / "PAUSE" in events._secondary_inputs(checkout)
+
+
 def test_consumer_source_drift(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import sdk_consumer as consumer
 

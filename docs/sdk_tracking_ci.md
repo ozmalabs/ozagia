@@ -137,6 +137,11 @@ comparison after process exit. Both selections remain in the journal. A
 second interruption holds the check; ordinary verification errors never
 trigger this retry. This recovery does not replay any publication.
 
+If a dependent checkout is missing, `--watch` monitors its nearest existing
+parent directory. Moving a ready checkout into place triggers another check
+without an SDK change. Removing it holds only that dependency. Returning the
+same checkout and revision can reuse previous successful results.
+
 `--ozmaos /path/to/ozmaos` adds offline lease checks to `--watch` or
 `--events`, independently of `--media`. For example, in the SDK checkout:
 

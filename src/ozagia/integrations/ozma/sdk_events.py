@@ -618,6 +618,24 @@ def _os_inventory(root, result, checkout, coordinates):
     return dict(result, os_ci=evidence)
 
 
+def _secondary_inputs(checkout):
+    """Watch the nearest existing parent while a dependent checkout is absent."""
+    path = Path(checkout).absolute()
+    targets = set()
+    for candidate in (path, path / ".git", path / ".git/HEAD"):
+        while not candidate.parent.is_dir():
+            require(candidate != candidate.parent)
+            candidate = candidate.parent
+        targets.add(candidate)
+        if not candidate.is_dir():
+            break
+    try:
+        targets.update(git_inputs(path.resolve(strict=True)))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return targets
+
+
 def _watch(
     root,
     *,
@@ -641,10 +659,7 @@ def _watch(
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
             if checkout is None:
                 continue
-            try:
-                secondary.update(git_inputs(Path(checkout).resolve(strict=True)))
-            except (OSError, subprocess.SubprocessError, PermissionError):
-                pass
+            secondary.update(_secondary_inputs(checkout))
         return primary, primary | secondary
 
     last = None
@@ -705,7 +720,8 @@ def _watch(
                         from . import sdk_media
 
                         try:
-                            tip = sdk_media.head(checkout)
+                            directory = Path(checkout).stat()
+                            tip = (directory.st_dev, directory.st_ino, sdk_media.head(checkout))
                         except (OSError, subprocess.SubprocessError):
                             tip = None
                         revision = (
