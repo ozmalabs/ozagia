@@ -200,6 +200,24 @@ release the resource lease before handing over the role. An independently
 authorized different agent must assume each checking role. The vault cannot
 establish agent independence if the host lets an agent mint new identities.
 
+`ozagia.integrations.ozma.role_session.RoleSession` supplies `agent`, `control`
+and `eligible` callbacks for the vault. The host passes an `authenticated()`
+callback returning an opaque non-bearer session reference and a `registry()`
+callback returning the current authority graph. `checkpoint()` must return
+the independently authenticated digest of that graph. Never take the pin
+from the session or derive it from the submitted registry. Each registry
+change requires a higher policy epoch and invalidates earlier role leases.
+
+The registry has `scope`, `epoch`, `graph` (vault graph pin), `maxTtl`,
+`expiresAt`, `sessions` and `agents`. Session references map to `agent` and
+`expiresAt`. Agent IDs map to `controller`, `parents`, `roles`, `generation`
+and `expiresAt`. Roots have generation zero; descendants must have strictly
+higher generations than every parent. All times are Unix milliseconds except
+`maxTtl`, a duration in milliseconds. A child inherits the identity exclusions
+and expiry limits of every ancestor. The registry must retain provenance
+through handoff; deleting a parent holds the descendant. The host remains
+responsible for authenticating agents and enrolling truthful relationships.
+
 ### Alternative: operator root and separate Unix custodians
 
 Prepare an operator-controlled, authenticated JSON map from `operator`,
