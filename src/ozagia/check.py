@@ -639,7 +639,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--discover-ci',action='store_true',help='with SDK events or watch, read GitHub push metadata when HEAD matches origin/main')
     ap.add_argument('--hosted-ci',nargs=3,metavar=('STATE','PLAN','PIN'),help='with --discover-ci, compare separately reviewed SDK evidence and watcher records')
     ap.add_argument('--os-ci',nargs=4,metavar=('BRANCH','EVENT','RUN','ATTEMPT'),help='with --ozmaos, read the exact Rust Core job inventory')
+    ap.add_argument('--local-review',action='store_true',help='with --review-dir, request advisory review from the local Glimmer gateway')
     args = ap.parse_args(argv)
+    if args.local_review and not args.review_dir:
+        ap.error('--local-review requires --review-dir')
     if args.os_ci and not args.ozmaos:
         ap.error('--os-ci requires --ozmaos')
     if args.hosted_ci and not args.discover_ci:
@@ -724,12 +727,17 @@ def main(argv: list[str] | None = None) -> int:
                 from ozagia.integrations.ozma.sdk_integration import rehearse
                 print(json.dumps(rehearse(args.root),sort_keys=True))
                 return 0
-            if args.watch:
-                from ozagia.integrations.ozma.sdk_events import watch
-                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci,hosted=args.hosted_ci,os_ci=args.os_ci)
-            if args.events:
-                from ozagia.integrations.ozma.sdk_events import listen
-                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,prepare=args.prepare_storage,review_dir=args.review_dir,discover=args.discover_ci,hosted=args.hosted_ci,os_ci=args.os_ci)
+            if args.watch or args.events:
+                from ozagia.integrations.ozma.sdk_events import listen,watch
+                from ozagia.integrations.ozma.sdk_local_review import reviewer
+                local_key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
+                options=dict(media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,
+                             prepare=args.prepare_storage,review_dir=args.review_dir,
+                             discover=args.discover_ci,hosted=args.hosted_ci,os_ci=args.os_ci,
+                             reviewer=reviewer(local_key) if args.local_review else None)
+                if args.watch:
+                    return watch(args.root,standby=args.standby,**options)
+                return listen(args.root,sys.stdin,**options)
             report = solo(args.root, preview=args.preview_reverse)
         except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
             print(f"SDK self-check incomplete: {exc}", file=sys.stderr)

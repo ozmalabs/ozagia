@@ -321,6 +321,15 @@ stores the result outside the checkout and reuses it for an identical packet.
 A reservation with no result holds for reconciliation. No response text is
 executed or interpreted as approval. No callback is loaded from the SDK.
 
+For the local Glimmer gateway, add `--local-review` to `--prepare-storage
+--review-dir DIR` in event or watch mode. Supply `OZAGIA_LOCAL_REVIEW_KEY`
+through the host environment. The listener removes it before starting SDK
+jobs. Only the fixed loopback endpoint `127.0.0.1:18024` receives the bearer
+header. There is no redirect, fallback or retry. The request has a 2,048
+token output budget and 120-second socket timeout. Missing credentials hold
+only new reviews; an existing report can be read offline. Incomplete answers
+leave the reservation held. Keep the private review directory across restarts.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,

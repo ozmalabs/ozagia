@@ -465,7 +465,18 @@ def _prepare(root, event, review_dir=None, reviewer=None):
                 )
                 require(git(root, "rev-parse", "HEAD").decode().strip() == event["revision"])
 
-            result["advisory"] = sdk_review_packet.advisory(result, reviewer, guard)
+            from http.client import HTTPException
+
+            try:
+                result["advisory"] = sdk_review_packet.advisory(result, reviewer, guard)
+            except (HTTPException, OSError, ValueError, subprocess.SubprocessError) as exc:
+                guard()
+                result["advisory"] = dict(
+                    status="held",
+                    reason="review needs reconciliation",
+                    error=type(exc).__name__,
+                    approval=None,
+                )
     return dict(event, prepared=result)
 
 

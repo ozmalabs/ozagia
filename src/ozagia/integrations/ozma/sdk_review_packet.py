@@ -86,7 +86,7 @@ def packet(prepared):
         if count == 13
         else "",
         fixture=before.split(b"    def test_", 1)[0].decode(),
-        reference_model=model.split(b"    def open(", 1)[0].decode(),
+        reference_model=model.split(b"\ndef exclude_members(", 1)[0].decode(),
         contract=storage.CONTRACT,
         guarantees=guarantees[1:4],
         tests=assessment["tests"],
@@ -137,6 +137,8 @@ def advisory(prepared, reviewer, guard):
     token = digest([identity, context])
     folder = root.parent / ("review-" + token)
     report = folder / "report.json"
+    if not getattr(reviewer, "available", True) and not folder.exists():
+        return dict(status="held", reason="local reviewer unavailable", approval=None)
     try:
         folder.mkdir(mode=0o700)
     except FileExistsError:
