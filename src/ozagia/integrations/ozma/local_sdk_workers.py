@@ -340,6 +340,14 @@ def solo(root, *, preview=False):
                 )
         else:
             report["passed"] = checkout_tests(root, revision)["passed"]
+            if report["files"][retention.TEST_PATH] == retention.REVERSE_TEST:
+                from . import sdk_consumer
+
+                def guard():
+                    require(current() == revision)
+
+                report["consumer"] = sdk_consumer.check(root, revision, guard)
+                report["scope"] = "committed SDK role files and local Ozagia consumer"
             if preview:
                 report["preview"] = None
         report["status"] = "passed"

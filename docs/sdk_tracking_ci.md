@@ -117,6 +117,13 @@ and rolls a separate scratch ref back to the parent. Reruns reuse saved jobs.
 The original checkout must retain both commits. The rehearsal requires the
 default local state directory and never publishes or modifies a source ref.
 
+After the expanded SDK suite passes, Ozagia compares its bundled lease and
+ledger sources with the verified revision. Six short local processes use the
+same temporary database: a writer records a result, an overlapping claim is
+denied, the writer releases, a successor claims and records a result, the
+old writer is fenced, and the successor releases. `consumer` identifies this
+as a local mock self-check. It confers no operating authority.
+
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state

@@ -700,6 +700,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"{len(report['files'])} committed files matched, {len(report.get('passed', []))} tests passed. "
                 + report.get("reason", "")
             )
+            if report.get('consumer'):
+                print('Local mock consumer: writer release, takeover and stale writer exclusion passed.')
             if report.get("preview"):
                 print(report["preview"], end="")
         return 0 if report["status"] == "passed" else 2

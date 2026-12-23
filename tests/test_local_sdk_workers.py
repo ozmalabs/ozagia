@@ -7,6 +7,34 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+def test_consumer_handoff(tmp_path):
+    from ozagia.integrations.ozma import sdk_consumer as consumer
+
+    epoch = time.time_ns() // 1000000
+
+    def run(phase):
+        return consumer.step(tmp_path, epoch, phase)
+
+    assert run("start") == [1, 1]
+    assert run("overlap") == "excluded"
+    assert run("release") == "release"
+    assert run("takeover") == [2, 1]
+    assert run("stale") == "fenced"
+    assert run("finish") == "release"
+    assert (tmp_path / "1").read_text() == "incumbent"
+    assert (tmp_path / "2").read_text() == "successor"
+    with pytest.raises(PermissionError):
+        run("takeover")
+
+
+def test_consumer_source_drift(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma import sdk_consumer as consumer
+
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: b"drift")
+    with pytest.raises(PermissionError):
+        consumer.check(tmp_path, "a" * 40, lambda: pytest.fail())
+
+
 def test_private_rehearsal_resume(tmp_path, monkeypatch):
     import subprocess
     from ozagia.integrations.ozma import sdk_integration as job

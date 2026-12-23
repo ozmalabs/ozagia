@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ozagia.config import state_path
 from ozagia.core.work_generation import Worklist, digest
-from . import local_sdk_workers as workers, sdk_reverse_case as case
+from . import local_sdk_workers as workers, sdk_reverse_case as case, sdk_consumer
 from .local_authority import require
 
 
@@ -145,7 +145,16 @@ def wake(root):
             "local-sdk-" + task,
             [
                 digest(Path(p).read_bytes().hex())
-                for p in (__file__, workers.__file__, case.__file__, workers.retention.__file__)
+                for p in (
+                    __file__,
+                    workers.__file__,
+                    case.__file__,
+                    workers.retention.__file__,
+                    sdk_consumer.__file__,
+                    sdk_consumer.role_session.__file__,
+                    sdk_consumer.delta_role_lease.__file__,
+                    sdk_consumer.delta_ledger.__file__,
+                )
             ],
             run,
             heavy=True,
