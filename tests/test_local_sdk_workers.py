@@ -732,6 +732,22 @@ def test_media_recovery_one_replacement(fault):
     assert calls == (["first", "retry"] if fault in ("paused", "interrupted") else ["first"])
 
 
+def test_secondary_identity_change_during_head(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma import sdk_events, sdk_media
+
+    path = tmp_path / "controller"
+    path.mkdir()
+
+    def replace(root):
+        root.rename(tmp_path / "old")
+        root.mkdir()
+        return "a" * 40
+
+    monkeypatch.setattr(sdk_media, "head", replace)
+    with pytest.raises(PermissionError):
+        sdk_events._secondary_tip(path)
+
+
 def test_missing_checkout_rearms_at_nearest_directory(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import sdk_events as events
 

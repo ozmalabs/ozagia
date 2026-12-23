@@ -98,6 +98,7 @@ def delivery(work, parent, controller, tip, guard):
 
 def follow(work, parent, root, revision, current, controller):
     controller = Path(controller).resolve(strict=True)
+    identity = controller.stat()
     tip = head(controller)
     member = dict(
         id="ozma-media",
@@ -113,7 +114,11 @@ def follow(work, parent, root, revision, current, controller):
             for name in ("STOP", "PAUSE")
         ):
             raise ControllerPaused()
-        require(current() == revision and head(controller) == tip)
+        require(
+            current() == revision
+            and head(controller) == tip
+            and os.path.samestat(identity, controller.stat())
+        )
 
     def run():
         import pytest
@@ -158,6 +163,8 @@ def follow(work, parent, root, revision, current, controller):
             "media-sdk-comparison",
             [
                 str(controller),
+                identity.st_dev,
+                identity.st_ino,
                 tip,
                 digest(Path(__file__).read_text()),
                 digest(Path(suites.__file__).read_text()),

@@ -618,6 +618,16 @@ def _os_inventory(root, result, checkout, coordinates):
     return dict(result, os_ci=evidence)
 
 
+def _secondary_tip(checkout):
+    from . import sdk_media
+
+    path = Path(checkout)
+    before = path.stat()
+    tip = sdk_media.head(path)
+    require(os.path.samestat(before, path.stat()))
+    return before.st_dev, before.st_ino, tip
+
+
 def _secondary_inputs(checkout):
     """Watch the nearest existing parent while a dependent checkout is absent."""
     path = Path(checkout).absolute()
@@ -717,11 +727,8 @@ def _watch(
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
                         if checkout is None:
                             continue
-                        from . import sdk_media
-
                         try:
-                            directory = Path(checkout).stat()
-                            tip = (directory.st_dev, directory.st_ino, sdk_media.head(checkout))
+                            tip = _secondary_tip(checkout)
                         except (OSError, subprocess.SubprocessError):
                             tip = None
                         revision = (
