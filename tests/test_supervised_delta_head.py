@@ -3,7 +3,14 @@ from contextlib import closing
 
 import pytest
 
-from ozagia.core.outcomes.store import OutcomeStore, OutcomeStoreError
+from ozagia.core.outcomes import OutcomeStore, OutcomeStoreError
+from ozagia.core.outcomes import store as journal
+
+def test_projection_keeps_original_writer():
+    from hashlib import sha256
+    from pathlib import Path
+    assert OutcomeStore._execute is journal.OutcomeStore._execute
+    assert sha256(Path(journal.__file__).read_bytes()).hexdigest() == '3d84ef2e7a9caa1c07506be359518e36d3e6d7d114dc0e9836fd081d70bff996'
 
 
 def test_projection_recovers_without_repeating_work(tmp_path):
