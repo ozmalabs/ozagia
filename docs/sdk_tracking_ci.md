@@ -54,6 +54,19 @@ It produces a preview only. Discovery can run zero pytest cases, so verify
 native test identities separately before considering the change for review.
 No member checkout, journal or workflow is updated by this helper.
 
+`sdk_repair_worklist.register` schedules that preview on a private Worklist
+with `require_journal=True`. Re-register on each drain. The allocator must
+durably record each selection before returning. Use a private state directory:
+the proposal record contains source. Pin the diagnostic and base separately,
+and bind `verifier_pin` to the reviewed reproduction and native test harness.
+The host supplies isolated callbacks, immutable source and integration commits,
+current STOP/PAUSE checks and resource limits. The verification callback must
+report the candidate SHA-256 and all four sorted native case names without
+skips or failures. The dependent readback compares the exact test file at
+the integration commit. Reopening completed records does not rerun tests.
+This checks one file; the host remains responsible for authenticating the
+independent reviewer and reconciling the complete merged tree and CI.
+
 For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
 checks ancestry from the reviewed renewal merge and compares exact Git blob
 IDs and modes for the role lease, ledger, lease tests, schema and specification.

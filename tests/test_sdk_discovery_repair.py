@@ -87,3 +87,100 @@ def test_scoped_preview(tmp_path, fault):
         with pytest.raises(ValueError):
             run()
     assert path.read_text() == data
+
+
+@pytest.mark.parametrize("fault", ["none", "skip", "mismatch", "stop", "missing", "changed"])
+def test_incident_worklist_restart(tmp_path, fault):
+    from ozagia.core.work_generation import Worklist
+    from ozagia.core import sdk_repair_worklist as jobs
+
+    path = tmp_path / repair.PATH
+    path.parent.mkdir(parents=True)
+    path.write_text(SOURCE)
+    base = sha256(path.read_bytes()).hexdigest()
+    snapshot = "a" * 64
+    event = dict(
+        snapshot=snapshot,
+        revision="b" * 40,
+        capture="c" * 64,
+        verified=False,
+        repair_authorized=False,
+        dispatch_authorized=False,
+        failed_steps=[
+            dict(workflow="Core draft conformance", job=k, name=v, run=1)
+            for k, v in repair.JOBS.items()
+        ],
+    )
+    calls = []
+    held = False
+
+    def reproduce(data):
+        nonlocal held
+        calls.append("import")
+        if fault == "stop":
+            held = True
+        return [repair.FAILURE] if data == SOURCE.encode() else []
+
+    def verify(data):
+        calls.append("verify")
+        return dict(
+            verifier="d" * 64,
+            product=sha256(data).hexdigest(),
+            passed=jobs.TESTS[:-1] if fault == "missing" else jobs.TESTS,
+            failed=[],
+            skipped=["test"] if fault == "skip" else [],
+        )
+
+    def readback(rev, name):
+        calls.append("read")
+        assert rev == "e" * 40 and name == repair.PATH
+        return (
+            b"wrong" if fault == "mismatch" else repair.strategy(SOURCE, (repair.FAILURE,)).encode()
+        )
+
+    import json
+
+    journal = tmp_path / "stream-events.jsonl"
+    journal.touch()
+
+    def allocate(tasks, done):
+        row = dict(
+            snapshot=snapshot,
+            selected=[t["id"] for t in tasks],
+            dispatch_authorized=False,
+            next_ms=None,
+            deferred={},
+        )
+        with journal.open("a") as stream:
+            print(json.dumps(row), file=stream)
+        return row
+
+    for _ in range(5):
+        work = Worklist(tmp_path, snapshot, allocate, require_journal=True)
+        keys = jobs.register(
+            work,
+            tmp_path,
+            event,
+            diagnostic_pin=repair.digest(event),
+            base=base,
+            reproduce=reproduce,
+            verify=verify,
+            verifier_pin="d" * 64,
+            integration="e" * 40,
+            readback=readback,
+            stopped=lambda: held,
+        )
+        if fault == "changed":
+            path.write_text("changed")
+        work.execute()
+        if fault in ("stop", "changed"):
+            break
+    if fault == "none":
+        assert calls == ["import", "import", "verify", "read"] and len(keys) == 3
+        assert not work.results[keys[-1]]["live_handover"]
+    else:
+        assert work.records[keys[-1]]["status"] == "blocked"
+        if fault != "mismatch":
+            assert "read" not in calls
+        if fault in ("stop", "changed"):
+            assert len(calls) <= 1
