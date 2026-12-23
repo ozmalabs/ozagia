@@ -17,7 +17,7 @@ REPO = "ozmalabs/ozagia"
 JOBS = "f02cd7ae9e3a0af29b4603b69fad7b3925580f19ce19ae91a16d7fec7399201f"
 
 
-def verify(plan, guard, fetch):
+def verify(plan, guard, fetch, *, prior=None):
     require(
         plan["repository"] == REPO
         and plan["event"] == "pull_request"
@@ -46,22 +46,46 @@ def verify(plan, guard, fetch):
 
     def check():
         pr = get("pulls/" + str(plan["pull_request"]))
-        require(
-            pr["state"] == "open" and pr["draft"] is False and pr["number"] == plan["pull_request"]
-        )
+        require(pr["draft"] is False and pr["number"] == plan["pull_request"])
+        if prior is None:
+            require(pr["state"] == "open")
+        else:
+            require(
+                pr["state"] == "closed"
+                and pr["merged"] is True
+                and re.fullmatch("[a-f0-9]{40}", pr["merge_commit_sha"])
+            )
         for side, prefix in [("head", ""), ("base", "base_")]:
             require(
                 pr[side]["repo"]["full_name"] == REPO
                 and pr[side]["sha"] == plan[prefix + "revision"]
                 and pr[side]["ref"] == plan[prefix + "branch"]
             )
-        return pr["mergeable_state"]
+        return pr["mergeable_state"] if prior is None else pr["merge_commit_sha"]
 
-    check()
+    first = check()
     route = "actions/runs/" + str(plan["run_id"])
     run = get(route)
     page = get(route + "/attempts/1/jobs?per_page=100")
-    result = reconcile(plan, run, page)
+    if prior is None:
+        result = reconcile(plan, run, page)
+    else:
+        saved, jobs, pin = prior
+        result = reconcile(plan, saved, jobs)
+        require(
+            result["passed"] and result["capture_digest"] == pin and digest(page) == digest(jobs)
+        )
+        # GitHub may drop the PR association after merge. Never invent the link.
+        require(
+            run["pull_requests"] in ([], saved["pull_requests"])
+            and digest(dict(run, pull_requests=[])) == digest(dict(saved, pull_requests=[]))
+        )
+        merge = get("git/commits/" + first)
+        head = get("git/commits/" + plan["revision"])
+        require(merge["sha"] == first and head["sha"] == plan["revision"])
+        require([p["sha"] for p in merge["parents"]] == [plan["base_revision"], plan["revision"]])
+        tree = head["tree"]["sha"]
+        require(re.fullmatch("[a-f0-9]{40}", tree) and merge["tree"]["sha"] == tree)
     latest = get(route)
     require(
         all(
@@ -78,6 +102,16 @@ def verify(plan, guard, fetch):
         )
     )
     state = check()
+    if prior is not None:
+        require(state == first)
+        return dict(
+            result,
+            merge=first,
+            tree=tree,
+            integration="matched",
+            acceptance=None,
+            live_handover=False,
+        )
     return dict(
         result,
         merge_state=state,
@@ -86,8 +120,9 @@ def verify(plan, guard, fetch):
     )
 
 
-def hosted(path, pin):
+def hosted(path, pin, *, merged=None, save=False):
     path = Path(path).absolute()
+    captures = {}
 
     def guard():
         require(
@@ -100,6 +135,8 @@ def hosted(path, pin):
         )
         plan = parse(load(path) or b"")
         require(digest(plan) == pin)
+        for source, raw in captures.items():
+            require(source.resolve(strict=True) == source and load(source) == raw)
         return plan
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -116,8 +153,10 @@ def hosted(path, pin):
         env = {k: os.environ[k] for k in allowed if k in os.environ}
         env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
 
+        observed = []
+
         def fetch(route):
-            return parse(
+            value = parse(
                 subprocess.check_output(
                     ["gh", "api", "--hostname", "github.com", route],
                     cwd=tmp,
@@ -126,14 +165,56 @@ def hosted(path, pin):
                 )
             )
 
-        return verify(guard(), guard, fetch)
+            if "/actions/runs/" in route:
+                observed.append(value)
+            return value
+
+        plan = guard()
+        require(not save or not merged)
+        prior = None
+        if merged:
+            run, jobs, checksum = merged
+
+            def read(source):
+                source = Path(source).absolute()
+                require(source.parent == path.parent and source not in captures and source != path)
+                captures[source] = load(source)
+                return parse(captures[source] or b"")
+
+            prior = read(run), read(jobs), checksum
+            require(digest(prior[:2]) == checksum)
+        result = verify(plan, guard, fetch, prior=prior)
+        if save and result["ready_for_review"]:
+            folder = path.parent
+            require(folder.stat().st_uid == os.geteuid() and not folder.stat().st_mode & 0o077)
+            for kind, value in zip(("run", "jobs"), observed[:2], strict=True):
+                guard()
+                dest = folder / (result["capture_digest"] + "-" + kind + ".json")
+                raw = json.dumps(value, sort_keys=True, allow_nan=False).encode()
+                if not os.path.lexists(dest):
+                    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
+                        f.write(raw)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    try:
+                        os.link(f.name, dest)
+                    finally:
+                        os.unlink(f.name)
+                require(load(dest) == raw)
+                result[kind + "_file"] = dest.name
+            guard()
+        return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan", type=Path)
     parser.add_argument("pin")
+    parser.add_argument("--merged", nargs=3, metavar=("RUN", "JOBS", "CAPTURE_PIN"))
+    parser.add_argument("--save", action="store_true")
     args = parser.parse_args()
-    result = hosted(args.plan, args.pin)
+    result = hosted(args.plan, args.pin, merged=args.merged, save=args.save)
     print(json.dumps(result, sort_keys=True))
-    raise SystemExit(0 if result["ready_for_review"] else 2)
+    raise SystemExit(
+        0 if result.get("ready_for_review") or result.get("integration") == "matched" else 2
+    )

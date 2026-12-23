@@ -7,6 +7,16 @@ metadata through `gh`, compares the exact ten-job profile and rechecks both
 PR revisions and the workflow attempt. `ready_for_review` requires a clean
 merge state and all steps passing. No push, merge or approval is performed.
 
+Add `--save` to retain the run and attempt jobs beside the plan in a private
+directory. The two filenames use the verified capture digest. Existing files
+must match byte for byte. After integration use `--merged RUN JOBS CAPTURE_PIN`
+with those paths and the original reviewed digest. GitHub may remove the PR
+association from the run once merged. The reader validates the association
+from the original capture, rechecks the merged PR directly, and requires all
+other run fields and the entire job inventory to match. It checks ordered
+base and head parents and identical head and merge trees. Squashes and
+rebases require separate reconciliation.
+
 Run `python -m ozagia.integrations.github_ci plan.json run.json jobs.json`
 on an authenticated GitHub REST capture. Supply the workflow run object and
 its **attempt-specific** jobs response with `per_page=100`. Only complete

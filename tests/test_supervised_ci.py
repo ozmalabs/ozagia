@@ -1,5 +1,107 @@
 import pytest
+import json
 from ozagia.integrations.ozma import supervised_ci as ci
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["none", "wrong_tree", "reversed", "closed", "changed", "foreign", "jobs", "late", "failed"],
+)
+def test_merged_requires_prior_capture_and_exact_git_objects(monkeypatch, fault):
+    base, head, merge, tree = [x * 40 for x in "abcd"]
+    plan = dict(
+        repository=ci.REPO,
+        event="pull_request",
+        base_branch="dev/supervised-execution",
+        branch="dev/test",
+        revision=head,
+        base_revision=base,
+        path=".github/workflows/ci.yml",
+        workflow_id=418823229,
+        pull_request=1,
+        run_id=2,
+        attempt=1,
+        jobs={},
+    )
+    monkeypatch.setattr(ci, "JOBS", ci.digest({}))
+    saved = dict(
+        id=2,
+        head_sha=head,
+        workflow_id=418823229,
+        run_attempt=1,
+        status="completed",
+        conclusion="success",
+        updated_at="before",
+        pull_requests=[{"number": 1}],
+    )
+    monkeypatch.setattr(
+        ci, "reconcile", lambda *_: dict(passed=fault != "failed", capture_digest="pin")
+    )
+    calls = []
+
+    def fetch(route):
+        calls.append(route)
+        if route.endswith("/pulls/1"):
+            repo = dict(full_name=ci.REPO)
+            return dict(
+                number=1,
+                state="closed",
+                draft=False,
+                merged=fault != "closed",
+                merge_commit_sha=base if fault == "late" and len(calls) > 1 else merge,
+                base=dict(repo=repo, sha=base, ref=plan["base_branch"]),
+                head=dict(repo=repo, sha=head, ref="dev/test"),
+            )
+        if route.endswith("/runs/2"):
+            return dict(
+                saved,
+                pull_requests=[{"number": 2}] if fault == "foreign" else [],
+                updated_at="after" if fault == "changed" else "before",
+            )
+        if "/jobs?" in route:
+            return dict(jobs=[1] if fault == "jobs" else [])
+        if route.endswith(head):
+            return dict(sha=head, tree=dict(sha=tree))
+        return dict(
+            sha=merge,
+            parents=[dict(sha=x) for x in ([head, base] if fault == "reversed" else [base, head])],
+            tree=dict(sha=head if fault == "wrong_tree" else tree),
+        )
+
+    def check():
+        return ci.verify(plan, lambda: None, fetch, prior=(saved, dict(jobs=[]), "pin"))
+
+    if fault == "none":
+        assert check()["integration"] == "matched"
+    else:
+        with pytest.raises(PermissionError):
+            check()
+
+
+def test_capture_preserves_existing_file(tmp_path, monkeypatch):
+    path = tmp_path / "plan"
+    path.write_text("{}")
+
+    def verify(plan, guard, fetch, **kwargs):
+        for route in ("run", "jobs"):
+            fetch("/actions/runs/" + route)
+        return dict(ready_for_review=True, capture_digest="a" * 64)
+
+    monkeypatch.setattr(ci, "verify", verify)
+    monkeypatch.setattr(
+        ci.subprocess, "check_output", lambda *args, **kw: json.dumps(dict(ok=True)).encode()
+    )
+
+    def save():
+        return ci.hosted(path, ci.digest({}), save=True)
+
+    result = save()
+    assert save() == result
+    file = tmp_path / result["jobs_file"]
+    file.write_text("altered")
+    with pytest.raises(PermissionError):
+        save()
+    assert file.read_text() == "altered"
 
 
 @pytest.mark.parametrize(
