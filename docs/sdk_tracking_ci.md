@@ -311,6 +311,15 @@ conflict test to catch unintended writes. One control publishes a rejected
 item; the separate verifier stores an orphan value without a visible head.
 The test checks the page and next revision, so the test count stays the same.
 
+A trusted Python host may pass `reviewer=callback` to `sdk_events.listen`
+or `watch` with `prepare=True` and a private `review_dir`. The callback
+receives a copy of the measured packet and returns bounded advisory text.
+The host chooses the independent local reviewer and enforces provider and
+resource limits. The listener reserves the request before invoking it,
+stores the result outside the checkout and reuses it for an identical packet.
+A reservation with no result holds for reconciliation. No response text is
+executed or interpreted as approval. No callback is loaded from the SDK.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,

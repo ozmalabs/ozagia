@@ -1,6 +1,8 @@
 """Collect bounded local review context from an exported storage commit."""
 
 import json
+import os
+import tempfile
 from pathlib import Path
 
 from ozagia.core.media_delivery import git
@@ -103,3 +105,83 @@ def packet(prepared):
     )
     require(len(json.dumps(context)) < 16384)
     return context
+
+
+def advisory(prepared, reviewer, guard):
+    """Request one advisory report from a trusted host's local reviewer."""
+    context = prepared["review_packet"]
+    root = Path(prepared["review_checkout"]["path"])
+
+    def check():
+        guard()
+        require(
+            root.resolve() == root
+            and root.parent.stat().st_uid == os.geteuid()
+            and not root.parent.stat().st_mode & 0o077
+        )
+        require(
+            not any(
+                os.path.lexists(d / n)
+                for d in (root.parent, root, root / ".ozagia")
+                for n in ("STOP", "PAUSE")
+            )
+        )
+        require(
+            packet(prepared) == context
+            and not git(root, "status", "--porcelain", "--untracked-files=all")
+        )
+
+    check()
+    token = digest(context)
+    folder = root.parent / ("review-" + token)
+    report = folder / "report.json"
+    try:
+        folder.mkdir(mode=0o700)
+    except FileExistsError:
+        require(
+            folder.resolve() == folder
+            and folder.is_dir()
+            and folder.stat().st_uid == os.geteuid()
+            and not folder.stat().st_mode & 0o077
+        )
+        if not report.exists():
+            return dict(
+                status="held",
+                reason="review request needs reconciliation",
+                packet=token,
+                approval=None,
+            )
+        require(report.is_file() and not report.is_symlink() and report.stat().st_size <= 131072)
+        saved = json.loads(report.read_bytes())
+        require(
+            saved["packet"] == token
+            and saved["commit"] == context["commit"]
+            and saved["digest"] == digest([token, saved["text"]])
+        )
+        text = saved["text"]
+        reused = True
+    else:
+        check()
+        text = reviewer(json.loads(json.dumps(context)))
+        require(type(text) is str and text.strip() and len(text.encode()) <= 16384)
+        saved = dict(
+            packet=token, commit=context["commit"], text=text, digest=digest([token, text])
+        )
+        with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
+            tmp.write(json.dumps(saved, ensure_ascii=False).encode())
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.link(tmp.name, report)
+        os.unlink(tmp.name)
+        reused = False
+    check()
+    require(type(text) is str and text.strip() and len(text.encode()) <= 16384)
+    return dict(
+        status="reported",
+        packet=token,
+        text=text,
+        reused=reused,
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+    )

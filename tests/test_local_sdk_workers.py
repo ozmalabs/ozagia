@@ -556,6 +556,50 @@ def test_private_candidate_readback(tmp_path, monkeypatch, fault):
             job.candidate_readback(tmp_path, match, ["test"], "test", None)
 
 
+@pytest.mark.parametrize("fault", ["none", "interrupted", "corrupt", "pause", "dirty"])
+def test_local_review_request_once(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import sdk_review_packet as review
+
+    root = tmp_path / "export"
+    root.mkdir()
+    context = {"commit": "a" * 40}
+    prepared = dict(review_packet=context, review_checkout=dict(path=str(root)))
+    monkeypatch.setattr(review, "packet", lambda _: context)
+    monkeypatch.setattr(review, "git", lambda *_: b"changed" if fault == "dirty" else b"")
+    calls = []
+
+    def reviewer(packet):
+        calls.append(packet)
+        if fault == "interrupted":
+            raise InterruptedError()
+        return "technical comments"
+
+    def request():
+        return review.advisory(prepared, reviewer, lambda: None)
+
+    if fault in ("dirty", "pause"):
+        if fault == "pause":
+            (root / "PAUSE").touch()
+        with pytest.raises(PermissionError):
+            request()
+        assert calls == []
+    elif fault == "interrupted":
+        with pytest.raises(InterruptedError):
+            request()
+        assert request()["status"] == "held" and len(calls) == 1
+    else:
+        first = request()
+        assert first["approval"] is None and first["dispatch_authorized"] is False
+        if fault == "corrupt":
+            (report,) = tmp_path.glob("review-*/report.json")
+            report.write_text(report.read_text().replace("technical comments", "different"))
+            with pytest.raises(PermissionError):
+                request()
+        else:
+            assert request() == dict(first, reused=True)
+        assert len(calls) == 1
+
+
 def test_review_effect_extension_keeps_identity(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import (
         sdk_review_packet as packet,

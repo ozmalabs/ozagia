@@ -424,7 +424,7 @@ def listen(root, stream, **options):
         return _listen(checkout, stream, **options)
 
 
-def _prepare(root, event, review_dir=None):
+def _prepare(root, event, review_dir=None, reviewer=None):
     from . import sdk_integration, sdk_storage_verifier
 
     proposal = event.get("proposal") or {}
@@ -438,6 +438,7 @@ def _prepare(root, event, review_dir=None):
         )
     if event["status"] != "passed" or proposal.get("status") != "review_required":
         return event
+    require(reviewer is None or (review_dir and callable(reviewer)))
     folder = state_path(root, "sdk-events", digest(str(root)))
 
     def stopped():
@@ -451,6 +452,20 @@ def _prepare(root, event, review_dir=None):
 
         result["review_checkout"] = sdk_integration.stage_review(root, result, review_dir, stopped)
         result["review_packet"] = sdk_review_packet.packet(result)
+        if reviewer is not None:
+
+            def guard():
+                from ozagia.core.media_delivery import git
+
+                require(
+                    not stopped()
+                    and not any(
+                        os.path.lexists(p) for p in git_inputs(root) if p.name in ("STOP", "PAUSE")
+                    )
+                )
+                require(git(root, "rev-parse", "HEAD").decode().strip() == event["revision"])
+
+            result["advisory"] = sdk_review_packet.advisory(result, reviewer, guard)
     return dict(event, prepared=result)
 
 
@@ -539,6 +554,7 @@ def _listen(
     *,
     prepare=False,
     review_dir=None,
+    reviewer=None,
     discover=False,
     hosted=None,
     os_ci=None,
@@ -549,7 +565,7 @@ def _listen(
             raise ValueError("expected one wake per line")
         result = wake(root, **options)
         if prepare:
-            result = _prepare(root, result, review_dir)
+            result = _prepare(root, result, review_dir, reviewer)
         if discover:
             result = _discover(root, result, hosted)
         if os_ci:
@@ -659,6 +675,7 @@ def _watch(
     ozagia=None,
     prepare=False,
     review_dir=None,
+    reviewer=None,
     discover=False,
     hosted=None,
     os_ci=None,
@@ -753,7 +770,7 @@ def _watch(
                                 else wake(root)
                             )
                             if prepare:
-                                result = _prepare(root, result, review_dir)
+                                result = _prepare(root, result, review_dir, reviewer)
                             if discover:
                                 result = _discover(root, result, hosted)
                             if os_ci:
