@@ -74,13 +74,22 @@ ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state
 for the first run; reuse it on restart. The local mock registry assigns each
 worker one role. Separate processes use SDK leases to project reviewed Git
-paths, run the 12 pinned role tests in a network-isolated Linux sandbox, then
+paths, run the pinned role tests in a network-isolated Linux sandbox, then
 compare the saved push capture. The Worklist records selections and parent
 results. Reopening rechecks the inputs without repeating completed jobs.
 STOP or PAUSE in either directory holds work. Inspect interrupted records
 before retrying. The mock registry is only for local evidence; controller
 labels are simulated. No portfolio acceptance, membership grant, production
 identity, network access or SDK checkout write is required.
+
+Append `--reverse-case` with a fresh private directory for the original
+12-test SDK tree. The writer derives the reviewer-first case from the
+existing author-first case. The reviewer runs the baseline and candidate,
+then requires the new case to fail against a disposable negative control.
+The final worker checks patch application and byte-identical rollback in
+scratch space and leaves `sdk-review.patch` for supervised integration.
+The normal read-only mode also recognizes the exact reviewed 13-test blob.
+The candidate never inherits the base revision's CI result.
 
 For later tracking revisions, `python -IB -m ozagia.core.sdk_role_retention STATE`
 checks ancestry from the reviewed renewal merge and compares exact Git blob

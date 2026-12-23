@@ -88,10 +88,11 @@ def leased(folder, role, stopped, operation):
         leases.release(receipt, request_id=uuid.uuid4().hex)
 
 
-def sdk_tests(state, revision):
+def sdk_tests(state, revision, *, candidate=None, control=False):
     repo = retention.sdk_tip.tracking(state).parents[4]
     git = retention.migration_delivery.original
-    retention.compare(repo, revision)
+    files = retention.compare(repo, revision)["files"]
+    expanded = files[retention.TEST_PATH] == retention.REVERSE_TEST
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp)
         pkg = src / "ozma_sdk"
@@ -99,9 +100,17 @@ def sdk_tests(state, revision):
         (pkg / "__init__.py").touch()
         for name in ("delta_ledger.py", "delta_role_lease.py"):
             (pkg / name).write_bytes(git(repo, "show", revision + ":python/ozma_sdk/" + name))
-        (src / "test_delta_role_lease.py").write_bytes(
-            git(repo, "show", revision + ":conformance/suites/python/test_delta_role_lease.py")
+        original = git(
+            repo, "show", revision + ":conformance/suites/python/test_delta_role_lease.py"
         )
+        (src / "test_delta_role_lease.py").write_bytes(original if candidate is None else candidate)
+        if control:
+            module = pkg / "delta_role_lease.py"
+            raw = module.read_bytes()
+            require(raw.count(b"if role in pair:") == 1)
+            module.write_bytes(
+                raw.replace(b"if role in pair:", b'if role in pair and role != "author":')
+            )
         result = subprocess.run(
             [
                 "bwrap",
@@ -132,23 +141,34 @@ def sdk_tests(state, revision):
                 "-m",
                 "unittest",
                 "-v",
-                "test_delta_role_lease",
+                "test_delta_role_lease.RoleTests.test_checker_then_writer_after_release"
+                if control
+                else "test_delta_role_lease",
             ],
             env={"PATH": "/usr/bin"},
             capture_output=True,
             timeout=40,
         )
         log = result.stderr.decode()
+        if control:
+            require(
+                result.returncode == 1
+                and "FAIL: test_checker_then_writer_after_release" in log
+                and "PermissionError not raised" in log
+                and "FAILED (failures=1)" in log
+            )
+            return True
         passed = sorted(line.split()[0] for line in log.splitlines() if line.endswith(" ... ok"))
+        count = 13 if candidate is not None or expanded else 12
         require(
             result.returncode == 0
-            and len(set(passed)) == len(passed) == 12
+            and len(set(passed)) == len(passed) == count
             and log.strip().endswith("OK")
         )
         return dict(revision=revision, passed=passed)
 
 
-def stage(folder, state, capture, plan, pin):
+def stage(folder, state, capture, plan, pin, *, reverse=False):
     require(not folder.is_relative_to(state) and not state.is_relative_to(folder))
 
     def stopped():
@@ -195,16 +215,31 @@ def stage(folder, state, capture, plan, pin):
         )
         return report
 
-    parents = []
-    for role, callback in [
+    stages = [
         ("writer", lambda: retention.reconcile(state)),
         ("review", lambda: sdk_tests(state, rev)),
         ("designation", compare),
-    ]:
+    ]
+    inputs = [observation["record"], rev, pin, digest(Path(__file__).read_text())]
+    parents = []
+    if reverse:
+        from . import sdk_reverse_case as case
+
+        compare()
+        require(observation["files"] == retention.FILES)
+        inputs.append(digest(Path(case.__file__).read_text()))
+
+        def action(role):
+            return case.run(
+                role, folder, state, rev, stopped, [work.results[k]["value"] for k in parents]
+            )
+
+        stages = [(r, lambda r=r: action(r)) for r in ROLES]
+    for role, callback in stages:
         key = work.add(
             "ozma-sdk",
             "mock-sdk-" + role,
-            [observation["record"], rev, pin, digest(Path(__file__).read_text())],
+            inputs,
             lambda: leased(folder, role, stopped, callback),
             heavy=True,
             parents=parents,
@@ -220,11 +255,14 @@ def stage(folder, state, capture, plan, pin):
         )
         parents.append(key)
     require(not work.execute() and not stopped() and retention.reconcile(state) == observation)
-    require(
-        work.results[parents[0]]["value"] == observation
-        and work.results[parents[-1]]["value"] == compare()
-        and not stopped()
-    )
+    if reverse:
+        case.reopen(folder, [work.results[k]["value"] for k in parents])
+    else:
+        require(
+            work.results[parents[0]]["value"] == observation
+            and work.results[parents[-1]]["value"] == compare()
+        )
+    require(not stopped())
     print(
         json.dumps(
             dict(
@@ -239,6 +277,9 @@ def stage(folder, state, capture, plan, pin):
 
 
 if __name__ == "__main__":
+    reverse = "--reverse-case" in sys.argv
+    if reverse:
+        sys.argv.remove("--reverse-case")
     folder, state, capture, plan = map(Path, sys.argv[1:5])
     pin = sys.argv[5]
     require(
@@ -256,7 +297,16 @@ if __name__ == "__main__":
         os.environ["OZAGIA_MOCK_START_MS"] = str(time.time_ns() // 1000000)
         for _ in range(4):
             child = subprocess.run(
-                [sys.executable, "-IB", "-m", MODULE, *sys.argv[1:], str(fd)], pass_fds=(fd,)
+                [
+                    sys.executable,
+                    "-IB",
+                    "-m",
+                    MODULE,
+                    *sys.argv[1:],
+                    str(fd),
+                    *(["--reverse-case"] if reverse else []),
+                ],
+                pass_fds=(fd,),
             )
             if child.returncode == 0:
                 break
@@ -265,4 +315,4 @@ if __name__ == "__main__":
             raise RuntimeError("work did not drain")
     else:
         require(os.path.samestat(os.fstat(int(sys.argv[6])), folder.stat()))
-        sys.exit(0 if stage(folder, state, capture, plan, pin) else 10)
+        sys.exit(0 if stage(folder, state, capture, plan, pin, reverse=reverse) else 10)

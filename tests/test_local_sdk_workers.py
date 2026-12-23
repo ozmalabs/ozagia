@@ -29,6 +29,37 @@ def test_local_role_exclusion(folder):
     assert checked["agent"] == "mock.review" and checked["acceptance"] is None
 
 
+def test_private_candidate_and_rollback(folder, monkeypatch):
+    from ozagia.integrations.ozma import sdk_reverse_case as case
+
+    base = b"""class RoleTests:
+    def test_writer_and_checker_conflict_survives_restart_and_aliases(self):
+        self.claim("author", "reviewer")
+
+    def test_revision_replay_and_takeover(self):pass
+"""
+    monkeypatch.setattr(m.retention.sdk_tip, "tracking", lambda _: folder / "a/b/c/d/e")
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: base)
+    calls = []
+
+    def test(state, rev, *, candidate=None, control=False):
+        calls.append((candidate is not None, control))
+        if candidate:
+            assert b'self.claim("reviewer", "author")' in candidate
+        return True if control else dict(passed=["a", case.CASE] if candidate else ["a"])
+
+    monkeypatch.setattr(m, "sdk_tests", test)
+    rows = []
+    for role in m.ROLES:
+        rows.append(case.run(role, folder, None, "b" * 40, lambda: False, rows))
+    case.reopen(folder, rows)
+    assert calls == [(False, False), (True, False), (True, True)]
+    assert rows[-1]["rollback"] == case.checksum(base) and not rows[-1]["integrated"]
+    (folder / "sdk-review.patch").write_bytes(b"changed")
+    with pytest.raises(PermissionError):
+        case.reopen(folder, rows)
+
+
 @pytest.mark.parametrize("fault", ["none", "failure", "pause", "changed"])
 def test_local_restart(folder, monkeypatch, fault):
     state = folder.parent / "state"

@@ -8,6 +8,8 @@ from ozagia.core import consumer_intake, migration_delivery, sdk_tip, sdk_tracki
 from ozagia.core.sdk_tracking_ci import RENEWAL
 from ozagia.core.work_generation import digest
 
+TEST_PATH = "conformance/suites/python/test_delta_role_lease.py"
+REVERSE_TEST = "b385d7a7c8358a02996ca00ec02165e4f7a6b140"
 FILES = {
     "conformance/candidates/role-lease-v1.schema.json": "69e5efbc8fa1b10de7b41adc4cd03c52a6fe91eb",
     "conformance/suites/python/test_delta_role_lease.py": "52eddf9bc016c91d8e8962f56b9690a254aa1408",
@@ -23,14 +25,21 @@ def compare(repo, revision):
     git = migration_delivery.original
     git(repo, "merge-base", "--is-ancestor", RENEWAL, revision)
     paths = sorted(FILES)
-    expected = b"".join(f"100644 blob {FILES[path]}\t{path}\0".encode() for path in paths)
+    files = dict(FILES)
+
+    def expected():
+        return b"".join(f"100644 blob {files[path]}\t{path}\0".encode() for path in paths)
+
     for commit in dict.fromkeys((RENEWAL, revision)):
-        if git(repo, "ls-tree", "-rz", commit, "--", *paths) != expected:
+        actual = git(repo, "ls-tree", "-rz", commit, "--", *paths)
+        if actual != expected() and commit != RENEWAL and TEST_PATH in files:
+            files[TEST_PATH] = REVERSE_TEST
+        if actual != expected():
             raise ValueError("role lease file or mode changed")
     return dict(
         baseline=RENEWAL,
         revision=revision,
-        files=dict(FILES),
+        files=files,
         scope="five SDK Git paths only",
         retained=True,
         candidate_ci=None,
