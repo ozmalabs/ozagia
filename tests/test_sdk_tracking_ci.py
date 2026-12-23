@@ -56,7 +56,20 @@ def test_role_lease_has_distinct_reviewed_workflow_set(monkeypatch):
         with pytest.raises(ValueError, match='scope'):
             ci.inspect(changed, tracking=ci.ROLE_LEASE)
 
-@pytest.mark.parametrize('revision', [ci.REVISION, ci.SUCCESSOR, ci.ROLE_LEASE])
+def test_renewal_requires_distinct_capture_even_for_same_job_inventory(monkeypatch):
+    original, previous = ci.reviewed(ci.ROLE_LEASE)
+    current, renewal = ci.reviewed(ci.RENEWAL)
+    assert original != current
+    assert set(previous) == set(renewal)
+    for name, (workflow, run, jobs) in renewal.items():
+        assert (workflow, jobs) == (previous[name][0], previous[name][2])
+        assert run == ci.RENEWAL_RUNS[name] != previous[name][1]
+    rows = [dict(databaseId=n) for n in sorted(ci.ROLE_RUNS.values())]
+    monkeypatch.setattr(ci, 'ROLE_CAPTURE', ci.digest(rows))
+    with pytest.raises(ValueError, match='changed'):
+        ci.inspect(rows, tracking=ci.RENEWAL)
+
+@pytest.mark.parametrize('revision', [ci.REVISION, ci.SUCCESSOR, ci.ROLE_LEASE, ci.RENEWAL])
 @pytest.mark.parametrize("fault", ["none", "stale", "packet", "capture", "ref", "comparison", "rotation"])
 def test_reconcile_reopens_host_evidence(monkeypatch, tmp_path, fault, revision):
     state = tmp_path / "rounds"

@@ -42,11 +42,20 @@ ROLE_RUNS = {
     'Core draft conformance': 51205939367,
 }
 
+RENEWAL = '1de942920c8955a27891b2d24f04dac8a2319a7e'
+RENEWAL_CAPTURE = 'ca5a31a526affca2a63ac5192651ad59a1676409f80bc6d68d845eddb506ba89'
+RENEWAL_RUNS = {
+    'Controller HTTP snapshot': 51210980675,
+    'Protocol compatibility': 51210980735,
+    'Core draft conformance': 51210980769,
+}
+
 def reviewed(tracking):
-    if tracking == ROLE_LEASE:
-        return ROLE_CAPTURE, {
+    if tracking in (ROLE_LEASE, RENEWAL):
+        capture, runs = (ROLE_CAPTURE, ROLE_RUNS) if tracking == ROLE_LEASE else (RENEWAL_CAPTURE, RENEWAL_RUNS)
+        return capture, {
             name: (WORKFLOWS[name][0], number, WORKFLOWS[name][2])
-            for name, number in ROLE_RUNS.items()
+            for name, number in runs.items()
         }
     if tracking == REVISION:
         return CAPTURE, WORKFLOWS
