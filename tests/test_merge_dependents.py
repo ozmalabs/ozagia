@@ -1,5 +1,91 @@
+import shutil
 import pytest
 from ozagia.integrations.ozma import merge_dependents as m
+
+
+@pytest.mark.skipif(
+    not all(shutil.which(c) for c in ("inotifywait", "setpriv")),
+    reason="Linux event tools required",
+)
+@pytest.mark.parametrize(
+    "fault", ["none", "present", "paused", "changed", "os_hold", "unavailable", "timeout"]
+)
+def test_publication_return(tmp_path, monkeypatch, fault):
+    from contextlib import contextmanager
+    from ozagia.core.bootstrap_review import PAIR
+    import threading
+
+    state = tmp_path / "state"
+    root = tmp_path / "sdk"
+    state.mkdir()
+    root.mkdir()
+    (root / ".ozagia").mkdir()
+    plan = tmp_path / "plan"
+    plan.touch()
+    base = "a" * 40
+    monkeypatch.setattr(m, "original", lambda *args: base.encode())
+    calls = []
+    ready = threading.Event()
+    checks = []
+
+    def checkpoint():
+        checks.append(1)
+        if len(checks) == 2:
+            ready.set()
+
+    def publish():
+        if ready.wait(5) and fault != "timeout":
+            (state / ("PAUSE" if fault == "paused" else PAIR)).touch()
+
+    if fault == "present":
+        (state / PAIR).touch()
+    if fault == "timeout":
+        import select
+
+        original = select.select
+        monkeypatch.setattr(
+            select, "select", lambda r, w, x, t: ([], [], []) if t > 10 else original(r, w, x, t)
+        )
+    worker = threading.Thread(target=publish)
+    worker.start()
+
+    @contextmanager
+    def capacity():
+        assert (state / PAIR).exists()
+        calls.append("lock")
+        yield
+
+    match = dict(revision="b" * 40)
+    monkeypatch.setattr(m, "compare_integration", lambda *args: {} if fault == "changed" else match)
+
+    def hosted(*args):
+        calls.append("read")
+        if fault == "unavailable":
+            raise m.PublicationUnavailable()
+        return dict(verified=True)
+
+    monkeypatch.setattr(m, "hosted_comparison", hosted)
+    holds = {"sdk_hosted": dict(reason="PublicationUnavailable")}
+    if fault == "os_hold":
+        holds["os_pull_request"] = {"status": "held"}
+    previous = dict(status="held", holds=holds, checks=dict(sdk_integration=match, prepared={}))
+    row = m.resume_hosted(
+        previous, ((root, base), None, None), (state, plan, "pin"), checkpoint, capacity, set()
+    )
+    worker.join(6)
+    assert "sdk_hosted" in previous["holds"] and "sdk_hosted" not in previous["checks"]
+    assert row["status"] == ("passed" if fault in ("none", "present") else "held")
+    assert calls == (
+        []
+        if fault in ("paused", "timeout")
+        else ["lock"]
+        if fault == "changed"
+        else ["lock", "read"]
+    )
+    if fault == "timeout":
+        assert row["holds"]["sdk_hosted"]["reason"] == "TimeoutError"
+    if fault == "os_hold":
+        assert list(row["holds"]) == ["os_pull_request"]
 
 
 @pytest.mark.parametrize(
@@ -84,6 +170,7 @@ def test_os_workflows_remain_distinct(tmp_path, monkeypatch, fault):
         "unmatched",
         "authority",
         "missing_pair",
+        "missing_wrong_pin",
         "replaced_pair",
     ],
 )
@@ -93,7 +180,7 @@ def test_sdk_hosted_comparison(tmp_path, monkeypatch, fault):
 
     state = tmp_path / "state"
     state.mkdir()
-    if fault != "missing_pair":
+    if fault not in ("missing_pair", "missing_wrong_pin"):
         (state / PAIR).touch()
     plan = tmp_path / "plan"
     plan.write_text("data")
@@ -127,6 +214,9 @@ def test_sdk_hosted_comparison(tmp_path, monkeypatch, fault):
         )
 
     monkeypatch.setattr(sdk_tracking_ci, "hosted", hosted)
+    if fault in ("missing_pair", "replaced_pair"):
+        plan.write_text("{}")
+        monkeypatch.setattr(sdk_tracking_ci, "reviewed_input", lambda *args: None)
 
     def run():
         return m.hosted_comparison(match, (state, plan, "pin"), lambda: None)
@@ -138,13 +228,19 @@ def test_sdk_hosted_comparison(tmp_path, monkeypatch, fault):
             and row["tree"] == match["tree"]
             and row["private_commit"] == "c" * 40
         )
+    elif fault == "missing_wrong_pin":
+        with pytest.raises(ValueError) as error:
+            run()
+        assert not isinstance(error.value, m.PublicationUnavailable)
     elif fault in ("missing_pair", "replaced_pair"):
         with pytest.raises(m.PublicationUnavailable):
             run()
     else:
         with pytest.raises(PermissionError):
             run()
-    assert len(calls) == int(fault not in ("paused", "unmatched", "missing_pair"))
+    assert len(calls) == int(
+        fault not in ("paused", "unmatched", "missing_pair", "missing_wrong_pin")
+    )
 
 
 @pytest.mark.parametrize(

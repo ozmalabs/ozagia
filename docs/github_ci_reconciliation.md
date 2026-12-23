@@ -115,6 +115,14 @@ local OS revision. Each event is reported separately in `dependents.checks.os_ru
 A cancelled PR job holds `os_pull_request` even if the push passed. The
 observer still checks the other event and retains all completed work.
 
+`--wait-publication` with `--sdk-hosted` emits an intermediate held result
+when the portfolio evidence pair is temporarily absent or replaced. The
+observer retains the tracking checkout and releases shared capacity while
+waiting up to 30 minutes for a filesystem event. It then reacquires capacity and SDK ownership,
+checks the private candidate again and retries only the hosted comparison
+once. Other holds remain in the final result. A wrong plan pin does not
+trigger this wait. STOP or PAUSE interrupts the wait.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one

@@ -33,6 +33,7 @@ def observe(
     sdk_integration=None,
     sdk_hosted=None,
     os_runs=(),
+    wait_publication=False,
 ):
     require(
         not (save_tests and replay_tests is not None)
@@ -256,7 +257,25 @@ def observe(
                     )
                 checkpoint()
                 result = dict(result, dependents=dependent)
-            return dict(result, tracking_ref=REF)
+        if (
+            wait_publication
+            and sdk_hosted
+            and dependents
+            and result["dependents"].get("holds", {}).get("sdk_hosted", {}).get("reason")
+            == "PublicationUnavailable"
+        ):
+            from .merge_dependents import resume_hosted
+
+            if on_capture is not None:
+                on_capture(dict(result, tracking_ref=REF))
+            result = dict(
+                result,
+                dependents=resume_hosted(
+                    result["dependents"], dependents, sdk_hosted, checkpoint, capacity, dirs
+                ),
+            )
+            checkpoint()
+        return dict(result, tracking_ref=REF)
 
 
 if __name__ == "__main__":
@@ -313,7 +332,14 @@ if __name__ == "__main__":
         action="append",
         default=[],
     )
+    parser.add_argument(
+        "--wait-publication",
+        action="store_true",
+        help="emit the publication hold and wait for one SDK evidence return",
+    )
     args = parser.parse_args()
+    if args.wait_publication and not args.sdk_hosted:
+        parser.error("--wait-publication requires --sdk-hosted")
     events = [row[1] for row in args.os_ci]
     if events and (
         not args.dependent_ozmaos
@@ -351,6 +377,7 @@ if __name__ == "__main__":
         sdk_integration=args.sdk_integration,
         sdk_hosted=args.sdk_hosted,
         os_runs=args.os_ci,
+        wait_publication=args.wait_publication,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
         replay_tests=args.replay_tests,
