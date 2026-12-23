@@ -3,6 +3,74 @@ from ozagia.integrations.ozma import merge_dependents as m
 
 
 @pytest.mark.parametrize(
+    "fault", ["none", "present", "paused", "changed", "os_hold", "unavailable"]
+)
+def test_publication_return(tmp_path, monkeypatch, fault):
+    from contextlib import contextmanager
+    from ozagia.core.bootstrap_review import PAIR
+    import threading
+
+    state = tmp_path / "state"
+    root = tmp_path / "sdk"
+    state.mkdir()
+    root.mkdir()
+    (root / ".ozagia").mkdir()
+    plan = tmp_path / "plan"
+    plan.touch()
+    base = "a" * 40
+    monkeypatch.setattr(m, "original", lambda *args: base.encode())
+    calls = []
+    ready = threading.Event()
+    checks = []
+
+    def checkpoint():
+        checks.append(1)
+        if len(checks) == 2:
+            ready.set()
+
+    def publish():
+        if ready.wait(5):
+            (state / ("PAUSE" if fault == "paused" else PAIR)).touch()
+
+    if fault == "present":
+        (state / PAIR).touch()
+    worker = threading.Thread(target=publish)
+    worker.start()
+
+    @contextmanager
+    def capacity():
+        assert (state / PAIR).exists()
+        calls.append("lock")
+        yield
+
+    match = dict(revision="b" * 40)
+    monkeypatch.setattr(m, "compare_integration", lambda *args: {} if fault == "changed" else match)
+
+    def hosted(*args):
+        calls.append("read")
+        if fault == "unavailable":
+            raise m.PublicationUnavailable()
+        return dict(verified=True)
+
+    monkeypatch.setattr(m, "hosted_comparison", hosted)
+    holds = {"sdk_hosted": dict(reason="PublicationUnavailable")}
+    if fault == "os_hold":
+        holds["os_pull_request"] = {"status": "held"}
+    previous = dict(status="held", holds=holds, checks=dict(sdk_integration=match, prepared={}))
+    row = m.resume_hosted(
+        previous, ((root, base), None, None), (state, plan, "pin"), checkpoint, capacity, set()
+    )
+    worker.join(6)
+    assert "sdk_hosted" in previous["holds"] and "sdk_hosted" not in previous["checks"]
+    assert row["status"] == ("passed" if fault in ("none", "present") else "held")
+    assert calls == (
+        [] if fault == "paused" else ["lock"] if fault == "changed" else ["lock", "read"]
+    )
+    if fault == "os_hold":
+        assert list(row["holds"]) == ["os_pull_request"]
+
+
+@pytest.mark.parametrize(
     "fault",
     ["none", "cancelled", "wrong_event", "missing", "paused", "duplicate", "wrong_revision"],
 )

@@ -151,6 +151,93 @@ def hosted_comparison(match, coordinates, guard):
     )
 
 
+def resume_hosted(dependent, targets, coordinates, checkpoint, capacity, directories):
+    """Wait without capacity; recheck the retained candidate before one readback."""
+    import select
+    from ozagia.core.bootstrap_review import PAIR
+    from ozagia.core.consumer_intake import InputChanged
+
+    holds = dependent["holds"].copy()
+    require(holds["sdk_hosted"]["reason"] == "PublicationUnavailable")
+    event = dependent["checks"]
+    state, plan = (Path(p).absolute() for p in coordinates[:2])
+    try:
+        root, check_sdk = pinned(targets[0])
+        watched = set(directories) | {state, state.parent, plan.parent, root, root / ".ozagia"}
+        identities = {d: d.lstat() for d in watched}
+
+        def check():
+            checkpoint()
+            check_sdk()
+            for d, identity in identities.items():
+                require(d.resolve(strict=True) == d and os.path.samestat(identity, d.lstat()))
+                require(not any(os.path.lexists(d / name) for name in ("STOP", "PAUSE")))
+
+        check()
+        with subprocess.Popen(
+            [
+                "setpriv",
+                "--pdeathsig",
+                "TERM",
+                "--",
+                "inotifywait",
+                "-m",
+                "-e",
+                "close_write,moved_to,moved_from,delete,create,move_self,delete_self",
+                "--format",
+                "%e",
+                "--",
+                *sorted(watched),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env={"PATH": "/usr/bin", "LC_ALL": "C"},
+            bufsize=0,
+        ) as proc:
+            try:
+                for _ in range(2):
+                    require(select.select([proc.stderr], [], [], 10)[0])
+                    line = proc.stderr.readline()
+                require(line.strip() == b"Watches established.")
+                check()
+                while not os.path.lexists(state / PAIR):
+                    notice = proc.stdout.readline()
+                    require(notice and b"SELF" not in notice)
+                    check()
+            finally:
+                proc.terminate()
+        with capacity(), sdk_events.owner(root):
+            check()
+            previous = event["sdk_integration"]
+            require(
+                compare_integration(root, event["prepared"], previous["revision"], check)
+                == previous
+            )
+            report = hosted_comparison(previous, coordinates, check)
+            check()
+            for key, target in zip(("media", "ozmaos"), targets[1:]):
+                if target and key not in holds:
+                    pinned(target)
+            event = dict(event, sdk_hosted=report)
+            del holds["sdk_hosted"]
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        InputChanged,
+        subprocess.SubprocessError,
+    ) as exc:
+        holds["sdk_hosted"] = dict(holds["sdk_hosted"], reason=type(exc).__name__)
+    return dict(
+        dependent,
+        checks=event,
+        holds=holds,
+        status="held" if holds else "passed",
+        publication_retry=True,
+    )
+
+
 def run(
     merged,
     sdk,
