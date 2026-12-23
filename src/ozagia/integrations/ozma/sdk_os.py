@@ -12,6 +12,7 @@ from ozagia.core.work_generation import digest
 from .local_authority import require
 
 ARCHIVES = {
+    "0d879871937b4de7c5b9df5a6954941da327e02b": "20e2014468fbfe6e2fdce872e2d74c30d1990e8548b7669b35b1504c47ca3429",
     "1da5b9ded9f70c75550bde097b1197d097ee3444": "45742d94209784e16d2096a6a6e391b79c6725a2ec55d8a266e1327cfb2df12d",
     "110e4f1b938ee2f9d9baaf0c1a6a77eeec9fef0f": "622cd31beccc9caee415a9ee9020e5ec362498e9c8f9ea8130f19f853ed8244e",
     "abce6d2217cf005fbf791e352fbb00de29210483": "c3a2cda145e4fd21fd68a3d4379a43bd0b42521aa3abdf8948a1577acd26dc48",
