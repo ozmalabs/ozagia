@@ -137,7 +137,8 @@ separately. Results describe the isolated test server only.
 ozagia check --sdk-roles --watch --media ../ozma --ozmaos ../ozmaos
 ```
 
-The OS check recognizes the reviewed `110e4f1b`, `abce6d22` and `1da5b9de` archives.
+The OS check recognizes the reviewed `110e4f1b`, `abce6d22`, `1da5b9de`
+and `0d879871` archives.
 It uses the local stable Rust toolchain, cached Cargo registry and one build
 job in a network-isolated sandbox. It verifies all 14 test identities and
 the complete test summary. OS STOP, PAUSE or a different revision holds the
@@ -215,6 +216,49 @@ returns `local` and `hosted` evidence together. If hosted evidence is
 unavailable or mismatched, exit 2 preserves the local result with a held
 status. A retry reuses completed local jobs and reads hosted state afresh.
 The rehearsal writes only to the checkout's default `.ozagia` directory.
+
+For the caller-isolation rehearsal, a trusted Python host may supply
+`joined(..., review=callback)`. The callback receives the SDK checkout,
+parent revision, proposal, candidate tree and a stop guard. It must verify
+the parent, product digest and tree and return those as `base`, `product`
+and `tree` with `verified=True` before the private ref can advance. On
+resume after advancement it receives `None` for the proposal and must reopen
+the previous assessment. The host supplies the verifier and is responsible
+for its independence. An assessment is technical evidence only. No callback
+is loaded from checkout data, and the CLI never grants publication rights.
+
+After verifying caller isolation, the storage worker checks whether the
+supplement detects omission of media type from the retry comparison. When
+the existing tests miss it, `proposal.followup` contains a test-only diff.
+The test changes only the media type and repeats the original request after
+the conflict. On the matching successor, the worker reruns the control and
+compares the file, Git tree and parent evidence with the saved proposal.
+
+`sdk_integration.prepare_storage(root, review=callback, stopped=predicate)`
+lets a trusted host turn a pending event proposal into a private commit.
+The callback independently checks the proposed patch before the commit is
+created. The worker checks the parent, file and tree, stages the result in a
+private repository under `.ozagia/sdk-candidates`, then runs the integration
+and rollback rehearsal there. The repository has no remote and borrows the
+source object database. Restart checks the stored assessment and reuses the
+same commit. Keep this local state private and trusted. The callback supplies
+technical evidence only. Publication remains a separate coordinator action.
+
+For a local run without a host callback, in a trusted SDK checkout use:
+
+```sh
+ozagia check --sdk-roles --watch --prepare-storage
+```
+
+`--events` supports the same option. For a pending caller-isolation or
+media-type proposal a separate Python process reconstructs the candidate,
+checks the reviewed file identities, runs the receipt and supplement tests,
+and compares the old and new suites against its own fault. Only the new
+test may fail under that fault. The listener creates a private commit and
+rehearses integration and rollback. `prepared` includes the commit and
+technical assessment. A checkout already containing both changes needs no
+candidate. Built-in verification is cached separately from custom callbacks.
+Both processes use the same local account; neither supplies project approval.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

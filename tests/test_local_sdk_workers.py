@@ -175,8 +175,9 @@ with owner(sys.argv[1], standby=True):
             proc.wait()
 
 
+@pytest.mark.parametrize("retry", [False, True])
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
-def test_isolation_event_chain(tmp_path, monkeypatch, fault):
+def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
     import difflib
     from ozagia.integrations.ozma import sdk_events as events, storage_isolation as iso
 
@@ -205,10 +206,18 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
         assert command == "diff"
         return iso.TARGET.encode() + b"\0"
 
+    test = iso.MEDIA_TEST if retry else iso.TEST
+
     def propose(*args):
+        result = proposal()
+        if retry:
+            return dict(status="verified", revision=rev, followup=result)
+        return result
+
+    def proposal():
         row = dict(
             revision=rev,
-            detected=[iso.TEST],
+            detected=[test],
             product=iso.case.checksum(product.encode()),
             acceptance=None,
         )
@@ -216,7 +225,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
             return dict(
                 row,
                 status="review_required",
-                passed=[iso.TEST],
+                passed=[test],
                 candidate_tree=head if fault != "tree" else parent,
                 preview=patch,
                 dispatch_authorized=False,
@@ -242,7 +251,12 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
     monkeypatch.setattr(
         events,
         "storage_check",
-        lambda *_: dict(status="passed", revision=rev, tests=["one", "two", iso.TEST]),
+        lambda *_: dict(
+            status="passed",
+            revision=rev,
+            tests=["one", "two", test],
+            files={iso.TARGET: iso.MEDIA_BLOB if retry and rev == head else iso.EXPANDED},
+        ),
     )
     monkeypatch.setattr(iso, "propose", propose)
     if fault == "media":
@@ -389,6 +403,108 @@ def test_consumer_handoff(tmp_path):
         run("takeover")
 
 
+@pytest.mark.parametrize("kind", ["direct", "followup", "done", "held"])
+def test_event_preparation(tmp_path, monkeypatch, kind):
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    from ozagia.integrations.ozma import sdk_events, sdk_integration, sdk_storage_verifier
+
+    proposal = dict(status="review_required")
+    if kind != "direct":
+        proposal = dict(
+            status="verified", followup=proposal if kind != "done" else dict(status="verified")
+        )
+    event = dict(status="held" if kind == "held" else "passed", proposal=proposal)
+
+    def prepare(root, **kwargs):
+        assert root == tmp_path and kwargs["review"] is sdk_storage_verifier.review
+        assert kwargs["event"] is event
+        folder = sdk_events.state_path(root, "sdk-events", sdk_events.digest(str(root)))
+        folder.mkdir(parents=True, exist_ok=True)
+        assert not kwargs["stopped"]()
+        (folder / "PAUSE").touch()
+        assert kwargs["stopped"]()
+        return "private"
+
+    monkeypatch.setattr(sdk_integration, "_prepare_owned", prepare)
+    result = sdk_events._prepare(tmp_path, event)
+    assert result == (event if kind in ("held", "done") else dict(event, prepared="private"))
+
+
+@pytest.mark.parametrize("count", [9, 10])
+def test_storage_verifier_rejects_changed_model(count):
+    from ozagia.integrations.ozma import sdk_storage_verifier as verifier
+
+    for source in (b"", b"if key in self.receipts:\nif content != original:\n" * 2):
+        with pytest.raises(PermissionError):
+            verifier.control(source, count)
+
+
+def test_private_storage_candidate(tmp_path, monkeypatch):
+    import difflib
+    from ozagia.integrations.ozma import sdk_integration as job, storage_isolation as iso
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+
+    def git(*args):
+        return job.git(tmp_path, *args).decode().strip()
+
+    git("init", "-q", "--template=")
+    path = tmp_path / iso.TARGET
+    path.parent.mkdir(parents=True)
+    old = job.storage_product() + iso.ADDITION
+    path.write_text(old)
+    git("add", iso.TARGET)
+    git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    new = old + iso.MEDIA_CASE
+    patch = "".join(
+        difflib.unified_diff(
+            old.splitlines(True), new.splitlines(True), "a/" + iso.TARGET, "b/" + iso.TARGET
+        )
+    )
+    candidate = job.storage_candidate(tmp_path, base)
+    proposal = dict(candidate, revision=base, preview=patch, status="review_required")
+    monkeypatch.setattr(
+        job.sdk_events,
+        "wake",
+        lambda *_: dict(
+            status="passed",
+            revision=base,
+            storage=dict(status="passed"),
+            proposal=dict(status="verified", followup=proposal),
+        ),
+    )
+
+    def rehearsal(repo, check_owner):
+        check_owner(None)
+        assert job.git(repo, "show", "HEAD:" + iso.TARGET) == new.encode()
+        assert not job.git(repo, "remote")
+        return dict(
+            status="passed",
+            revision=job.git(repo, "rev-parse", "HEAD").decode().strip(),
+            readback=dict(integrated_tree=candidate["candidate_tree"]),
+        )
+
+    monkeypatch.setattr(job, "rehearse", rehearsal)
+
+    def prepare(review):
+        return job.prepare_storage(tmp_path, review=review, stopped=lambda: False)
+
+    good = dict(
+        verified=True, base=base, product=candidate["product"], tree=candidate["candidate_tree"]
+    )
+    for bad in (dict(good, verified=False), dict(good, base="other"), dict(good, approval=True)):
+        with pytest.raises(PermissionError):
+            prepare(lambda *_: bad)
+    assert not (tmp_path / ".ozagia/sdk-candidates" / base).exists()
+    first = prepare(lambda *_: good)
+    assert not first["reused"] and prepare(lambda *_: pytest.fail()) == dict(first, reused=True)
+    assert git("rev-parse", "HEAD") == base and path.read_text() == old
+    (tmp_path / ".ozagia/sdk-candidates" / base / "change.patch").write_text("wrong")
+    with pytest.raises(PermissionError):
+        prepare(lambda *_: pytest.fail())
+
+
 def test_consumer_source_drift(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import sdk_consumer as consumer
 
@@ -397,7 +513,10 @@ def test_consumer_source_drift(tmp_path, monkeypatch):
         consumer.check(tmp_path, "a" * 40, lambda: pytest.fail())
 
 
-@pytest.mark.parametrize("mode", ["role", "storage", "drift", "isolation", "wrong_proposal"])
+@pytest.mark.parametrize(
+    "mode",
+    ["role", "storage", "drift", "isolation", "wrong_proposal", "review_rejected", "reviewed"],
+)
 def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
     import subprocess
     from ozagia.integrations.ozma import sdk_integration as job
@@ -441,7 +560,7 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
             git("rev-parse", ":" + job.sdk_events.SUPPLEMENT)
             == "00ab5e78d5e2be99d3a215333ec5210c045ab8b9"
         )
-        if mode in ("isolation", "wrong_proposal"):
+        if mode in ("isolation", "wrong_proposal", "review_rejected", "reviewed"):
             from ozagia.integrations.ozma import storage_isolation
 
             git("commit", "-qm", "supplement")
@@ -473,7 +592,7 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
         current = job.git(root, "rev-parse", "HEAD").decode().strip()
         calls.append(current)
         if current == parent:
-            if mode in ("isolation", "wrong_proposal"):
+            if mode in ("isolation", "wrong_proposal", "review_rejected", "reviewed"):
                 return dict(
                     status="passed",
                     revision=parent,
@@ -481,7 +600,7 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
                     proposal=dict(
                         status="review_required",
                         candidate_tree=tree,
-                        product=product if mode == "isolation" else "wrong",
+                        product=product if mode != "wrong_proposal" else "wrong",
                     ),
                 )
             if mode != "role":
@@ -509,6 +628,42 @@ def test_private_rehearsal_resume(tmp_path, monkeypatch, mode):
         return original(repo, *args)
 
     monkeypatch.setattr(job, "git", strict_git)
+    if mode.startswith("review"):
+        attempts = []
+
+        def review(repo, base, proposal, observed, guard):
+            guard()
+            assert base == parent and observed == tree
+            attempts.append(proposal is None)
+            return dict(base=parent, tree=tree, product=product, verified=mode == "reviewed")
+
+        if mode == "review_rejected":
+            for field in ("base", "tree", "product"):
+
+                def mismatch(*args):
+                    result = dict(base=parent, tree=tree, product=product, verified=True)
+                    result[field] = "wrong"
+                    return result
+
+                with pytest.raises(PermissionError):
+                    job.rehearse(tmp_path, review=mismatch)
+            with pytest.raises(PermissionError):
+                job.rehearse(tmp_path, review=review)
+            (scratch,) = tmp_path.glob(".ozagia/sdk-rehearsals/*/scratch")
+            assert original(scratch, "rev-parse", "HEAD").decode().strip() == parent
+            assert calls == [parent] * 4
+        else:
+            with pytest.raises(InterruptedError):
+                job.rehearse(tmp_path, review=review)
+            with pytest.raises(PermissionError):
+                job.rehearse(
+                    tmp_path,
+                    review=lambda *_: dict(base=parent, tree=tree, product="wrong", verified=True),
+                )
+            assert calls == [parent, head]
+            assert job.rehearse(tmp_path, review=review)["assessment"]["verified"]
+            assert attempts == [False, True]
+        return
     if mode == "wrong_proposal":
         with pytest.raises(PermissionError):
             job.rehearse(tmp_path)

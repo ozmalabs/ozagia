@@ -138,12 +138,10 @@ def storage_check(root, revision, current):
         receipts.PATH: "45f537d5753855a76198470f05794911d537db40",
     }
     inventory = git(root, "ls-tree", "-rz", revision, "--", *sorted(expected))
-    expanded = (
-        git(root, "rev-parse", revision + ":" + supplement).decode().strip()
-        == storage_isolation.EXPANDED
-    )
-    if expanded:
-        expected[supplement] = storage_isolation.EXPANDED
+    blob = git(root, "rev-parse", revision + ":" + supplement).decode().strip()
+    additions = {storage_isolation.EXPANDED: 1, storage_isolation.MEDIA_BLOB: 2}
+    if blob in additions:
+        expected[supplement] = blob
     if inventory != b"".join(
         f"100644 blob {expected[p]}\t{p}\0".encode() for p in sorted(expected)
     ):
@@ -163,7 +161,7 @@ def storage_check(root, revision, current):
         modules = [receipts.MODULE, "test_storage_supplement"]
         baseline = run(modules)
         require(
-            baseline["count"] == 9 + int(expanded)
+            baseline["count"] == 9 + additions.get(blob, 0)
             and not any(baseline[k] for k in ("errors", "failures", "excluded"))
         )
         detected = {}
@@ -420,11 +418,32 @@ def listen(root, stream, **options):
         return _listen(checkout, stream, **options)
 
 
-def _listen(root, stream, **options):
+def _prepare(root, event):
+    from . import sdk_integration, sdk_storage_verifier
+
+    proposal = event.get("proposal") or {}
+    if proposal.get("status") == "verified":
+        proposal = proposal.get("followup") or {}
+    if event["status"] != "passed" or proposal.get("status") != "review_required":
+        return event
+    folder = state_path(root, "sdk-events", digest(str(root)))
+
+    def stopped():
+        return any(os.path.lexists(folder / name) for name in ("STOP", "PAUSE"))
+
+    result = sdk_integration._prepare_owned(
+        root, review=sdk_storage_verifier.review, stopped=stopped, event=event
+    )
+    return dict(event, prepared=result)
+
+
+def _listen(root, stream, *, prepare=False, **options):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
         result = wake(root, **options)
+        if prepare:
+            result = _prepare(root, result)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -466,7 +485,7 @@ def watch(root, *, standby=False, **options):
         return _watch(checkout, **options)
 
 
-def _watch(root, *, media=None, ozmaos=None, ozagia=None):
+def _watch(root, *, media=None, ozmaos=None, ozagia=None, prepare=False):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
 
@@ -556,6 +575,8 @@ def _watch(root, *, media=None, ozmaos=None, ozagia=None):
                                 if media is not None or ozmaos is not None or ozagia
                                 else wake(root)
                             )
+                            if prepare:
+                                result = _prepare(root, result)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)

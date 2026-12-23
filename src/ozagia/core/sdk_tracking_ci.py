@@ -281,7 +281,7 @@ def hosted(state, *, plan_path=None, pin=None, diagnose=False, check_local=None)
         return result
 
 
-def joined(root, state, *, plan_path=None, pin=None):
+def joined(root, state, *, plan_path=None, pin=None, review=None):
     """Keep successful local work even when a reviewed hosted capture is unavailable."""
     import os
     import subprocess
@@ -303,7 +303,7 @@ def joined(root, state, *, plan_path=None, pin=None):
     with sdk_events.owner(root) as checkout:
         revision = original(checkout, "rev-parse", "--verify", "HEAD").decode().strip()
         guard(revision)
-        local = sdk_integration.rehearse(checkout)
+        local = sdk_integration.rehearse(checkout, review=review, check_owner=guard)
         guard(revision)
         if (
             local["revision"] != revision
