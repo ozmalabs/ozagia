@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 from ozagia import check
+from ozagia.core import testing
 from ozagia.core.migration_delivery import original
 from ozagia.core.work_generation import digest
 from .local_authority import require
@@ -17,8 +18,10 @@ from .local_authority import require
 def follow(work, parent, revision, current, target):
     checkout, pin = target
     root = Path(checkout).resolve(strict=True)
+    planner = digest(Path(testing.__file__).read_bytes().hex())
 
     def guard():
+        require(digest(Path(testing.__file__).read_bytes().hex()) == planner)
         require(
             re.fullmatch("[0-9a-f]{40}", pin)
             and current() == revision
@@ -73,15 +76,19 @@ def follow(work, parent, revision, current, target):
             and result["integration"]["ozagia_source"] == "src/ozagia/__init__.py"
             and result["independent_review"] is False
         )
+        skipped = sorted(t["nodeid"] for t in result["tests"] if t["outcome"] == "skipped")
+        require(len(skipped) == result["counts"]["skipped"])
         ok = output.returncode == 0 and result["ok"] is True and result["counts"]["passed"] > 0
         return dict(
             status="passed" if ok else "held",
             revision=pin,
             base=result["integration"]["base"],
             counts=result["counts"],
+            skipped=skipped,
             selected=result["selection"]["selected_files"],
             warnings=result["selection"]["warnings"],
             verification="self-check",
+            planner=planner,
             independent_review=False,
             acceptance=None,
             dispatch_authorized=False,
@@ -96,6 +103,7 @@ def follow(work, parent, revision, current, target):
             pin,
             digest(Path(__file__).read_text()),
             digest(Path(check.__file__).read_text()),
+            planner,
         ],
         run,
         heavy=True,
@@ -107,4 +115,6 @@ def follow(work, parent, revision, current, target):
         key, dict(status="held", revision=pin, reason=work.records[key]["status"])
     )
     require(result["revision"] == pin)
+    if key in work.results:
+        require(result.get("planner") == planner)
     return dict(result, record=key, reused=not executed)

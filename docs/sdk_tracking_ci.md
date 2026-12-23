@@ -179,6 +179,11 @@ Python tests locally with the invoking interpreter. It requires an explicit
 STOP/PAUSE holds the `ozagia` result. After a successful SDK consumer check,
 the job runs `check --integrated` and records the base, selected test files,
 warnings and counts. It provides a self-check, with no independent approval.
+The recorded job also identifies the invoking test planner. A changed
+planner requires a new selection even when the checkout and CLI are unchanged.
+Changing planner bytes during a check holds that result.
+The `skipped` list names tests that received no execution credit. A passing
+self-check with skips still needs separate evidence for those tests.
 
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested
