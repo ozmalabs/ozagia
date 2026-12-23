@@ -1406,7 +1406,8 @@ def test_event_readback(tmp_path, monkeypatch, fault):
         assert events.wake(tmp_path)["readback"] == result
 
 
-def test_local_git_events(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["continuous", "once", "failed", "stopped"])
+def test_local_git_events(tmp_path, monkeypatch, mode):
     import subprocess
     import shutil
     from ozagia.integrations.ozma import sdk_events as events
@@ -1445,9 +1446,15 @@ def test_local_git_events(tmp_path, monkeypatch):
             (root / "STOP").touch()
         return dict(status="passed")
 
-    monkeypatch.setattr(events, "wake", wake)
-    assert events.watch(tmp_path) == 0
-    assert len(calls) == len(set(calls)) == 2
+    if mode == "stopped":
+        (tmp_path / "STOP").touch()
+    monkeypatch.setattr(
+        events, "wake", wake if mode != "failed" else lambda root: dict(wake(root), status="held")
+    )
+    assert events.watch(tmp_path, once=mode != "continuous") == (2 if mode == "failed" else 0)
+    assert len(calls) == len(set(calls)) == {"continuous": 2, "stopped": 0}.get(mode, 1)
+    with events.owner(tmp_path) as checkout:
+        assert checkout == tmp_path
 
 
 @pytest.mark.parametrize("mode", ["success", "failure", "pause", "move"])

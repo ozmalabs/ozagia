@@ -116,6 +116,13 @@ command for inspection. Use only in a trusted checkout.
 directory for the lifetime of the listener. A second listener exits with
 status 2. Exit releases the lock; a replacement rechecks HEAD and reuses
 completed work. The filesystem monitor requests termination on parent death.
+Use `--watch --once` for a single assessment with the same capacity and
+marker checks. Once the listener prints the result, it closes the monitor
+and releases checkout ownership. A waiting `--standby` listener can then
+claim the checkout without an operator stop. A held follow-up remains held;
+inspect each requested result. STOP can end the run without any assessment.
+Use continuous watch when later input changes must wake this process.
+
 Add `--standby` to `--watch` to wait on the kernel lock for the existing
 checkout owner to exit. The standby runs no checks while waiting. It acquires
 immediately if there is no listener. Close an `--events` owner's input to
