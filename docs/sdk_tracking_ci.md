@@ -311,6 +311,19 @@ conflict test to catch unintended writes. One control publishes a rejected
 item; the separate verifier stores an orphan value without a visible head.
 The test checks the page and next revision, so the test count stays the same.
 
+`proposal.revocation_check` tests an exact replay after access is revoked.
+The original 40 storage cases allowed a model that returned a matching
+receipt before checking access. The worker tests that early return, and
+the separate verifier skips the authorization check on matching content.
+The new test requires denial and then the original outcome once access is
+restored. Both this increment and the preceding side-effect check start
+with 13 verifier cases. The parent blob and test identity distinguish them.
+Before export, the revocation proposal also runs the existing comparison
+control at model line 31. Only the observed `Refused` at the restored replay
+and its exact three frames permit a second strategy. This converts the
+unexpected exception into an explicit test failure. The repaired case must
+still pass the normal model and detect both faults. Other diagnostics hold.
+
 A trusted Python host may pass `reviewer=callback` to `sdk_events.listen`
 or `watch` with `prepare=True` and a private `review_dir`. The callback
 receives a copy of the measured packet and returns bounded advisory text.
@@ -355,6 +368,22 @@ exact source digests. The v80 reader requires the new snapshot and tracking
 inputs. Registration always measures current sources. A private rehearsal
 or staged receipt directory cannot select the active portfolio.
 
+## Historical storage deliveries
+
+Run `python -IB -m ozagia.integrations.ozma.sdk_history_check SDK MANIFEST PIN`
+to reopen up to 32 contiguous single-parent storage changes without moving
+HEAD or contacting a provider. Independently check the GitHub PR metadata,
+including the head commit's tree, before pinning the manifest with
+`ozagia.core.work_generation.digest`. The manifest schema is
+`org.ozagia.sdk-storage-history/1`; its `rows` array contains `number`,
+`state`, `baseRefName`, `baseRefOid`, `headRefOid`, `headTree`, `mergeCommit`
+with its `oid`, and `review_pin` for each prior CI plan. Place the reviewed
+`sdk-<first eight merge hex digits>-review.json` and matching `-ci.json`
+files beside it. The offline check compares the supplied head tree to the
+local merge, checks the exact changed path and revalidates the three main
+push workflows. It does not authenticate PR metadata, establish the current
+tracking tip, or confer acceptance.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,
@@ -376,6 +405,16 @@ IDs and pinned results. A missing or incorrect plan holds `hosted_ci`
 without discarding the local result. The pin must come from independent
 review. No pins are derived from discovery. Send another `wake` after CI
 finishes; a foreground Git watch does not poll the hosted service.
+
+Alternatively add `--workflow-event FILE` to `--watch --discover-ci`.
+A trusted local receiver can atomically replace this file in a private
+directory with a GitHub `workflow_run` completion payload. Only a completed
+SDK main push at the checked-out revision for a recognized workflow and
+first attempt wakes discovery. Duplicate notices and removal do not wake it.
+The listener remembers at most 16 distinct notices per HEAD per process;
+restart rechecks HEAD once. The file is a wake signal only. Run IDs used to
+fetch evidence still come from the separate review plan. This option does
+not install a webhook or authenticate the sender.
 
 ## OzmaOS hosted inventory
 

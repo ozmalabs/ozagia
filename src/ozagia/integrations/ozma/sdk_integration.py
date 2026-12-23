@@ -42,10 +42,23 @@ def storage_candidate(root, parent):
     lines = []
     source = "/dev/null"
     if git(root, "ls-tree", parent, "--", path):
-        from .storage_isolation import ADDITION, MEDIA_CASE, REVISION_CASE, ITEM_CASE, EFFECT_CASE
+        from .storage_isolation import (
+            ADDITION,
+            MEDIA_CASE,
+            REVISION_CASE,
+            ITEM_CASE,
+            EFFECT_CASE,
+            REVOCATION_CASE,
+        )
 
         previous = git(root, "show", parent + ":" + path)
-        if previous == (text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE).encode():
+        if (
+            previous
+            == (text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE + EFFECT_CASE).encode()
+        ):
+            text += ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE + EFFECT_CASE
+            addition = REVOCATION_CASE
+        elif previous == (text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE).encode():
             text += ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE
             addition = EFFECT_CASE
         elif previous == (text + ADDITION + MEDIA_CASE + REVISION_CASE).encode():
@@ -269,7 +282,8 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     proposal = event["proposal"]
     if proposal["status"] == "verified":
         proposal = (
-            proposal.get("effect_check")
+            proposal.get("revocation_check")
+            or proposal.get("effect_check")
             or proposal.get("item_check")
             or proposal.get("revision_check")
             or proposal["followup"]
@@ -498,7 +512,8 @@ def rehearse(root, *, review=None, check_owner=None):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
                         proposed = (
-                            proposed.get("effect_check")
+                            proposed.get("revocation_check")
+                            or proposed.get("effect_check")
                             or proposed.get("item_check")
                             or proposed.get("revision_check")
                             or proposed["followup"]

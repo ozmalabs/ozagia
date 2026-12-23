@@ -176,6 +176,60 @@ def retry_control(model, revision_field=False):
 
 
 EFFECT_BLOB = "bae48b78021afe81f18a5b92aed1a4ef7356aa29"
+REVOCATION_BLOB = "1eba08e12ac0cbd02b75e776c95b475459d211cb"
+REVOCATION_TEST = MODULE + ".StorageSupplement.test_exact_retry_after_revocation"
+REVOCATION_CASE = """
+    def test_exact_retry_after_revocation(self):
+        self.seed()
+        self.store.authorize = lambda *_: False
+        with self.assertRaisesRegex(Refused, '^denied$'):
+            self.store.commit('a', 'id', 'item', None, b'x')
+        self.store.authorize = lambda *_: True
+        try:
+            self.seed()
+        except Refused as exc:
+            self.fail(f'authorized replay failed after restoring access: {exc}')
+"""
+
+
+REPLAY_DIAGNOSTIC = "control-31:Refused on restored exact replay"
+
+
+def replay_obligations(row, expected, initial):
+    require(not row["excluded"] and sorted(row["tests"]) == sorted([*expected, REVOCATION_TEST]))
+    require(row["failures"] == len(row["failed_tests"]) and row["failures"] > 0)
+    if not initial:
+        require(not row["errors"] and not row["details"] and REVOCATION_TEST in row["failed_tests"])
+        return []
+    require(
+        row["errors"] == [REVOCATION_TEST]
+        and row["details"]
+        == [
+            dict(
+                test=REVOCATION_TEST,
+                stage="test",
+                exception="Refused",
+                frames=[[TARGET, 116], [TARGET, 16], [MODEL, 32]],
+            )
+        ]
+    )
+    return [REPLAY_DIAGNOSTIC]
+
+
+def revoked_retry(model):
+    anchor = b"        self.check(caller, 'commit', item)"
+    require(model.count(anchor) == 1)
+    return model.replace(
+        anchor,
+        b"""        if (caller, request_id) in self.receipts:
+            original, outcome = self.receipts[caller, request_id]
+            if original == (item, expected, media_type, encoding, value):
+                return outcome
+"""
+        + anchor,
+    )
+
+
 EFFECT_CASE = """        self.assertEqual(self.store.page('a', None), ((('item', '1'),), None))
         self.assertEqual(self.store.commit('a', 'next', 'other', None, b'x'), ('committed', '2'))
 """
@@ -203,7 +257,10 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
     extending = storage["files"][TARGET] == ITEM_BLOB
-    if extending:
+    if storage["files"][TARGET] == EFFECT_BLOB:
+        test, addition, kind = REVOCATION_TEST, REVOCATION_CASE, "revoked-exact-retry"
+        changed = revoked_retry(model)
+    elif extending:
         test, addition, kind = ITEM_TEST, EFFECT_CASE, "conflict-side-effect"
         changed = effect_control(model)
     elif storage["files"][TARGET] == REVISION_BLOB:
@@ -212,6 +269,18 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
     else:
         changed = retry_control(model, revision_field)
     expected = storage["tests"][2:]
+    strategies = [(kind, lambda src, _: src + addition)]
+    if test == REVOCATION_TEST:
+        from ozagia.core import sdk_receipt_tests as receipts
+
+        replay_model = dict(receipts.controls(folder))[31]
+        initial = addition.split("        try:", 1)[0] + "        self.seed()\n"
+
+        def repair(src, failed):
+            require(failed == (REPLAY_DIAGNOSTIC,))
+            return src + addition
+
+        strategies = [(kind, lambda src, _: src + initial), ("assert-restored-replay", repair)]
 
     def check(data):
         with tempfile.TemporaryDirectory(dir=folder) as attempt:
@@ -231,6 +300,13 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
                     require(not row["failures"])
                 else:
                     require(row["failures"] == 1 and row["failed_tests"] == [test])
+            if test == REVOCATION_TEST and data != original:
+                require(current() == revision)
+                replay = diagnostic_suite.run_suite(
+                    mounts, [MODULE], [], folder, overlay=(MODEL, replay_model)
+                )
+                require(current() == revision)
+                return replay_obligations(replay, expected, data == original + initial.encode())
         return [kind + " omission survived"] if data == original else []
 
     packet = dict(
@@ -244,7 +320,7 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         case.checksum(original),
         packet,
         check,
-        [(kind, lambda src, _: src + addition)],
+        strategies,
     )
     require(report["status"] == "review_required" and current() == revision)
     patch = report["diff"].replace(
@@ -293,6 +369,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         REVISION_BLOB: ("revision_check", REVISION_TEST),
         ITEM_BLOB: ("item_check", ITEM_TEST),
         EFFECT_BLOB: ("effect_check", ITEM_TEST),
+        REVOCATION_BLOB: ("revocation_check", REVOCATION_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -432,6 +509,7 @@ def propose(root, revision, current, storage):
             REVISION_BLOB,
             ITEM_BLOB,
             EFFECT_BLOB,
+            REVOCATION_BLOB,
         ):
             require(
                 control["failed_tests"] == [TEST]
@@ -439,7 +517,13 @@ def propose(root, revision, current, storage):
                 and TEST in baseline["tests"]
             )
             extra = {}
-            if storage["files"][TARGET] in (MEDIA_BLOB, REVISION_BLOB, ITEM_BLOB, EFFECT_BLOB):
+            if storage["files"][TARGET] in (
+                MEDIA_BLOB,
+                REVISION_BLOB,
+                ITEM_BLOB,
+                EFFECT_BLOB,
+                REVOCATION_BLOB,
+            ):
                 changed = retry_control(model)
                 result = run(True)
                 require(result["failed_tests"] == [MEDIA_TEST] and result["failures"] == 1)
@@ -450,25 +534,44 @@ def propose(root, revision, current, storage):
                     product=case.checksum(original),
                     acceptance=None,
                 )
-                if storage["files"][TARGET] in (REVISION_BLOB, ITEM_BLOB, EFFECT_BLOB):
+                if storage["files"][TARGET] in (
+                    REVISION_BLOB,
+                    ITEM_BLOB,
+                    EFFECT_BLOB,
+                    REVOCATION_BLOB,
+                ):
                     changed = retry_control(model, True)
                     result = run(True)
                     require(result["failed_tests"] == [REVISION_TEST] and result["failures"] == 1)
                     extra["revision_check"] = dict(followup, detected=[REVISION_TEST])
                     scan = contract_scan(root, revision, current, folder, model, baseline["tests"])
                     extra["contract_scan"] = scan
-                    if storage["files"][TARGET] in (ITEM_BLOB, EFFECT_BLOB):
+                    if storage["files"][TARGET] in (ITEM_BLOB, EFFECT_BLOB, REVOCATION_BLOB):
                         require(
                             scan["status"] == "observed" and scan["detected"]["item"] == [ITEM_TEST]
                         )
                         extra["item_check"] = dict(followup, detected=[ITEM_TEST])
-                        if storage["files"][TARGET] == EFFECT_BLOB:
+                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB):
                             changed = effect_control(model)
                             result = run(True)
                             require(
                                 result["failed_tests"] == [ITEM_TEST] and result["failures"] == 1
                             )
                             extra["effect_check"] = dict(followup, detected=[ITEM_TEST])
+                            if storage["files"][TARGET] == REVOCATION_BLOB:
+                                changed = revoked_retry(model)
+                                result = run(True)
+                                require(
+                                    result["failed_tests"] == [REVOCATION_TEST]
+                                    and result["failures"] == 1
+                                )
+                                extra["revocation_check"] = dict(
+                                    followup, detected=[REVOCATION_TEST]
+                                )
+                            else:
+                                extra["revocation_check"] = retry_proposal(
+                                    root, revision, current, storage, folder, original, model
+                                )
                         else:
                             extra["effect_check"] = retry_proposal(
                                 root, revision, current, storage, folder, original, model

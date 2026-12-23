@@ -51,11 +51,12 @@ def packet(prepared):
     original = git(repo, "rev-parse", base + ":" + storage.TARGET).decode().strip()
     require(original in verifier.CASES)
     product, count, test = verifier.CASES[original]
+    extending = count == 13 and test == "test_retry_item_conflict"
     data = pinned(storage.TARGET, product)
     require(storage.case.checksum(data) == assessment["product"] == local["readback"]["product"])
     require(
         assessment["tests"] == local["storage"]["tests"]
-        and len(set(assessment["tests"])) == count + int(count != 13)
+        and len(set(assessment["tests"])) == count + int(not extending)
     )
     require(
         assessment["detected"] == storage.MODULE + ".StorageSupplement." + test
@@ -66,12 +67,12 @@ def packet(prepared):
     guarantees = contract["operations"]["commit"]["guarantees"]
     before = git(repo, "show", base + ":" + storage.TARGET)
     require(data.startswith(before) and before.count(b"    def seed(self):") == 1)
-    changed = verifier.control(model, count)
+    changed = verifier.control(model, count, test)
     require(
         assessment["results"]
         == dict(
             parent_with_fault_passed=count,
-            candidate_passed=count + int(count != 13),
+            candidate_passed=count + int(not extending),
             candidate_with_fault_failed=[assessment["detected"]],
         )
     )
@@ -83,7 +84,7 @@ def packet(prepared):
         file=storage.TARGET,
         addition=data[len(before) :].decode(),
         prior_test=before.decode().split("    def test_retry_item_conflict", 1)[-1]
-        if count == 13
+        if extending
         else "",
         fixture=before.split(b"    def test_", 1)[0].decode(),
         reference_model=model.split(b"\ndef exclude_members(", 1)[0].decode(),

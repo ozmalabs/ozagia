@@ -637,11 +637,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--prepare-storage',action='store_true',help='with SDK events or watch, verify pending storage tests in another process and create a private candidate')
     ap.add_argument('--review-dir',help='with --prepare-storage, export a detached two-commit checkout under an existing private directory')
     ap.add_argument('--discover-ci',action='store_true',help='with SDK events or watch, read GitHub push metadata when HEAD matches origin/main')
+    ap.add_argument('--workflow-event',metavar='FILE',help='with --watch --discover-ci, wake on a local SDK workflow_run completion notice')
     ap.add_argument('--hosted-ci',nargs=3,metavar=('STATE','PLAN','PIN'),help='with --discover-ci, compare separately reviewed SDK evidence and watcher records')
     ap.add_argument('--os-ci',nargs=4,metavar=('BRANCH','EVENT','RUN','ATTEMPT'),help='with --ozmaos, read the exact Rust Core job inventory')
     ap.add_argument('--local-review',action='store_true',help='with --review-dir, request advisory review from the local Glimmer gateway')
     ap.add_argument('--coordinator-checkout',help='with --local-review, stage a private review ref in a clean offline clone at the candidate base')
     args = ap.parse_args(argv)
+    if args.workflow_event and not (args.watch and args.discover_ci):
+        ap.error('--workflow-event requires --watch --discover-ci')
     if args.coordinator_checkout and not args.local_review:
         ap.error('--coordinator-checkout requires --local-review')
     if args.local_review and not args.review_dir:
@@ -740,6 +743,8 @@ def main(argv: list[str] | None = None) -> int:
                              reviewer=reviewer(local_key) if args.local_review else None,
                              coordinator=args.coordinator_checkout)
                 if args.watch:
+                    if args.workflow_event:
+                        options['workflow_event']=args.workflow_event
                     return watch(args.root,standby=args.standby,**options)
                 return listen(args.root,sys.stdin,**options)
             report = solo(args.root, preview=args.preview_reverse)
