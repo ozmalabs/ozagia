@@ -20,12 +20,59 @@ def require(ok):
         raise ValueError("inconsistent SDK qualification")
 
 
+def transfer(expected, case, scope, receipts, states, balances, history):
+    require(
+        type(case) is dict
+        and set(case) in ({"transfer", "reason"}, {"transfer", "reason", "prefix"})
+    )
+    controls = case["transfer"]
+    reason = case["reason"]
+    prefix = case.get("prefix", 0)
+    require(
+        type(controls) is list and len(controls) == 2 and type(prefix) is int and 0 <= prefix < 128
+    )
+    require(reason in ("bounds", "unbalanced", "stale") and (reason == "bounds" or prefix == 0))
+    limits = expected["balances"]
+    require(type(limits) is dict and limits)
+    changes = [expected["adjust"][k] for k in controls]
+    for delta in changes:
+        require(set(delta) <= set(limits) and all(type(n) is int for n in delta.values()))
+    conserved = all(sum(d.get(k, 0) for d in changes) == 0 for k in limits)
+    require(conserved == (reason != "unbalanced"))
+    for limit in limits.values():
+        require(
+            all(type(limit[k]) is int for k in ("initial", "min", "max"))
+            and limit["min"] <= limit["initial"] <= limit["max"]
+        )
+    outside = False
+    for suffix, control, delta in zip(("a", "b"), controls, changes, strict=True):
+        item = [*scope[:-1], scope[-1] + "-" + suffix]
+        for version in range(1, prefix + 2):
+            body = {k: limit["initial"] + version * delta.get(k, 0) for k, limit in limits.items()}
+            valid = all(limits[k]["min"] <= v <= limits[k]["max"] for k, v in body.items())
+            if version > prefix:
+                outside |= not valid
+                break
+            require(valid)
+            state = expected["initial"]
+            receipts.append([item, version, "fixture", control, state, state])
+            history.append([item, version, body])
+            if version == prefix:
+                states.append([item, version, state])
+                balances.append([item, body])
+    if reason == "bounds":
+        require(outside)
+    return prefix
+
+
 def reconcile(directory, expected, *, pin):
     root = Path(directory)
+    batch = "balances" in expected
+    fields = {"app", "revision", "initial", "cases"}
+    if batch:
+        fields.update(("balances", "adjust"))
     require(
-        root.resolve(strict=True) == root
-        and digest(expected) == pin
-        and set(expected) == {"app", "revision", "initial", "cases"}
+        root.resolve(strict=True) == root and digest(expected) == pin and set(expected) == fields
     )
     store = OutcomeStore(root)
     path = root / "fixture.sqlite"
@@ -47,9 +94,11 @@ def reconcile(directory, expected, *, pin):
     refs = []
     receipts = []
     states = []
+    balances = []
+    history = []
+    accepted = 0
     steps = 0
     for i, case in enumerate(cases):
-        require(type(case) is list and 1 <= len(case) <= 128)
         key = f"case-{i}"
         work = records[1 + i]
         require(work.event == "work.added" and work.payload["work_id"] == key)
@@ -72,25 +121,34 @@ def reconcile(directory, expected, *, pin):
         require(finish.payload["evidence_refs"] == [evidence.record_id])
         refs.append(evidence.record_id)
         scope = ["fixture", expected["app"], expected["revision"], key]
-        state = expected["initial"]
-        version = 0
-        for step in case:
-            steps += 1
-            require(type(step["accepted"]) is bool)
-            if step["accepted"]:
-                version += 1
-                receipts.append([scope, version, "fixture", step["control"], state, step["state"]])
-            else:
-                require(digest(state) == digest(step["state"]))
-            state = step["state"]
-        if version:
-            states.append([scope, version, state])
+        if batch:
+            version = transfer(expected, case, scope, receipts, states, balances, history)
+            count = version + 1
+        else:
+            require(type(case) is list and 1 <= len(case) <= 128)
+            count = len(case)
+            state = expected["initial"]
+            version = 0
+            for step in case:
+                require(type(step["accepted"]) is bool)
+                if step["accepted"]:
+                    version += 1
+                    receipts.append(
+                        [scope, version, "fixture", step["control"], state, step["state"]]
+                    )
+                else:
+                    require(digest(state) == digest(step["state"]))
+                state = step["state"]
+            if version:
+                states.append([scope, version, state])
+        accepted += version
+        steps += count
         proof = evidence.payload
         require(
             proof["source"] == proof["evidence_id"] == key
             and proof["freshness"] == "current"
             and proof["method"] == "isolated SQLite replay"
-            and proof["detail"] == f"{len(case)} checked steps, {version} persisted transitions"
+            and proof["detail"] == f"{count} checked steps, {version} persisted transitions"
             and proof["artifact_digest"]
             == sha256(json.dumps(case, sort_keys=True).encode()).hexdigest()
         )
@@ -106,7 +164,10 @@ def reconcile(directory, expected, *, pin):
         db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 1024 * 1024)
         version_before = db.execute("PRAGMA data_version").fetchone()
         db.execute("BEGIN")
-        for table in ("program_receipts", "program_states"):
+        tables = ["program_receipts", "program_states"]
+        if batch:
+            tables.extend(("program_balances", "program_balance_history"))
+        for table in tables:
             require(
                 db.execute("SELECT type FROM sqlite_master WHERE name=?", (table,)).fetchone()
                 == ("table",)
@@ -114,14 +175,36 @@ def reconcile(directory, expected, *, pin):
         observed = [
             [parse(s), v, a, c, parse(b), parse(e)]
             for s, v, a, c, b, e in db.execute(
-                "SELECT scope,version,actor,command,before_state,after_state FROM program_receipts LIMIT 8193"
+                "SELECT scope,version,actor,command,before_state,after_state FROM program_receipts LIMIT 16385"
             )
         ]
         final = [
             [parse(s), v, parse(e)]
-            for s, v, e in db.execute("SELECT scope,version,state FROM program_states LIMIT 65")
+            for s, v, e in db.execute("SELECT scope,version,state FROM program_states LIMIT 129")
         ]
-        for actual, wanted in [(observed, receipts), (final, states)]:
+        comparisons = [(observed, receipts), (final, states)]
+        if batch:
+            comparisons.append(
+                (
+                    [
+                        [parse(s), parse(b)]
+                        for s, b in db.execute("SELECT scope,body FROM program_balances LIMIT 129")
+                    ],
+                    balances,
+                )
+            )
+            comparisons.append(
+                (
+                    [
+                        [parse(s), v, parse(b)]
+                        for s, v, b in db.execute(
+                            "SELECT scope,version,body FROM program_balance_history LIMIT 16385"
+                        )
+                    ],
+                    history,
+                )
+            )
+        for actual, wanted in comparisons:
             require(sorted(map(digest, actual)) == sorted(map(digest, wanted)))
         db.rollback()
         require(version_before == db.execute("PRAGMA data_version").fetchone())
@@ -137,7 +220,7 @@ def reconcile(directory, expected, *, pin):
         cases=len(cases),
         steps=steps,
         receipts=len(receipts),
-        rejected=steps - len(receipts),
+        rejected=steps - accepted,
         journal=sha256(raw).hexdigest(),
         expectations=pin,
         scope="isolated SDK transition qualification",

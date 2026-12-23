@@ -17,8 +17,13 @@ Pin `app`, `revision`, `initial` and `cases` before execution. This reader
 checks the journal's exact scenario and attempt sequence, case digests,
 evidence references, receipt versions, commands, actor and before/after
 states, and final state for each item. It requires full retained history
-for single-item transitions. Transfer batches and compacted histories need
-separate verification. The result covers the supplied cases only; it does
+for single-item transitions or two-item transfer cases. For transfers also
+pin `balances` (initial values and bounds) and `adjust` (per-command deltas).
+The reader checks conservation, both item histories, final balances and
+the absence of extra receipts after rejection. A successful batch produces
+two receipts. The rejection reason is a declared expectation; the journal
+does not retain the owner's error. Compacted histories need separate
+verification. The result covers the supplied cases only; it does
 not prove the generator is exhaustive or authenticate the fixture actor.
 
 Status: Stage 1 complete for the local slice (S1-A store, S1-B
