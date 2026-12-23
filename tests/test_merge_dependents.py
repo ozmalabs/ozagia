@@ -170,6 +170,7 @@ def test_os_workflows_remain_distinct(tmp_path, monkeypatch, fault):
         "unmatched",
         "authority",
         "missing_pair",
+        "missing_wrong_pin",
         "replaced_pair",
     ],
 )
@@ -179,7 +180,7 @@ def test_sdk_hosted_comparison(tmp_path, monkeypatch, fault):
 
     state = tmp_path / "state"
     state.mkdir()
-    if fault != "missing_pair":
+    if fault not in ("missing_pair", "missing_wrong_pin"):
         (state / PAIR).touch()
     plan = tmp_path / "plan"
     plan.write_text("data")
@@ -213,6 +214,9 @@ def test_sdk_hosted_comparison(tmp_path, monkeypatch, fault):
         )
 
     monkeypatch.setattr(sdk_tracking_ci, "hosted", hosted)
+    if fault in ("missing_pair", "replaced_pair"):
+        plan.write_text("{}")
+        monkeypatch.setattr(sdk_tracking_ci, "reviewed_input", lambda *args: None)
 
     def run():
         return m.hosted_comparison(match, (state, plan, "pin"), lambda: None)
@@ -224,13 +228,19 @@ def test_sdk_hosted_comparison(tmp_path, monkeypatch, fault):
             and row["tree"] == match["tree"]
             and row["private_commit"] == "c" * 40
         )
+    elif fault == "missing_wrong_pin":
+        with pytest.raises(ValueError) as error:
+            run()
+        assert not isinstance(error.value, m.PublicationUnavailable)
     elif fault in ("missing_pair", "replaced_pair"):
         with pytest.raises(m.PublicationUnavailable):
             run()
     else:
         with pytest.raises(PermissionError):
             run()
-    assert len(calls) == int(fault not in ("paused", "unmatched", "missing_pair"))
+    assert len(calls) == int(
+        fault not in ("paused", "unmatched", "missing_pair", "missing_wrong_pin")
+    )
 
 
 @pytest.mark.parametrize(

@@ -131,6 +131,9 @@ def hosted_comparison(match, coordinates, guard):
             )
         )
         if publication is None or consumer_intake.stamp(state / PAIR) != publication:
+            sdk_tracking_ci.reviewed_input(
+                consumer_intake.parse(consumer_intake.load(plan)), pin, tip
+            )
             raise PublicationUnavailable()
 
     check(match["revision"])
