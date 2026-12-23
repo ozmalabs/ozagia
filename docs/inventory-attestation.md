@@ -228,6 +228,16 @@ and expiry limits of every ancestor. The registry must retain provenance
 through handoff; deleting a parent holds the descendant. The host remains
 responsible for authenticating agents and enrolling truthful relationships.
 
+Before B0 enrollment, the trusted host can call `role_session.inspect_team`
+with a mapping of `designation`, `writer` and `review` to three authenticated
+`RoleSession` channels, plus `scope`, public `graph()`, independently trusted
+`graph_pin()` and `stopped()` callbacks. It checks common registry and graph
+pins, role eligibility, distinct sessions and disjoint agents, controllers
+and ancestry twice. It returns a team digest and the earliest expiry without
+unlocking keys. Keep the operator separate. This diagnostic cannot validate
+the host's identity assertions or historical participation, reserve roles,
+or substitute for the SDK lease checks at acquisition and use.
+
 `ozagia.integrations.ozma.leased_session.LeasedSession` composes the pinned
 registry, graph role vault, witness and installed local authority. Construct
 one host-side instance per authenticated session and role. Keep the object,
@@ -260,6 +270,15 @@ hashes of the session and inventory readers. Run from an immutable, trusted
 installation. It reopens the writer comparison and checks its result digest
 even on replay. A new role revision cannot replay the prior request. This
 check covers the B0 writer inventory only; it grants no SDK edit or acceptance.
+
+Call `writer.on_sdk_wake(handle)` on startup or after `inspection_matched`.
+The host finds the current delegation in its own outbox. Other projects,
+resources, withdrawn grants and completed inspections produce no work.
+The writer saves the result and `sdk_inventory_completed` notification in
+one fenced transaction. A repeated wake returns `None`. A matching saved
+result without a notification can supply the missing event only if the input
+hashes and role revision still match. Publication failure leaves an unresolved
+intent for independent reconciliation. This API does not start a service.
 
 ### Alternative: operator root and separate Unix custodians
 

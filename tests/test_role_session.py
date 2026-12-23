@@ -132,3 +132,87 @@ def test_refusal(fault):
         state["pin"] = digest(registry)
     with pytest.raises(PermissionError):
         connect().eligible("child", "review", 2 if fault == "epoch" else 1)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "none",
+        "controller",
+        "child",
+        "replacement",
+        "wrong_role",
+        "stale",
+        "drift",
+        "stop",
+        "expiry",
+        "different_registry",
+        "graph",
+    ],
+)
+def test_authenticated_team_preflight(fault):
+    from ozagia.integrations.ozma.role_session import inspect_team
+    from ozagia.integrations.ozma import role_vault as v
+
+    registry, _, _ = context()
+    graph = v.graph(
+        "sdk",
+        {role: dict(principal=role, key=f"{i:02x}" * 32) for i, role in enumerate(v.KINDS, 1)},
+    )
+    registry["graph"] = digest(graph)
+    registry["agents"]["three"]["roles"] = ["designation"]
+    names = dict(writer="one", review="two", designation="three")
+    if fault == "controller":
+        registry["agents"]["two"]["controller"] = "controller.one"
+    if fault == "child":
+        names["review"] = "child"
+    if fault == "replacement":
+        registry["sessions"]["two"]["agent"] = "one"
+    if fault == "wrong_role":
+        registry["agents"]["three"]["roles"] = []
+    if fault == "graph":
+        registry["graph"] = "old"
+
+    def channel(role):
+        doc = deepcopy(registry)
+        if fault == "different_registry" and role == "review":
+            doc["epoch"] += 1
+        pin = digest(doc)
+        if fault == "stale" and role == "writer":
+            doc["epoch"] += 1
+        return RoleSession(
+            scope="sdk",
+            authenticated=lambda: names[role],
+            registry=lambda: doc,
+            checkpoint=lambda: pin,
+            clock=lambda: 100,
+        )
+
+    sessions = {role: channel(role) for role in names}
+    calls = 0
+
+    def get_graph():
+        nonlocal calls
+        calls += 1
+        if fault == "drift" and calls == 2:
+            names["writer"] = "two"
+        return graph
+
+    def run():
+        return inspect_team(
+            sessions,
+            scope="sdk",
+            graph=get_graph,
+            graph_pin=lambda: digest(graph),
+            stopped=lambda: fault == "stop" and calls == 2,
+            clock=lambda: 450 if fault == "expiry" else 100,
+        )
+
+    if fault != "none":
+        with pytest.raises(PermissionError):
+            run()
+        return
+    report = run()
+    assert report["disjoint"] and report["expires_at_ms"] == 450
+    assert not report["leases_checked"] and not report["dispatch_authorized"]
+    assert "controller.one" not in str(report)

@@ -631,6 +631,35 @@ class LocalAuthority:
             raise
         return lease
 
+    def pending_sdk_inventory(self, expected):
+        """Look up only the current inspection notification. Never consume other scopes."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            pending = db.execute(
+                """SELECT d.point FROM delegation d JOIN inspected i ON i.point=d.point
+                JOIN outbox o ON o.scope=d.scope AND o.point=d.point AND o.kind='inspection_matched'
+                WHERE d.scope=? AND NOT EXISTS (SELECT 1 FROM withdrawn WHERE point=d.point)
+                AND NOT EXISTS (SELECT 1 FROM outbox WHERE scope=d.scope AND point=d.point
+                AND kind='sdk_inventory_completed')""",
+                (self.scope,),
+            ).fetchone()
+            if not pending:
+                return None
+            row, _ = self._current(db)
+            grant = row["ref"]
+            if (grant["project"], grant["resource"]) != (
+                "sdk",
+                "inventory",
+            ) or "inspect" not in grant["operations"]:
+                return None
+            require(
+                row["point"] == pending[0]
+                and self.principal() == grant["policy"]["writer"]
+                and expected is not None
+                and expected == self._assumption("writer", grant)
+            )
+            return pending[0]
+
     def sdk_inventory(self, point):
         """Resolve only the installed SDK inventory inspection, never a caller's grant."""
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -646,12 +675,32 @@ class LocalAuthority:
             )
             return grant["binding"]
 
-    def review_once(self, lease, point, operation, callback, *, request_id, subject, expected):
+    def review_once(
+        self, lease, point, operation, callback, *, request_id, subject, expected, sdk_result=None
+    ):
         """Persist intent before local work. A missing outcome never retries a callback."""
         require(
             label(request_id) and type(subject) is str and re.fullmatch("[a-f0-9]{64}", subject)
         )
         binding = digest([point, operation, subject, expected])
+
+        def completed(db, result):
+            if sdk_result is None:
+                return result
+            require(
+                result == sdk_result
+                and operation == "inspect"
+                and request_id == "sdk.inventory." + digest(point)
+                and lease.scope == digest([self.scope, "sdk", "inventory"])
+            )
+            changed = db.total_changes
+            self._notify(
+                db,
+                point,
+                "sdk_inventory_completed",
+                dict(subject=subject, result=result, request=request_id),
+            )
+            return result, db.total_changes > changed
 
         def reserve(db, fence, assumption):
             require(expected is not None and expected == assumption)
@@ -664,7 +713,7 @@ class LocalAuthority:
                 if row[1] is None:
                     raise RuntimeError("interrupted local review requires reconciliation")
                 require(re.fullmatch("[a-f0-9]{64}", row[1]))
-                return row[1]
+                return completed(db, row[1])
             db.execute(
                 "INSERT INTO local_reviews VALUES(?,?,?,?,NULL)",
                 (self.scope, request_id, binding, fence),
@@ -687,7 +736,7 @@ class LocalAuthority:
                 ).rowcount
                 == 1
             )
-            return result
+            return completed(db, result)
 
         return self._guarded(lease, point, operation, finish)
 
