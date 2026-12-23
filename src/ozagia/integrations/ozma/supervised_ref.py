@@ -29,6 +29,7 @@ def observe(
     replay_tests=None,
     wait_capacity=False,
     dependents=None,
+    prepare_storage=False,
 ):
     require(
         not (save_tests and replay_tests is not None)
@@ -227,7 +228,9 @@ def observe(
                 from . import merge_dependents
 
                 try:
-                    dependent = merge_dependents.run(result, *dependents, checkpoint)
+                    dependent = merge_dependents.run(
+                        result, *dependents, checkpoint, prepare=prepare_storage
+                    )
                 except (
                     OSError,
                     ValueError,
@@ -278,7 +281,14 @@ if __name__ == "__main__":
     )
     for name in ("sdk", "media", "ozmaos"):
         parser.add_argument("--dependent-" + name, nargs=2, metavar=("CHECKOUT", "COMMIT"))
+    parser.add_argument(
+        "--prepare-storage",
+        action="store_true",
+        help="prepare and verify a single private SDK test candidate after merge",
+    )
     args = parser.parse_args()
+    if args.prepare_storage and not args.dependent_sdk:
+        parser.error("--prepare-storage requires --dependent-sdk")
     if args.dependent_sdk and not args.verify_tests:
         parser.error("--dependent-sdk requires --verify-tests")
     if (args.dependent_media or args.dependent_ozmaos) and not args.dependent_sdk:
@@ -297,6 +307,7 @@ if __name__ == "__main__":
         *args.inputs[-2:],
         on_capture=lambda row: print(json.dumps(row), flush=True),
         tests=args.verify_tests,
+        prepare_storage=args.prepare_storage,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
         replay_tests=args.replay_tests,

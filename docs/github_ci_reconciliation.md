@@ -82,6 +82,15 @@ hold their own comparison while eligible checks continue. Inspect
 `dependents.checks` and `dependents.holds`; a held dependency exits 2.
 No SDK publication, hosted retry, operational lease or acceptance is issued.
 
+For a reviewed SDK revision eligible for a storage test change, also pass
+`--prepare-storage`. The observer retains checkout ownership while the
+existing SDK worker prepares one private candidate, checks it with the
+separate storage verifier and rehearses rollback in private Git state.
+Inspect `dependents.checks.prepared` for the commit, assessment, rollback
+revision and reuse flag. No eligible proposal or a verification failure
+holds `dependents.holds.preparation`. No source branch is moved and the
+candidate still requires independent review before publication.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one
