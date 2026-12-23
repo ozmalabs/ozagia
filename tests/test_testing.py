@@ -543,6 +543,28 @@ def test_plan_unlinked_change_uses_fallback(repo) -> None:
                for line in warning["not_assessed"])
 
 
+def test_best_effort_finds_direct_imports_without_running_tests(repo) -> None:
+    root = repo['root']
+    _repo_config(root, '[testing]\nfallback = "affected_with_warning"\n')
+    _write(root, 'src/pkg/events.py', 'raise RuntimeError()')
+    for name, text in {
+        'consumer': 'def test_case():\n    from pkg import events as handler',
+        'observer': 'import pkg.events as runner\nraise RuntimeError()',
+        'worker': 'from pkg.events import (watch, wake)',
+        'other': 'import different.events',
+        'string': '"from pkg import events"',
+        'broken': 'from pkg.events import (',
+        'large': 'import pkg.events\n#' + 'x' * 262144,
+    }.items():
+        _write(root, 'tests/test_' + name + '.py', text)
+    result = T.plan(root, changed=['src/pkg/events.py'])
+    assert result['fallback_used'] and result['warnings'] and not result['truth_assessed']
+    assert {p for p in result['selected_files'] if p.startswith('tests/test_')} >= {
+        'tests/test_consumer.py', 'tests/test_observer.py', 'tests/test_worker.py'}
+    assert not any('tests/test_' + name + '.py' in result['selected_files']
+                   for name in ('other', 'string', 'broken', 'large'))
+
+
 def test_plan_max_tests_cap_and_mandatory_tests(repo) -> None:
     root = repo["root"]
     all_policy = T.with_overrides(T.load_policy(root), mode="all")

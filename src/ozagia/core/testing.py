@@ -51,10 +51,12 @@ counts, omitted files, fallback reason, graph freshness and
 """
 from __future__ import annotations
 
+import ast
 import fnmatch
 import json
 import os
 import re
+import stat
 import subprocess
 import tomllib
 from dataclasses import dataclass, field, replace
@@ -950,11 +952,66 @@ def _reason_for_unlinked(path: str, root: Path) -> str:
     return f"no test is linked to {path}"
 
 
+def _direct_python_tests(root: Path, changed: Sequence[str], discovered: set[str]) -> set[str]:
+    """Bounded static hints only. Never import the project or its tests."""
+    modules = set()
+    for name in changed:
+        if not name.endswith('.py') or name in discovered:
+            continue
+        parts = PurePosixPath(name).with_suffix('').parts
+        if parts and parts[0] == 'src':
+            parts = parts[1:]
+        if parts and parts[-1] == '__init__':
+            parts = parts[:-1]
+        if parts and all(p.isidentifier() for p in parts):
+            modules.add('.'.join(parts))
+    if not modules:
+        return set()
+    found = set()
+    remaining = 16 * 1024 * 1024
+    for rel in sorted(n for n in discovered if n.endswith('.py'))[:2048]:
+        path = root / rel
+        try:
+            if not _is_repo_file(root, rel) or path.resolve() != path:
+                continue
+            if remaining <= 0:
+                break
+            limit = min(remaining, 256 * 1024)
+            flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+            with os.fdopen(os.open(path, flags), 'rb') as source:
+                info = os.fstat(source.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+                    continue
+                raw = source.read(info.st_size)
+            remaining -= len(raw)
+            if len(raw) != info.st_size or not os.path.samestat(path.lstat(), info):
+                continue
+            if b'import' not in raw:
+                continue
+            tree = ast.parse(raw.decode('utf-8-sig'))
+        except (OSError, RuntimeError, SyntaxError, ValueError):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+                names = {node.module, *(node.module + '.' + a.name for a in node.names)}
+            else:
+                continue
+            if modules.intersection(names):
+                found.add(rel)
+                break
+        if remaining <= 0:
+            break
+    return found
+
+
 def _best_effort(root: Path, changed: Sequence[str], graph: Mapping[str, Any]
                  | None, discovered: set[str], test_dirs: Sequence[str],
                  state: Mapping[str, Any],
                  changed_tests: set[str]) -> set[str]:
     selected = set(changed_tests)
+    selected.update(_direct_python_tests(root, changed, discovered))
     selected.update(state.get("failing") or ())
     selected.update(state.get("flaky") or ())
     if graph is not None:
