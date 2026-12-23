@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.serialization import (
 from ozagia.integrations.ozma import role_channel as channels
 
 
-def test_tls_role_binding(tmp_path):
+def tls_pair(tmp_path):
     now = datetime.now(timezone.utc).replace(microsecond=0)
 
     def issue(name, issuer=None):
@@ -74,6 +74,11 @@ def test_tls_role_binding(tmp_path):
             with pytest.raises(ssl.SSLError):
                 failed.result()
     client.load_cert_chain(tmp_path / "peer", tmp_path / "peer.key")
+    return server, client, fingerprint, now
+
+
+def test_tls_role_binding(tmp_path, monkeypatch):
+    server, client, fingerprint, now = tls_pair(tmp_path)
     left, right = socket.socketpair()
     left.settimeout(5)
     right.settimeout(5)
@@ -133,3 +138,68 @@ def test_tls_role_binding(tmp_path):
                 bind()
     with pytest.raises(PermissionError):
         auth()
+
+    from ozagia.integrations.ozma import leased_session
+    from ozagia.integrations.ozma.authority_custody import _frames
+
+    calls = []
+
+    class Writer:
+        def __init__(self, *, authenticated, role, **kwargs):
+            assert role == "writer"
+            self.authenticated = authenticated
+
+        def recover(self, expected):
+            assert expected == "trusted"
+
+        def on_sdk_wake(self, expected):
+            calls.append((self.authenticated(), expected))
+            return "completed"
+
+    monkeypatch.setattr(leased_session, "LeasedSession", Writer)
+    doc["peers"] = {fingerprint: "session.one"}
+    pin = channels.digest(doc)
+
+    def serve(left):
+        connection = server.wrap_socket(left, server_side=True)
+        return channels.sdk_wake(
+            connection,
+            context=server,
+            scope="sdk",
+            registry_pin=lambda: registry,
+            directory=lambda: doc,
+            checkpoint=lambda: pin,
+            stopped=lambda: held,
+            host={},
+            expected="trusted",
+        )
+
+    with ThreadPoolExecutor(1) as pool:
+        previous = None
+        for fault in ["closed", "extra", "replay", "stop", "valid"]:
+            left, right = socket.socketpair()
+            left.settimeout(5)
+            right.settimeout(5)
+            future = pool.submit(serve, left)
+            with client.wrap_socket(right, server_hostname="host") as remote:
+                send, read, _ = _frames(remote, 5)
+                nonce = read()["challenge"]
+                assert nonce != previous
+                if fault == "closed":
+                    remote.close()
+                elif fault == "extra":
+                    send(dict(wake=nonce, role="review"))
+                elif fault == "replay":
+                    send(dict(wake=previous))
+                else:
+                    held = fault == "stop"
+                    send(dict(wake=nonce))
+                previous = nonce
+                if fault == "valid":
+                    assert future.result() == "completed"
+                else:
+                    with pytest.raises(PermissionError):
+                        future.result()
+                    assert not calls
+                held = False
+    assert calls == [("session.one", "trusted")]

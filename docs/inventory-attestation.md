@@ -257,6 +257,16 @@ Revoke by withdrawing the checkpoint, closing channels and rotating the
 registry epoch. Check controller and parent provenance separately; possession
 of different TLS keys alone does not prove independent control.
 
+For a one-shot writer notification, `role_channel.sdk_wake` owns the accepted
+stream until close. Pass trusted `LeasedSession` constructor settings in `host`
+and the current writer receipt digest in `expected`. The host sends a fresh
+`org.ozagia.sdk-wake/1` challenge and accepts exactly `{"wake": challenge}`
+using the custody protocol's length-prefixed JSON frames. The client cannot
+choose a role, operation, delegation or receipt. The host recovers the lease
+and drains the local notification. Results stay on the host. A disconnect
+before the reply prevents recovery. After the reply, durable host state
+determines completion; a closed connection does not roll back work.
+
 `ozagia.integrations.ozma.leased_session.LeasedSession` composes the pinned
 registry, graph role vault, witness and installed local authority. Construct
 one host-side instance per authenticated session and role. Keep the object,

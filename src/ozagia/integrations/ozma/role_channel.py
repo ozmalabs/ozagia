@@ -90,3 +90,54 @@ def peer_identity(
 
     authenticated()
     return authenticated
+
+
+def sdk_wake(
+    stream,
+    *,
+    context,
+    scope,
+    registry_pin,
+    directory,
+    checkpoint,
+    stopped,
+    host,
+    expected,
+    timeout=5,
+):
+    """Consume one authenticated wake hint. The trusted host selects the existing lease."""
+    import secrets
+    from .authority_custody import _frames
+    from .leased_session import LeasedSession
+
+    with stream:
+        authenticated = peer_identity(
+            stream,
+            context=context,
+            scope=scope,
+            registry_pin=registry_pin,
+            directory=directory,
+            checkpoint=checkpoint,
+            stopped=stopped,
+        )
+        session = authenticated()
+        send, read, remaining = _frames(stream, timeout)
+        challenge = secrets.token_hex(32)
+        try:
+            send(dict(schema="org.ozagia.sdk-wake/1", challenge=challenge))
+            require(read() == dict(wake=challenge))
+        except (OSError, ValueError) as exc:
+            raise PermissionError("incomplete SDK wake exchange") from exc
+        require(authenticated() == session)
+        writer = LeasedSession(
+            scope=scope,
+            role="writer",
+            authenticated=authenticated,
+            registry_pin=registry_pin,
+            stopped=stopped,
+            **host,
+        )
+        writer.recover(expected)
+        remaining()
+        require(authenticated() == session)
+        return writer.on_sdk_wake(expected)
