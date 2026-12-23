@@ -334,7 +334,10 @@ def test_external_review_reread(tmp_path, monkeypatch, fault):
     capture = tmp_path / "capture"
     capture.write_text("[]")
     monkeypatch.setattr(review_portfolio, "current_portfolio", lambda root: root / "portfolio-v79")
-    queue = dict(snapshot=ci.V79, sdk_tip=dict(ci.sdk_tracking.report(revision), record="k"))
+    queue = dict(
+        snapshot=review_portfolio.connected_fixture.V79,
+        sdk_tip=dict(ci.sdk_tracking.report(revision), record="k"),
+    )
     monkeypatch.setattr(bootstrap_review, "read_pair", lambda _: (queue, {}))
     monkeypatch.setattr(ci.sdk_tracking, "audit", lambda *_: None)
     monkeypatch.setattr(ci.sdk_tip, "observe", lambda _: revision)
@@ -370,7 +373,7 @@ def test_reconcile_reopens_host_evidence(monkeypatch, tmp_path, fault, revision)
     capture.write_text("[]")
     monkeypatch.setattr(review_portfolio, "current_portfolio", lambda root: root / "portfolio-v79")
     tip = dict(ci.sdk_tracking.report(revision), record="k")
-    queue = dict(snapshot=ci.V79, sdk_tip=tip)
+    queue = dict(snapshot=review_portfolio.connected_fixture.V79, sdk_tip=tip)
     if fault == "stale":
         queue["snapshot"] = "other"
     if fault == "comparison":

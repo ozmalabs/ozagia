@@ -5,7 +5,7 @@ import re
 from hashlib import sha256
 
 from ozagia.core.candidate_history import CandidateHistory
-from ozagia.core.connected_fixture import REFRESH, SNAP, V76, V77, V78, V79
+from ozagia.core.connected_fixture import REFRESH, SNAP, V76, V77, V78, V79, V80
 from ozagia.core.control_ledger import Controls
 from ozagia.core.followup_history import COUNTS, PREFIX, inspect
 from ozagia.core.migration_delivery import BASE
@@ -22,7 +22,9 @@ SUCCESSORS[V78] = ('c9daa80a7e324d0df71ea22047db08b2a716a365757f70ac1fe2e29e299b
                    'f21a4e727c758f2bbac596264df34e2f1239677e4c56747d626658b2579af6ec')
 SUCCESSORS[V79] = ('fe3a3ff682b83785feafe454dc21fdd8ca8166b04c44a5606298d0fd375a30fd',
                    'b80842071db15157c27e7d50b69025f1f1eeb0d42831ef30a19141e5b5337220')
-FOLLOWUP_SNAPSHOTS = frozenset({V77, V78, V79})
+SUCCESSORS[V80] = ('2aec040f04f7b5a1adfcba80b7f71eef5eb650f5e7df6951e9d0d58c7441d496',
+                   '5b6b3d46105bb777acf8ff5d0923a98dfaca9219e1898a7570af05e63cecf874')
+FOLLOWUP_SNAPSHOTS = frozenset({V77, V78, V79, V80})
 SUITES = {PREFIX + k: v for k, v in {**COUNTS, "C1": 12, "C2": 16, "Q1": 18}.items()}
 PROBES = {"ozma-sdk:meta:G07", "ozma-sdk:meta:G08"}
 CONTROL_SET = "67ebd6556780a397e0cc7651f8fda19ef1becbcbb3c004ae80efd4db65f2dacb"

@@ -3,7 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from ozagia.core import consumer_intake, delivery_ci, migration_delivery, schedule_delivery as schedule
-from ozagia.core.connected_fixture import V78, V79
+from ozagia.core.connected_fixture import V78, V79, V80
 from ozagia.core.work_generation import digest
 
 KIND = 'sdk-integration-results-v1'
@@ -99,7 +99,7 @@ def scope():
 
 
 def register(work, stages, member):
-    if work.snapshot not in (V78, V79):
+    if work.snapshot not in (V78, V79, V80):
         return
     folder = work.state / 'sdk-integration-results'
     if not folder.is_dir() or folder.resolve() != folder:
@@ -125,7 +125,7 @@ def register(work, stages, member):
 def audit(state, graph, stages, queue, read):
     folder = state / 'sdk-integration-results'
     snapshot = graph['snapshot_digest']
-    if snapshot not in (V78, V79) or not folder.is_dir():
+    if snapshot not in (V78, V79, V80) or not folder.is_dir():
         if 'integration_results' in stages or 'integration_results' in queue:
             raise ValueError('unsupported integration evidence')
         return
