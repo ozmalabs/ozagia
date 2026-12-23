@@ -1,5 +1,8 @@
 # Durable outcome journal
 
+Use `from ozagia.core.outcomes import OutcomeStore` for the public projection
+interface. The internal `ozagia.core.outcomes.store` module retains the
+original bootstrap writer and does not provide the projection method.
 `OutcomeStore.delta_head(intent_id)` projects the validated journal into a
 private `ozmadelta.sqlite3` under the journal lock. The supervised branch
 uses the same point identities as Ozagia main `554b3aea` with its existing

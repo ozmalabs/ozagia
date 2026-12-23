@@ -142,7 +142,7 @@ from .store import (
     MAX_EVENTS,
     MAX_FOLLOW,
     OUTCOMES_DIR,
-    OutcomeStore,
+    OutcomeStore as _JournalStore,
     add_work,
     bind_project_backend,
     append_event,
@@ -206,6 +206,25 @@ from .expertise_package import (
     serialize_expertise_package,
     validate_expertise_package,
 )
+
+class OutcomeStore(_JournalStore):
+    """Public journal interface with optional projections outside the pinned writer."""
+
+    def delta_head(self, intent_id: str | None = None) -> str | None:
+        """Project validated records on demand without admitting or starting work."""
+        import sqlite3
+        from .store import _locked
+        from ozagia.integrations.ozma.outcome_delta import project
+
+        with _locked(self.directory):
+            scan = self._scan()
+            if scan.torn_bytes:
+                raise OutcomeStoreError('Recover the torn outcome journal before synchronizing OzmaDelta.')
+            try:
+                return project(self.directory, replay_records(scan.records).records, intent=intent_id)
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                raise OutcomeStoreError(f'Cannot synchronize OzmaDelta: {exc}') from exc
+
 
 __all__ = [
     "BackendEffectRequest",
