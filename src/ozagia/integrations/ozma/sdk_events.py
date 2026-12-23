@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -10,6 +11,36 @@ from ozagia.config import state_path
 from ozagia.core.work_generation import Worklist, digest
 from . import local_sdk_workers as workers, sdk_reverse_case as case, sdk_consumer
 from .local_authority import require
+
+
+def completed_selection(folder, snapshot, key, history):
+    from ozagia.core.bootstrap_review import read_record
+    from ozagia.core.renewal_review import _unique
+
+    records = folder / ("generated-" + snapshot)
+    row = json.loads((records / (key + ".json")).read_bytes(), object_pairs_hook=_unique)
+    if (row["scope"]["project"], row["scope"]["kind"]) in {
+        ("ozma-media", "media-sdk-comparison"),
+        ("ozma-controller", "media-hls-comparison"),
+    }:
+        require(
+            digest(row["scope"]) == key
+            and row["scope"]["snapshot"] == snapshot
+            and row["status"] in ("running", "observed", "blocked")
+        )
+        history.check(key, row, readonly=True)
+        return None
+    if row["status"] == "running":
+        require(
+            digest(row["scope"]) == key
+            and row["scope"]["snapshot"] == snapshot
+            and row == history.running(row["scope"])
+        )
+        history.check(key, row, readonly=True)
+        return None
+    row = read_record(records, key, snapshot)
+    history.check(key, row, readonly=True)
+    return row
 
 
 def readback(root, folder, revision, passed):
@@ -25,9 +56,16 @@ def readback(root, folder, revision, passed):
     parent = chain[1]
     snapshot = digest([str(root), parent, workers.retention.FILES])
     selected = prior_selections(folder, snapshot)
-    if len(selected) != 1:
+    if not selected:
         return None
     history = StartHistory(folder, snapshot, readonly=True)
+    if len(selected) > 1:
+        for key in list(selected):
+            require(selected[key] == 1)
+            if completed_selection(folder, snapshot, key, history) is None:
+                del selected[key]
+        if len(selected) != 1:
+            return None
     for key, count in selected.items():
         require(count == 1 and type(passed) is list and len(passed) == 13 and case.CASE in passed)
         row = read_record(folder / ("generated-" + snapshot), key, snapshot)
@@ -147,7 +185,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root):
+def wake(root, *, media=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -207,8 +245,26 @@ def wake(root):
             return result
 
         work = Worklist(folder, snapshot, allocate, require_journal=True)
-        key = work.add(
-            "ozma-sdk",
+        interrupted = []
+
+        def scratch(kind, inputs, callback, *, parents=()):
+            # Only these disposable checks may be restarted. Keep the first
+            # selection and its incomplete record intact for reconciliation.
+            job = work.add("ozma-sdk", kind, inputs, callback, heavy=True, parents=parents)
+            if work.records[job]["status"] != "interrupted":
+                return job
+            require(current() == revision)
+            interrupted.append(job)
+            return work.add(
+                "ozma-sdk",
+                kind,
+                [*inputs, "scratch-retry-once", job],
+                callback,
+                heavy=True,
+                parents=parents,
+            )
+
+        key = scratch(
             "local-sdk-" + task,
             [
                 digest(Path(p).read_bytes().hex())
@@ -224,7 +280,6 @@ def wake(root):
                 )
             ],
             run,
-            heavy=True,
         )
         executed = work.execute()
         if key not in work.results:
@@ -234,6 +289,7 @@ def wake(root):
                 record=key,
                 revision=revision,
                 reason=work.records[key]["status"],
+                interrupted=interrupted,
                 dispatch_authorized=False,
             )
         result = work.results[key]
@@ -257,15 +313,13 @@ def wake(root):
         ):
             from ozagia.core import diagnostic_suite, sdk_receipt_tests
 
-            extra = work.add(
-                "ozma-sdk",
+            extra = scratch(
                 "storage-reference",
                 [
                     digest(Path(m.__file__).read_bytes().hex())
                     for m in (diagnostic_suite, sdk_receipt_tests)
                 ],
                 lambda: storage_check(root, revision, current),
-                heavy=True,
                 parents=[key],
             )
             executed = work.execute() or executed
@@ -277,12 +331,10 @@ def wake(root):
             else:
                 from . import storage_isolation
 
-                follow = work.add(
-                    "ozma-sdk",
+                follow = scratch(
                     "storage-isolation",
                     [digest(Path(storage_isolation.__file__).read_bytes().hex())],
                     lambda: storage_isolation.propose(root, revision, current, storage),
-                    heavy=True,
                     parents=[extra],
                 )
                 executed = work.execute() or executed
@@ -296,22 +348,34 @@ def wake(root):
                     )
                 if proposal["status"] == "held":
                     result = dict(result, status="held", role_status=result["status"])
+        comparison = None
+        if media is not None and task == "verify" and result.get("consumer"):
+            from . import sdk_media
+
+            try:
+                comparison = sdk_media.follow(work, key, root, revision, current, media)
+            except (OSError, subprocess.SubprocessError):
+                comparison = dict(
+                    status="held", revision=revision, reason="controller checkout unavailable"
+                )
         require(current() == revision)
         return dict(
             result,
             record=key,
+            media=comparison,
             task=task,
             reused=not executed,
             readback=match,
             storage=storage,
             proposal=proposal,
+            interrupted=interrupted,
         )
     finally:
         os.close(fd)
 
 
 @contextmanager
-def owner(root):
+def owner(root, *, standby=False):
     """One foreground SDK event source per checkout, even with redirected job state."""
     root = Path(root).resolve(strict=True)
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -319,22 +383,28 @@ def owner(root):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ValueError("SDK event owner already active in this checkout") from exc
+            if not standby:
+                raise ValueError("SDK event owner already active in this checkout") from exc
+            import sys
+
+            print("SDK listener waiting for checkout release", file=sys.stderr, flush=True)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        require(os.path.samestat(os.fstat(fd), root.stat(follow_symlinks=False)))
         yield root
     finally:
         os.close(fd)
 
 
-def listen(root, stream):
+def listen(root, stream, *, media=None):
     with owner(root) as checkout:
-        return _listen(checkout, stream)
+        return _listen(checkout, stream, media=media)
 
 
-def _listen(root, stream):
+def _listen(root, stream, *, media=None):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
-        result = wake(root)
+        result = wake(root, media=media) if media is not None else wake(root)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -371,21 +441,31 @@ def git_inputs(root):
     return watched
 
 
-def watch(root):
-    with owner(root) as checkout:
-        return _watch(checkout)
+def watch(root, *, standby=False, media=None):
+    with owner(root, standby=standby) as checkout:
+        return _watch(checkout, media=media)
 
 
-def _watch(root):
+def _watch(root, *, media=None):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
-    import subprocess
     import select
 
     root = Path(root).resolve(strict=True)
+
+    def inputs():
+        primary = git_inputs(root)
+        secondary = set()
+        if media is not None:
+            try:
+                secondary = git_inputs(Path(media).resolve(strict=True))
+            except (OSError, subprocess.SubprocessError, PermissionError):
+                pass
+        return primary, primary | secondary
+
     last = None
     while True:
-        paths = git_inputs(root)
-        if any(p.name == "STOP" and os.path.lexists(p) for p in paths):
+        primary, paths = inputs()
+        if any(p.name == "STOP" and os.path.lexists(p) for p in primary):
             return 0
         dirs = {p.parent for p in paths}
         cmd = [
@@ -419,19 +499,34 @@ def _watch(root):
                         break
                 else:
                     raise ValueError("Git event monitor unavailable")
-                if paths != git_inputs(root):
+                if (primary, paths) != inputs():
                     continue
-                if any(p.name == "STOP" and os.path.lexists(p) for p in paths):
+                if any(p.name == "STOP" and os.path.lexists(p) for p in primary):
                     return 0
-                if any(p.name == "PAUSE" and os.path.lexists(p) for p in paths):
+                if any(p.name == "PAUSE" and os.path.lexists(p) for p in primary):
                     last = None
                 else:
                     revision = workers.retention.migration_delivery.original(
                         root, "rev-parse", "--verify", "HEAD"
                     )
+                    if media is not None:
+                        from . import sdk_media
+
+                        try:
+                            tip = sdk_media.head(media)
+                        except (OSError, subprocess.SubprocessError):
+                            tip = None
+                        revision = (
+                            revision,
+                            tip,
+                            any(
+                                p.name in ("STOP", "PAUSE") and os.path.lexists(p)
+                                for p in paths - primary
+                            ),
+                        )
                     if revision != last:
                         try:
-                            result = wake(root)
+                            result = wake(root, media=media) if media is not None else wake(root)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)
@@ -443,7 +538,7 @@ def _watch(root):
                         if result["status"] != "passed":
                             return 2
                         last = revision
-                if paths != git_inputs(root):
+                if (primary, paths) != inputs():
                     continue
                 pending = b""
                 while True:

@@ -7,7 +7,122 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
-@pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record"])
+@pytest.mark.parametrize("mode", ["missing", "changed", "ready"])
+def test_media_delivery_dependency(tmp_path, monkeypatch, mode):
+    from ozagia.integrations.ozma import sdk_media as media
+    from ozagia.core import controller_hls
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(media, "sys", SimpleNamespace(version_info=(3, 13)))
+    if mode != "missing":
+        (tmp_path / ".venv/lib/python3.13/site-packages").mkdir(parents=True)
+    monkeypatch.setattr(media, "git", lambda *_: b"controller/api.py" if mode == "changed" else b"")
+    calls = []
+
+    def compare(root, tmp, env, guard):
+        guard()
+        calls.append("delivery")
+        return dict(baseline=True)
+
+    monkeypatch.setattr(controller_hls, "compare", compare)
+
+    class Jobs:
+        def add(self, project, kind, inputs, run, *, heavy, parents):
+            assert project == "ozma-controller" and heavy and parents == ["media"]
+            self.results = {"key": run()}
+            self.records = {"key": dict(status="observed")}
+            return "key"
+
+        def execute(self):
+            return True
+
+    row = media.delivery(Jobs(), "media", tmp_path, "a" * 40, lambda: None)
+    assert row["status"] == ("passed" if mode == "ready" else "held")
+    assert calls == (["delivery"] if mode == "ready" else [])
+
+
+@pytest.mark.parametrize("twice", [False, True])
+def test_scratch_retry_bound(tmp_path, monkeypatch, twice):
+    from ozagia.integrations.ozma import sdk_events as events
+    from ozagia.core.work_generation import StartHistory
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    rev = "a" * 40
+    calls = []
+    monkeypatch.setattr(m.retention.migration_delivery, "original", lambda *_: rev.encode())
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=m.retention.FILES))
+
+    def solo(*a, **kw):
+        calls.append(rev)
+        return dict(
+            revision=rev,
+            files=m.retention.FILES,
+            status="passed",
+            independent_review=False,
+            dispatch_authorized=False,
+            acceptance=None,
+        )
+
+    monkeypatch.setattr(m, "solo", solo)
+
+    def interrupt(*_):
+        raise InterruptedError()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(StartHistory, "complete", interrupt)
+        for _ in range(2 if twice else 1):
+            with pytest.raises(InterruptedError):
+                events.wake(tmp_path)
+    result = events.wake(tmp_path)
+    assert len(result["interrupted"]) == 1 and result["record"] != result["interrupted"][0]
+    assert result["status"] == ("held" if twice else "passed")
+    assert events.wake(tmp_path)["record"] == result["record"]
+    (journal,) = tmp_path.rglob("stream-events.jsonl")
+    assert len(journal.read_text().splitlines()) == len(calls) == 2
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_listener_standby(tmp_path, replace):
+    import subprocess
+    import select
+    import sys
+    from ozagia.integrations.ozma import sdk_events as events
+
+    root = tmp_path / "checkout"
+    root.mkdir()
+    code = """from ozagia.integrations.ozma.sdk_events import owner
+import sys
+with owner(sys.argv[1], standby=True):
+    print('acquired')
+"""
+    with events.owner(root):
+        proc = subprocess.Popen(
+            [sys.executable, "-c", code, str(root)], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        try:
+            assert select.select([proc.stderr], [], [], 10)[0]
+            assert b"waiting for checkout release" in proc.stderr.readline()
+            assert proc.poll() is None
+            if replace:
+                root.rename(tmp_path / "old")
+                root.mkdir()
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+    try:
+        out, err = proc.communicate(timeout=10)
+        if replace:
+            assert proc.returncode != 0 and b"PermissionError" in err and not out
+        else:
+            assert proc.returncode == 0 and out.strip() == b"acquired"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+
+@pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault):
     import difflib
     from ozagia.integrations.ozma import sdk_events as events, storage_isolation as iso
@@ -64,7 +179,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
         lambda *a, **kw: dict(
             status="passed",
             revision=rev,
-            consumer={},
+            consumer={"provider": "local-mock"},
             files=files,
             acceptance=None,
             dispatch_authorized=False,
@@ -77,14 +192,28 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
         lambda *_: dict(status="passed", revision=rev, tests=["one", "two", iso.TEST]),
     )
     monkeypatch.setattr(iso, "propose", propose)
-    old = events.wake(tmp_path)
+    if fault == "media":
+        from ozagia.integrations.ozma import sdk_media
+
+        monkeypatch.setattr(sdk_media, "head", lambda *_: "d" * 40)
+
+        def changed(*args):
+            raise ValueError("changed controller bytes")
+
+        monkeypatch.setattr(sdk_media.suites, "projection", changed)
+        controller = tmp_path / "controller"
+        controller.mkdir()
+        old = events.wake(tmp_path, media=controller)
+        assert old["media"]["status"] == "held" and old["status"] == "passed"
+    else:
+        old = events.wake(tmp_path)
     rev = head
     if fault == "product":
         product += "drift\n"
     if fault == "parent-record":
         (record,) = tmp_path.rglob(old["storage"]["record"] + ".json")
         record.write_text(record.read_text().replace("passed", "changed"))
-    if fault != "none":
+    if fault not in ("none", "media"):
         with pytest.raises((ValueError, PermissionError)):
             events.wake(tmp_path)
         return

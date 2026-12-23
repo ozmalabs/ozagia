@@ -100,6 +100,35 @@ command for inspection. Use only in a trusted checkout.
 directory for the lifetime of the listener. A second listener exits with
 status 2. Exit releases the lock; a replacement rechecks HEAD and reuses
 completed work. The filesystem monitor requests termination on parent death.
+Add `--standby` to `--watch` to wait on the kernel lock for the existing
+checkout owner to exit. The standby runs no checks while waiting. It acquires
+immediately if there is no listener. Close an `--events` owner's input to
+release after the current job. A replacement checks directory identity,
+STOP, PAUSE and HEAD before selecting work. A waiting process observes STOP
+when it acquires the lock; interrupt it directly to cancel the wait sooner.
+Use identical state directories for both processes to reuse completed work.
+If a listener dies with a running record and no prepared result, the next
+owner can start one replacement for that disposable SDK check. `interrupted`
+lists the original record IDs. Each replacement has its own journal entry;
+the original stays incomplete. A second interruption holds that check.
+This retry applies only to local role checks, storage tests and scratch
+proposals. It does not retry publication, external effects or failed tests.
+
+`ozagia check --sdk-roles --watch --media /path/to/controller` follows
+both local Git checkouts. Use `--events` instead of `--watch` to send wake
+lines. After SDK role and consumer verification, Ozagia compares the committed
+controller test and source bytes plus the SDK transform schemas to the
+reviewed media projections. Seven offline suites run in a private sandbox
+with the local pytest installation. Full Git history for both projections
+is required. The `media` result reports held work separately from the SDK
+status. Controller STOP or PAUSE affects media only. An SDK STOP exits the
+listener. This comparison neither updates the controller SDK gitlink nor
+establishes compatibility with the schemas missing at that gitlink.
+When the seven media suites pass, `media.delivery` checks the authenticated
+HLS byte-range route and the expected 404 from a broken nested route. This
+requires Python 3.13, a trusted controller `.venv`, the reviewed FFmpeg tools
+and unchanged projected controller files. Missing dependencies hold delivery
+separately. Results describe the isolated test server only.
 
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested
@@ -149,6 +178,22 @@ one correction when the control, test, exception and both source locations
 match. Ozagia repeats the controls, reruns normal tests and checks the caller
 collision. `proposal.attempts` records each candidate digest and failures.
 Unrecognized exceptions hold the proposal.
+
+For a live read of the reviewed SDK push, replace the capture filename in
+`python -m ozagia.core.sdk_tracking_ci STATE CAPTURE` with `--hosted`.
+This option uses an authenticated `gh` to fetch the exact run IDs for the
+tracking revision, checks the saved review digest and reconciles a temporary
+capture against the watcher. Keep `--review` and `--review-pin` for revisions
+without a built-in profile. It never creates a review from fetched results.
+Offline reconciliation still works without network access or credentials.
+
+Add `--rehearse SDK_CHECKOUT` to the hosted command to run a private
+integration rehearsal first. This takes the checkout listener lock, checks
+that HEAD matches the tracked SDK revision before each hosted read and
+returns `local` and `hosted` evidence together. If hosted evidence is
+unavailable or mismatched, exit 2 preserves the local result with a held
+status. A retry reuses completed local jobs and reads hosted state afresh.
+The rehearsal writes only to the checkout's default `.ozagia` directory.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the
