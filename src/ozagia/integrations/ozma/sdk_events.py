@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -18,6 +19,14 @@ def completed_selection(folder, snapshot, key, history):
 
     records = folder / ("generated-" + snapshot)
     row = json.loads((records / (key + ".json")).read_bytes(), object_pairs_hook=_unique)
+    if row["scope"]["project"] == "ozma-media" and row["scope"]["kind"] == "media-sdk-comparison":
+        require(
+            digest(row["scope"]) == key
+            and row["scope"]["snapshot"] == snapshot
+            and row["status"] in ("running", "observed", "blocked")
+        )
+        history.check(key, row, readonly=True)
+        return None
     if row["status"] == "running":
         require(
             digest(row["scope"]) == key
@@ -173,7 +182,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root):
+def wake(root, *, media=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -336,10 +345,21 @@ def wake(root):
                     )
                 if proposal["status"] == "held":
                     result = dict(result, status="held", role_status=result["status"])
+        comparison = None
+        if media is not None and task == "verify" and result.get("consumer"):
+            from . import sdk_media
+
+            try:
+                comparison = sdk_media.follow(work, key, root, revision, current, media)
+            except (OSError, subprocess.SubprocessError):
+                comparison = dict(
+                    status="held", revision=revision, reason="controller checkout unavailable"
+                )
         require(current() == revision)
         return dict(
             result,
             record=key,
+            media=comparison,
             task=task,
             reused=not executed,
             readback=match,
@@ -372,16 +392,16 @@ def owner(root, *, standby=False):
         os.close(fd)
 
 
-def listen(root, stream):
+def listen(root, stream, *, media=None):
     with owner(root) as checkout:
-        return _listen(checkout, stream)
+        return _listen(checkout, stream, media=media)
 
 
-def _listen(root, stream):
+def _listen(root, stream, *, media=None):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
-        result = wake(root)
+        result = wake(root, media=media) if media is not None else wake(root)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -418,21 +438,31 @@ def git_inputs(root):
     return watched
 
 
-def watch(root, *, standby=False):
+def watch(root, *, standby=False, media=None):
     with owner(root, standby=standby) as checkout:
-        return _watch(checkout)
+        return _watch(checkout, media=media)
 
 
-def _watch(root):
+def _watch(root, *, media=None):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
-    import subprocess
     import select
 
     root = Path(root).resolve(strict=True)
+
+    def inputs():
+        primary = git_inputs(root)
+        secondary = set()
+        if media is not None:
+            try:
+                secondary = git_inputs(Path(media).resolve(strict=True))
+            except (OSError, subprocess.SubprocessError, PermissionError):
+                pass
+        return primary, primary | secondary
+
     last = None
     while True:
-        paths = git_inputs(root)
-        if any(p.name == "STOP" and os.path.lexists(p) for p in paths):
+        primary, paths = inputs()
+        if any(p.name == "STOP" and os.path.lexists(p) for p in primary):
             return 0
         dirs = {p.parent for p in paths}
         cmd = [
@@ -466,19 +496,34 @@ def _watch(root):
                         break
                 else:
                     raise ValueError("Git event monitor unavailable")
-                if paths != git_inputs(root):
+                if (primary, paths) != inputs():
                     continue
-                if any(p.name == "STOP" and os.path.lexists(p) for p in paths):
+                if any(p.name == "STOP" and os.path.lexists(p) for p in primary):
                     return 0
-                if any(p.name == "PAUSE" and os.path.lexists(p) for p in paths):
+                if any(p.name == "PAUSE" and os.path.lexists(p) for p in primary):
                     last = None
                 else:
                     revision = workers.retention.migration_delivery.original(
                         root, "rev-parse", "--verify", "HEAD"
                     )
+                    if media is not None:
+                        from . import sdk_media
+
+                        try:
+                            tip = sdk_media.head(media)
+                        except (OSError, subprocess.SubprocessError):
+                            tip = None
+                        revision = (
+                            revision,
+                            tip,
+                            any(
+                                p.name in ("STOP", "PAUSE") and os.path.lexists(p)
+                                for p in paths - primary
+                            ),
+                        )
                     if revision != last:
                         try:
-                            result = wake(root)
+                            result = wake(root, media=media) if media is not None else wake(root)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)
@@ -490,7 +535,7 @@ def _watch(root):
                         if result["status"] != "passed":
                             return 2
                         last = revision
-                if paths != git_inputs(root):
+                if (primary, paths) != inputs():
                     continue
                 pending = b""
                 while True:

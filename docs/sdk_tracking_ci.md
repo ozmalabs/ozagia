@@ -114,6 +114,17 @@ the original stays incomplete. A second interruption holds that check.
 This retry applies only to local role checks, storage tests and scratch
 proposals. It does not retry publication, external effects or failed tests.
 
+`ozagia check --sdk-roles --watch --media /path/to/controller` follows
+both local Git checkouts. Use `--events` instead of `--watch` to send wake
+lines. After SDK role and consumer verification, Ozagia compares the committed
+controller test and source bytes plus the SDK transform schemas to the
+reviewed media projections. Seven offline suites run in a private sandbox
+with the local pytest installation. Full Git history for both projections
+is required. The `media` result reports held work separately from the SDK
+status. Controller STOP or PAUSE affects media only. An SDK STOP exits the
+listener. This comparison neither updates the controller SDK gitlink nor
+establishes compatibility with the schemas missing at that gitlink.
+
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested
 revision. Ozagia replays the saved patch against the parent, compares the

@@ -88,7 +88,7 @@ with owner(sys.argv[1], standby=True):
             proc.wait()
 
 
-@pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record"])
+@pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault):
     import difflib
     from ozagia.integrations.ozma import sdk_events as events, storage_isolation as iso
@@ -145,7 +145,7 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
         lambda *a, **kw: dict(
             status="passed",
             revision=rev,
-            consumer={},
+            consumer={"provider": "local-mock"},
             files=files,
             acceptance=None,
             dispatch_authorized=False,
@@ -158,14 +158,28 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault):
         lambda *_: dict(status="passed", revision=rev, tests=["one", "two", iso.TEST]),
     )
     monkeypatch.setattr(iso, "propose", propose)
-    old = events.wake(tmp_path)
+    if fault == "media":
+        from ozagia.integrations.ozma import sdk_media
+
+        monkeypatch.setattr(sdk_media, "head", lambda *_: "d" * 40)
+
+        def changed(*args):
+            raise ValueError("changed controller bytes")
+
+        monkeypatch.setattr(sdk_media.suites, "projection", changed)
+        controller = tmp_path / "controller"
+        controller.mkdir()
+        old = events.wake(tmp_path, media=controller)
+        assert old["media"]["status"] == "held" and old["status"] == "passed"
+    else:
+        old = events.wake(tmp_path)
     rev = head
     if fault == "product":
         product += "drift\n"
     if fault == "parent-record":
         (record,) = tmp_path.rglob(old["storage"]["record"] + ".json")
         record.write_text(record.read_text().replace("passed", "changed"))
-    if fault != "none":
+    if fault not in ("none", "media"):
         with pytest.raises((ValueError, PermissionError)):
             events.wake(tmp_path)
         return
