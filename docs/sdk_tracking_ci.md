@@ -355,6 +355,22 @@ exact source digests. The v80 reader requires the new snapshot and tracking
 inputs. Registration always measures current sources. A private rehearsal
 or staged receipt directory cannot select the active portfolio.
 
+## Historical storage deliveries
+
+Run `python -IB -m ozagia.integrations.ozma.sdk_history_check SDK MANIFEST PIN`
+to reopen up to 32 contiguous single-parent storage changes without moving
+HEAD or contacting a provider. Independently check the GitHub PR metadata,
+including the head commit's tree, before pinning the manifest with
+`ozagia.core.work_generation.digest`. The manifest schema is
+`org.ozagia.sdk-storage-history/1`; its `rows` array contains `number`,
+`state`, `baseRefName`, `baseRefOid`, `headRefOid`, `headTree`, `mergeCommit`
+with its `oid`, and `review_pin` for each prior CI plan. Place the reviewed
+`sdk-<first eight merge hex digits>-review.json` and matching `-ci.json`
+files beside it. The offline check compares the supplied head tree to the
+local merge, checks the exact changed path and revalidates the three main
+push workflows. It does not authenticate PR metadata, establish the current
+tracking tip, or confer acceptance.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,
