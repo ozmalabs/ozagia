@@ -233,6 +233,16 @@ the existing tests miss it, `proposal.followup` contains a test-only diff.
 The test changes only the media type and repeats the original request after
 the conflict. On the matching successor, the worker reruns the control and
 compares the file, Git tree and parent evidence with the saved proposal.
+
+`sdk_integration.prepare_storage(root, review=callback, stopped=predicate)`
+lets a trusted host turn a pending event proposal into a private commit.
+The callback independently checks the proposed patch before the commit is
+created. The worker checks the parent, file and tree, stages the result in a
+private repository under `.ozagia/sdk-candidates`, then runs the integration
+and rollback rehearsal there. The repository has no remote and borrows the
+source object database. Restart checks the stored assessment and reuses the
+same commit. Keep this local state private and trusted. The callback supplies
+technical evidence only. Publication remains a separate coordinator action.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

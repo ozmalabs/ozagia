@@ -403,6 +403,72 @@ def test_consumer_handoff(tmp_path):
         run("takeover")
 
 
+def test_private_storage_candidate(tmp_path, monkeypatch):
+    import difflib
+    from ozagia.integrations.ozma import sdk_integration as job, storage_isolation as iso
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+
+    def git(*args):
+        return job.git(tmp_path, *args).decode().strip()
+
+    git("init", "-q", "--template=")
+    path = tmp_path / iso.TARGET
+    path.parent.mkdir(parents=True)
+    old = job.storage_product() + iso.ADDITION
+    path.write_text(old)
+    git("add", iso.TARGET)
+    git("-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    new = old + iso.MEDIA_CASE
+    patch = "".join(
+        difflib.unified_diff(
+            old.splitlines(True), new.splitlines(True), "a/" + iso.TARGET, "b/" + iso.TARGET
+        )
+    )
+    candidate = job.storage_candidate(tmp_path, base)
+    proposal = dict(candidate, revision=base, preview=patch, status="review_required")
+    monkeypatch.setattr(
+        job.sdk_events,
+        "wake",
+        lambda *_: dict(
+            status="passed",
+            revision=base,
+            storage=dict(status="passed"),
+            proposal=dict(status="verified", followup=proposal),
+        ),
+    )
+
+    def rehearsal(repo, check_owner):
+        check_owner(None)
+        assert job.git(repo, "show", "HEAD:" + iso.TARGET) == new.encode()
+        assert not job.git(repo, "remote")
+        return dict(
+            status="passed",
+            revision=job.git(repo, "rev-parse", "HEAD").decode().strip(),
+            readback=dict(integrated_tree=candidate["candidate_tree"]),
+        )
+
+    monkeypatch.setattr(job, "rehearse", rehearsal)
+
+    def prepare(review):
+        return job.prepare_storage(tmp_path, review=review, stopped=lambda: False)
+
+    good = dict(
+        verified=True, base=base, product=candidate["product"], tree=candidate["candidate_tree"]
+    )
+    for bad in (dict(good, verified=False), dict(good, base="other"), dict(good, approval=True)):
+        with pytest.raises(PermissionError):
+            prepare(lambda *_: bad)
+    assert not (tmp_path / ".ozagia/sdk-candidates" / base).exists()
+    first = prepare(lambda *_: good)
+    assert not first["reused"] and prepare(lambda *_: pytest.fail()) == dict(first, reused=True)
+    assert git("rev-parse", "HEAD") == base and path.read_text() == old
+    (tmp_path / ".ozagia/sdk-candidates" / base / "change.patch").write_text("wrong")
+    with pytest.raises(PermissionError):
+        prepare(lambda *_: pytest.fail())
+
+
 def test_consumer_source_drift(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import sdk_consumer as consumer
 
