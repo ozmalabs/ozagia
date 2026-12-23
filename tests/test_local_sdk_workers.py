@@ -841,6 +841,8 @@ def test_private_storage_candidate(tmp_path, monkeypatch):
         "pin",
         "missing",
         "replaced",
+        "pair_replaced",
+        "pair_missing",
     ],
 )
 def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
@@ -870,14 +872,16 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
 
     hosted = []
     (tmp_path / "plan").touch()
-    (tmp_path / "handover-publication.json").touch()
+    pair = tmp_path / "handover-publication.json"
+    if fault != "pair_missing":
+        pair.touch()
 
     def compare(state, *, plan_path, pin, check_local):
         hosted.append(state)
-        if fault == "replaced":
+        if fault in ("replaced", "pair_replaced"):
             replacement = tmp_path / "replacement"
             replacement.touch()
-            replacement.replace(plan_path)
+            replacement.replace(plan_path if fault == "replaced" else pair)
         assert plan_path == tmp_path / "plan" and pin == "review"
         if fault == "pin":
             raise ValueError("mismatched review")
@@ -895,8 +899,9 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
         tmp_path, dict(status="passed", revision=rev), (tmp_path, tmp_path / "plan", "review")
     )
     assert result["status"] == "passed" and not result["ci_discovery"]["verified"]
-    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin", "replaced")
-    assert result["ci_discovery"]["status"] == ("review_required" if ready else "held")
+    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin", "replaced", "pair_replaced")
+    discovered = ready or fault == "pair_missing"
+    assert result["ci_discovery"]["status"] == ("review_required" if discovered else "held")
     assert hosted == ([tmp_path] if ready else [])
     assert result["hosted_ci"]["verified"] == (fault == "none")
     assert calls == ([] if fault in ("local", "stop") else [rev])
