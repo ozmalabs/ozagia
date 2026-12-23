@@ -234,7 +234,12 @@ class Vault:
             )
             return receipt
 
-        return self._access(role, "assume", digest([pin, request_id, ttl_ms]), claim)
+        def deliver(receipt):
+            require(graph_pin() == pin)
+            self._leases(pin).fenced(receipt, "inventory." + role, lambda *_: None)
+            return True
+
+        return self._access(role, "assume", digest([pin, request_id, ttl_ms]), claim, deliver)
 
     def release(self, receipt, *, request_id):
         role = receipt["role"]
@@ -310,7 +315,7 @@ class Vault:
                 raise
             self.reconcile(append=True)
             if release_check is not None:
-                require(release_check())
+                require(release_check(result))
             require(current() == actor and self.stopped() is False)
             return result
 
@@ -348,19 +353,28 @@ class Vault:
 
         record = deepcopy(record)
         target = digest(record)
+        activation = None
+        pinned = graph_pin()
+
+        def release_check(_event):
+            document = self.public_graph()
+            require(digest(document) == pinned == graph_pin())
+            require(resolve(document, self.scope)[role]["principal"] == self.principal())
+            return role == "operator" or self._holder(role, pinned) == activation
 
         def sign(db, actor):
+            nonlocal activation
             require(
                 record["scope"] == self.scope
                 and record["kind"] == KINDS[role]
                 and reviewed_digest == target
             )
             document = self.public_graph()
-            require(digest(document) == graph_pin())
+            require(digest(document) == pinned == graph_pin())
             roles = resolve(document, self.scope)
             who = roles[role]
             if role != "operator":
-                self._holder(role, digest(document))
+                activation = self._holder(role, pinned)
             require(who["principal"] == self.principal())
             if role == "operator":
                 require(record["ref"]["enrollment"] == digest(document))
@@ -377,14 +391,12 @@ class Vault:
                 and digest(document) == graph_pin()
             )
             if role != "operator":
-                self._holder(role, digest(document))
+                require(self._holder(role, pinned) == activation)
             event = delta_events.envelope(record, signer=who["principal"], private_key=key)
             require(digest(verify(event, **who)) == target and digest(document) == graph_pin())
             return event
 
-        return self._access(
-            role, "sign", target, sign, lambda: digest(self.public_graph()) == graph_pin()
-        )
+        return self._access(role, "sign", target, sign, release_check)
 
     def audit(self):
         with self._db() as db:

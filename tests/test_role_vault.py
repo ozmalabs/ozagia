@@ -255,6 +255,65 @@ def test_assumption_separation_survives_release_and_restart(tmp_path, first, sec
     assert any(row["actor"] == "agent.a" and row["phase"] == "denied" for row in vault.audit())
 
 
+@pytest.mark.parametrize("fault", ["expiry", "ineligible", "session", "principal"])
+def test_role_must_survive_final_witness_ack(tmp_path, fault):
+    reopen, state, passwords = setup_vault(tmp_path)
+    state.update(agent="checker", actor="review")
+    vault = reopen()
+    assume(vault, state, "review")
+    ledger = a.Ledger(tmp_path / "test.sqlite")
+    ledger.append("lab", v.KINDS["review"], dict(test=True))
+    record = ledger.feed()[0]
+    original = vault.witness.check
+
+    def delayed(scope, rows, *, append):
+        result = original(scope, rows, append=append)
+        if append and rows[-1]["phase"] == "completed":
+            if fault == "expiry":
+                state["now"] = 120
+            if fault == "ineligible":
+                state["allowed"] = False
+            if fault == "session":
+                state["receipts"].clear()
+            if fault == "principal":
+                state["actor"] = "writer"
+        return result
+
+    vault.witness.check = delayed
+    with pytest.raises(PermissionError):
+        vault.sign(
+            "review",
+            record,
+            reviewed_digest=a.digest(record),
+            graph_pin=lambda: state["pin"],
+            unlock=lambda: passwords["review"],
+        )
+    assert reopen().audit()[-1]["phase"] == "completed"
+
+
+def test_activation_expiring_during_ack_cannot_be_delivered_or_replayed(tmp_path):
+    reopen, state, _ = setup_vault(tmp_path)
+    state["agent"] = "writer.a"
+    vault = reopen()
+    original = vault.witness.check
+
+    def delayed(scope, rows, *, append):
+        checksum = original(scope, rows, append=append)
+        if append and rows[-1]["phase"] == "completed":
+            state["now"] = 120
+        return checksum
+
+    vault.witness.check = delayed
+    for current in (vault, reopen()):
+        with pytest.raises(PermissionError):
+            current.assume("writer", graph_pin=lambda: state["pin"], ttl_ms=20, request_id="first")
+    with pytest.raises(PermissionError):
+        assume(reopen(), state, "review")
+    state["agent"] = "writer.b"
+    assume(reopen(), state, "writer")
+    assert state["receipts"]["writer"]["generation"] == 2
+
+
 def test_expiry_delayed_release_and_related_agent(tmp_path):
     reopen, state, _ = setup_vault(tmp_path)
     state["agent"] = "producer"

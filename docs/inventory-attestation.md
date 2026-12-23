@@ -149,6 +149,9 @@ request. Before returning a result, it requires acknowledgment of the terminal
 entry. A missing witness, divergent history or unresolved request holds later
 access. `completed` records a successful local key operation; delivery can
 still be withheld if the host pauses or changes identity during acknowledgment.
+After the witness responds, activation delivery rechecks the SDK lease and
+signature delivery rechecks the graph, role principal and exact current
+activation. An expired activation still counts for separation of duties.
 The audit alone cannot prove a caller received or used a signature. Subsequent
 `reconcile()` verifies matching complete histories without signing.
 After independent investigation, `reconcile(append=True)` can copy one missing
