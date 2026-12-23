@@ -109,6 +109,12 @@ the SDK push separately from the Ozagia pull request. If unavailable,
 `dependents.holds.sdk_hosted` retains the reason while the local results
 remain available. Replay rechecks hosted metadata. It never reruns CI.
 
+With `--dependent-ozmaos`, supply `--os-ci BRANCH EVENT RUN ATTEMPT`
+once per requested event (`push` or `pull_request`). Both must match the
+local OS revision. Each event is reported separately in `dependents.checks.os_runs`.
+A cancelled PR job holds `os_pull_request` even if the push passed. The
+observer still checks the other event and retains all completed work.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one

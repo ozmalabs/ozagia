@@ -4,6 +4,75 @@ from ozagia.integrations.ozma import merge_dependents as m
 
 @pytest.mark.parametrize(
     "fault",
+    ["none", "cancelled", "wrong_event", "missing", "paused", "duplicate", "wrong_revision"],
+)
+def test_os_workflows_remain_distinct(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import os_ci
+
+    sdk = tmp_path / "sdk"
+    osroot = tmp_path / "os"
+    sdk.mkdir()
+    osroot.mkdir()
+    if fault == "paused":
+        (osroot / "STOP").touch()
+    heads = {sdk: "a" * 40, osroot: "b" * 40}
+    calls = []
+    monkeypatch.setattr(m, "original", lambda root, *args: heads[root].encode())
+
+    def wake(*args, **kwargs):
+        return dict(
+            status="passed",
+            revision=heads[sdk],
+            task="verify",
+            consumer={"provider": "local-mock"},
+            storage=dict(status="passed"),
+            ozmaos=dict(status="passed", revision=heads[osroot]),
+        )
+
+    monkeypatch.setattr(m.sdk_events, "wake", wake)
+
+    def hosted(rev, coordinates, guard):
+        guard()
+        kind = coordinates[1]
+        calls.append(kind)
+        if kind == "pull_request":
+            if fault == "missing":
+                raise ValueError()
+            if fault == "wrong_event":
+                kind = "push"
+            if fault == "wrong_revision":
+                rev = heads[sdk]
+        return dict(event=kind, revision=rev, verified=kind == "push" or fault != "cancelled")
+
+    monkeypatch.setattr(os_ci, "hosted", hosted)
+    events = ["pull_request", "pull_request" if fault == "duplicate" else "push"]
+
+    def run():
+        return m.run(
+            dict(merge="c" * 40, local_tests=dict(status="matched", inventory="digest")),
+            (sdk, heads[sdk]),
+            None,
+            (osroot, heads[osroot]),
+            lambda: None,
+            os_runs=[("branch", kind, "1", "1") for kind in events],
+        )
+
+    if fault == "duplicate":
+        with pytest.raises(PermissionError):
+            run()
+        return
+    result = run()
+    assert result["status"] == ("passed" if fault == "none" else "held")
+    if fault == "paused":
+        assert not calls
+    else:
+        assert calls == events
+        assert result["checks"]["os_runs"]["push"]["status"] == "passed"
+        assert ("os_pull_request" in result["holds"]) == (fault != "none")
+
+
+@pytest.mark.parametrize(
+    "fault",
     [
         "none",
         "wrong_tip",
