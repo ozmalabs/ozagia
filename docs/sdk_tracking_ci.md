@@ -335,6 +335,14 @@ wakes when the plan arrives, disappears or is replaced. A changed plan must
 still match the independently supplied pin. Replacement during a hosted
 comparison holds that observation. A new review pin requires a new invocation.
 
+`--coordinator-checkout DIR` with `--local-review` imports the exact reported
+candidate into a separate, trusted, private clone at the base with no remotes
+or object alternates. The listener takes the destination checkout lock and
+creates only `refs/ozagia/review/<base>` using Git's create-only update.
+Restart rechecks the same ref. A conflicting ref holds intake. The coordinator
+still decides publication; neither the advisory text nor this local ref is
+approval. HEAD and the working tree stay at the base.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,

@@ -424,7 +424,7 @@ def listen(root, stream, **options):
         return _listen(checkout, stream, **options)
 
 
-def _prepare(root, event, review_dir=None, reviewer=None):
+def _prepare(root, event, review_dir=None, reviewer=None, coordinator=None):
     from . import sdk_integration, sdk_storage_verifier
 
     proposal = event.get("proposal") or {}
@@ -477,6 +477,18 @@ def _prepare(root, event, review_dir=None, reviewer=None):
                     error=type(exc).__name__,
                     approval=None,
                 )
+            if coordinator and result["advisory"]["status"] == "reported":
+                from . import sdk_coordinator
+
+                try:
+                    result["coordinator"] = sdk_coordinator.transfer(
+                        result, coordinator, reviewer, guard
+                    )
+                except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                    guard()
+                    result["coordinator"] = dict(
+                        status="held", error=type(exc).__name__, published=False
+                    )
     return dict(event, prepared=result)
 
 
@@ -570,6 +582,7 @@ def _listen(
     prepare=False,
     review_dir=None,
     reviewer=None,
+    coordinator=None,
     discover=False,
     hosted=None,
     os_ci=None,
@@ -580,7 +593,7 @@ def _listen(
             raise ValueError("expected one wake per line")
         result = wake(root, **options)
         if prepare:
-            result = _prepare(root, result, review_dir, reviewer)
+            result = _prepare(root, result, review_dir, reviewer, coordinator)
         if discover:
             result = _discover(root, result, hosted)
         if os_ci:
@@ -705,6 +718,7 @@ def _watch(
     prepare=False,
     review_dir=None,
     reviewer=None,
+    coordinator=None,
     discover=False,
     hosted=None,
     os_ci=None,
@@ -719,7 +733,7 @@ def _watch(
         secondary = set()
         if hosted:
             secondary.add(_plan_input(hosted[1])[0])
-        for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
+        for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
             if checkout is None:
                 continue
             secondary.update(_secondary_inputs(checkout))
@@ -779,7 +793,7 @@ def _watch(
                             revision = (revision, None)
                         if hosted:
                             revision = (revision, _plan_input(hosted[1]))
-                    for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
+                    for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
                         if checkout is None:
                             continue
                         try:
@@ -803,7 +817,7 @@ def _watch(
                                 else wake(root)
                             )
                             if prepare:
-                                result = _prepare(root, result, review_dir, reviewer)
+                                result = _prepare(root, result, review_dir, reviewer, coordinator)
                             if discover:
                                 result = _discover(root, result, hosted)
                             if os_ci:

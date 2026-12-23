@@ -640,7 +640,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--hosted-ci',nargs=3,metavar=('STATE','PLAN','PIN'),help='with --discover-ci, compare separately reviewed SDK evidence and watcher records')
     ap.add_argument('--os-ci',nargs=4,metavar=('BRANCH','EVENT','RUN','ATTEMPT'),help='with --ozmaos, read the exact Rust Core job inventory')
     ap.add_argument('--local-review',action='store_true',help='with --review-dir, request advisory review from the local Glimmer gateway')
+    ap.add_argument('--coordinator-checkout',help='with --local-review, stage a private review ref in a clean offline clone at the candidate base')
     args = ap.parse_args(argv)
+    if args.coordinator_checkout and not args.local_review:
+        ap.error('--coordinator-checkout requires --local-review')
     if args.local_review and not args.review_dir:
         ap.error('--local-review requires --review-dir')
     if args.os_ci and not args.ozmaos:
@@ -734,7 +737,8 @@ def main(argv: list[str] | None = None) -> int:
                 options=dict(media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia,
                              prepare=args.prepare_storage,review_dir=args.review_dir,
                              discover=args.discover_ci,hosted=args.hosted_ci,os_ci=args.os_ci,
-                             reviewer=reviewer(local_key) if args.local_review else None)
+                             reviewer=reviewer(local_key) if args.local_review else None,
+                             coordinator=args.coordinator_checkout)
                 if args.watch:
                     return watch(args.root,standby=args.standby,**options)
                 return listen(args.root,sys.stdin,**options)
