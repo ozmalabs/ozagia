@@ -67,6 +67,71 @@ def release(vault, state, role):
 
 
 @pytest.mark.parametrize(
+    "fault", ["none", "expired", "same_controller", "ttl", "stale", "edited", "missing", "stop"]
+)
+def test_witnessed_transfer(tmp_path, fault):
+    from ozagia.integrations.ozma.role_transfer import inspect_transfer
+    from contextlib import closing
+    import sqlite3
+
+    reopen, state, _ = setup_vault(tmp_path)
+    state.update(agent="one", actor="writer")
+    vault = reopen()
+    pin = lambda: state["pin"]
+
+    def claim(name):
+        receipt = vault.assume("writer", graph_pin=pin, ttl_ms=20, request_id=name)
+        state["receipts"]["writer"] = receipt
+        return receipt
+
+    first = claim("first")
+    old = vault.renew(first, graph_pin=pin, ttl_ms=20, request_id="renew")
+    state["receipts"]["writer"] = old
+    state["agent"] = "two"
+    with pytest.raises(PermissionError):
+        claim("overlap")
+    state["agent"] = "one"
+    if fault == "expired":
+        state["now"] += 21
+    else:
+        release(vault, state, "writer")
+    state["agent"] = "two"
+    if fault == "same_controller":
+        state["controller"] = "control.one"
+    current = claim("second")
+    vault = reopen()
+    assert claim("second") == current
+    if fault == "stop":
+        state["stop"] = True
+    if fault == "stale":
+        old = first
+    if fault in ("edited", "missing"):
+        with closing(sqlite3.connect(tmp_path / "store/role-leases.sqlite")) as db, db:
+            if fault == "edited":
+                db.execute("UPDATE role_requests SET fingerprint='bad' WHERE request='second'")
+            else:
+                db.execute('DELETE FROM delta_ledger WHERE ref LIKE \'%"action":"release"%\'')
+
+    def inspect():
+        return inspect_transfer(
+            vault, old, current, graph_pin=pin, ttl_ms=19 if fault == "ttl" else 20
+        )
+
+    if fault != "none":
+        with pytest.raises(PermissionError):
+            inspect()
+        return
+    report = inspect()
+    assert report["generation"] == 2 and not report["live_handover"] and report == inspect()
+    release(vault, state, "writer")
+    state["agent"] = "one"
+    restored = claim("restored")
+    assert (
+        inspect_transfer(reopen(), current, restored, graph_pin=pin, ttl_ms=20)["generation"] == 3
+    )
+
+
+@pytest.mark.parametrize(
     "fault", ["none", "actor", "pin", "password", "purpose", "stop", "rotation", "interrupt"]
 )
 def test_vault_access(tmp_path, fault):
@@ -584,7 +649,7 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
             generation=0,
             expiresAt=90000,
         )
-        for k in ["first", "second", "third"]
+        for k in ["first", "second", "third", "fourth"]
     }
     agents["child"] = dict(
         controller="fork", parents=["first"], roles=["review"], generation=1, expiresAt=90000
@@ -845,6 +910,25 @@ def test_leased_host_lifecycle(tmp_path, monkeypatch, sandbox, target):
         with pytest.raises(PermissionError):
             writer.inspect_sdk_inventory(successor, point)
         writer.release(successor, request_id="done.writer")
+        replacement = session("fourth", "writer")
+        claim2 = replacement.acquire(ttl_ms=2000, request_id="takeover")
+        replacement = session("fourth", "writer")
+        replacement.recover(claim2)
+        for wrong in [claim, renewed, claim2]:
+            with pytest.raises(PermissionError):
+                replacement.inspect_transfer(claim2, previous=wrong, ttl_ms=2000)
+        transfer = replacement.inspect_transfer(claim2, previous=successor, ttl_ms=2000)
+        assert transfer["generation"] == 2 and transfer["current"] == claim2
+        assert replacement.on_sdk_wake(claim2) is None
+        replacement.release(claim2, request_id="return")
+        restored = writer.acquire(ttl_ms=2000, request_id="resume")
+        assert writer.inspect_transfer(restored, previous=claim2, ttl_ms=2000)["generation"] == 3
+        assert writer.on_sdk_wake(restored) is None
+        writer.release(restored, request_id="finished")
+        assert (
+            len([e for e in provider.notifications() if e["kind"] == "sdk_inventory_completed"])
+            == 1
+        )
     with pytest.raises(PermissionError):
         session("first", "review").acquire(ttl_ms=2000, request_id="late")
 

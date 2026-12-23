@@ -319,6 +319,24 @@ installation. It reopens the writer comparison and checks its result digest
 even on replay. A new role revision cannot replay the prior request. This
 check covers the B0 writer inventory only; it grants no SDK edit or acceptance.
 
+For an explicit change of role holder, retain the exact previous receipt,
+release it, then acquire the same role under a different authenticated
+session. `role_transfer.inspect_transfer(vault, previous, current,
+graph_pin=current_pin, ttl_ms=requested_duration)` checks the successor's
+active receipt, consecutive SDK generations, intervening release, request
+fingerprints and matching witnessed release and assumption. Run it before
+the successor renews. The registry and graph must remain unchanged and the
+two holders must have disjoint provenance. Returning to the previous agent
+requires a new release and a new claim. Expiry alone earns no release credit.
+This is a point-in-time role check, not a resource fence, task transfer,
+independent identity certification or B6 acceptance.
+
+With `LeasedSession`, keep only the predecessor digest and the successor's
+acquisition duration. After `recover` call `inspect_transfer(handle,
+previous=predecessor_digest, ttl_ms=duration)` on the successor session.
+The host resolves the prior receipt from the SDK journal and rechecks the
+current handle before returning. This does not reissue a completed inspection.
+
 Call `writer.on_sdk_wake(handle)` on startup or after `inspection_matched`.
 The host finds the current delegation in its own outbox. Other projects,
 resources, withdrawn grants and completed inspections produce no work.

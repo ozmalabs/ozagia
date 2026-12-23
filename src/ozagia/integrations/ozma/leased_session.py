@@ -119,6 +119,18 @@ class LeasedSession:
         self._vault.release(self._receipt, request_id=request_id)
         self._receipt = None
 
+    def inspect_transfer(self, expected, *, previous, ttl_ms):
+        """Verify a predecessor digest against the current authenticated claim."""
+        from .role_transfer import inspect_claim
+
+        self._check(expected)
+        report = inspect_claim(
+            self._vault, previous, self._receipt, graph_pin=self._pin, ttl_ms=ttl_ms
+        )
+        require(report["current"] == expected and report["role"] == self.role)
+        self._check(expected)
+        return report
+
     def _check(self, expected):
         require(
             self._receipt is not None and self._vault.holder(self.role, self._pin()) == expected
