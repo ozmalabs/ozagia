@@ -128,6 +128,12 @@ denied, the writer releases, a successor claims and records a result, the
 old writer is fenced, and the successor releases. `consumer` identifies this
 as a local mock self-check. It confers no operating authority.
 
+On SDK revisions containing the storage supplement, a successful role and
+consumer event unlocks a separate storage check. It verifies the three Git
+blobs, runs nine tests in a read-only projection, and exercises seven
+comparison mutations. A changed projection holds the storage result and
+preserves the role result. Older revisions report `storage: null`.
+
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
 using absolute paths. Use an empty mode-0700 directory outside watcher state

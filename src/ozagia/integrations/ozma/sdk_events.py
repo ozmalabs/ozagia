@@ -81,6 +81,65 @@ def readback(root, folder, revision, passed):
         )
 
 
+SUPPLEMENT = "conformance/suites/core/test_storage_supplement.py"
+
+
+def storage_check(root, revision, current):
+    """Run only the reviewed receipt and storage tests in a disposable projection."""
+    import tempfile
+    from ozagia.core import diagnostic_suite, sdk_receipt_tests as receipts
+
+    git = workers.retention.migration_delivery.original
+    supplement = SUPPLEMENT
+    expected = {
+        receipts.TEST: "2ffdb84430b2995a7d8cd9a1b32502e8015a63dd",
+        supplement: "00ab5e78d5e2be99d3a215333ec5210c045ab8b9",
+        receipts.PATH: "45f537d5753855a76198470f05794911d537db40",
+    }
+    inventory = git(root, "ls-tree", "-rz", revision, "--", *sorted(expected))
+    if inventory != b"".join(
+        f"100644 blob {expected[p]}\t{p}\0".encode() for p in sorted(expected)
+    ):
+        return dict(status="held", reason="storage sources changed", revision=revision)
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = Path(scratch)
+        for path in expected:
+            target = folder / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git(root, "show", revision + ":" + path))
+        mounts = {name: folder / name for name in ("tools", "conformance")}
+
+        def run(modules, **kw):
+            require(current() == revision)
+            return diagnostic_suite.run_suite(mounts, modules, [], folder, **kw)
+
+        modules = [receipts.MODULE, "test_storage_supplement"]
+        baseline = run(modules)
+        require(
+            baseline["count"] == 9
+            and not any(baseline[k] for k in ("errors", "failures", "excluded"))
+        )
+        detected = {}
+        for line, raw in receipts.controls(folder):
+            first = line == 29
+            row = run([modules[0 if first else 1]], overlay=(receipts.PATH, raw))
+            require(
+                row["tests"] == (baseline["tests"][:2] if first else baseline["tests"][2:])
+                and row["failures"] > 0
+                and not row["errors"]
+            )
+            detected[str(line)] = row["failed_tests"]
+        require(current() == revision)
+        return dict(
+            status="passed",
+            revision=revision,
+            tests=baseline["tests"],
+            controls=detected,
+            files=expected,
+            acceptance=None,
+        )
+
+
 def wake(root):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
@@ -180,8 +239,37 @@ def wake(root):
             and result["acceptance"] is None
         )
         match = readback(root, folder, revision, result.get("passed")) if task == "verify" else None
+        storage = None
+        if (
+            task == "verify"
+            and "consumer" in result
+            and workers.retention.migration_delivery.original(
+                root, "ls-tree", revision, "--", SUPPLEMENT
+            )
+        ):
+            from ozagia.core import diagnostic_suite, sdk_receipt_tests
+
+            extra = work.add(
+                "ozma-sdk",
+                "storage-reference",
+                [
+                    digest(Path(m.__file__).read_bytes().hex())
+                    for m in (diagnostic_suite, sdk_receipt_tests)
+                ],
+                lambda: storage_check(root, revision, current),
+                heavy=True,
+                parents=[key],
+            )
+            executed = work.execute() or executed
+            storage = work.results.get(extra, dict(status="held", revision=revision))
+            require(storage["revision"] == revision)
+            storage = dict(storage, record=extra)
+            if storage["status"] != "passed":
+                result = dict(result, status="held", role_status=result["status"])
         require(current() == revision)
-        return dict(result, record=key, task=task, reused=not executed, readback=match)
+        return dict(
+            result, record=key, task=task, reused=not executed, readback=match, storage=storage
+        )
     finally:
         os.close(fd)
 
