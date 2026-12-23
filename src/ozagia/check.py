@@ -616,6 +616,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--timeout", type=float, default=300)
     ap.add_argument("--json", action="store_true")
     ap.add_argument('--changed', action='store_true', help='plan and run local Python tests for workspace changes since HEAD')
+    ap.add_argument('--integrated',action='store_true',help='run local Python checks for the clean HEAD change against its first parent')
     ap.add_argument(
         "--sdk-roles",
         action="store_true",
@@ -646,22 +647,36 @@ def main(argv: list[str] | None = None) -> int:
     if args.events and (not args.sdk_roles or args.preview_reverse):
         ap.error('--events requires --sdk-roles and selects the work itself')
     selection = None
-    if args.changed:
+    if args.integrated and args.changed:
+        ap.error('--integrated and --changed select different changes')
+    if args.changed or args.integrated:
         from ozagia.core import testing
         if args.sdk_roles or args.selectors:
-            ap.error('--changed selects its own test paths')
+            ap.error('change-based checks select their own test paths')
         root = Path(args.root).resolve()
         def held():
             return any(os.path.lexists(d / marker) for d in (root, root / '.ozagia')
                        for marker in ('STOP', 'PAUSE'))
+        def clean_head():
+            from ozagia.core.migration_delivery import original
+            revision=original(root,'rev-parse','--verify','HEAD').decode().strip()
+            if original(root,'status','--porcelain','--untracked-files=normal'):
+                raise ValueError('integrated checks require a clean checkout')
+            return revision
         try:
             if held():
                 raise ValueError('STOP or PAUSE is set')
-            changed = testing.changed_files(root)
+            comparison={}
+            if args.integrated:
+                from ozagia.core.migration_delivery import original
+                revision=clean_head()
+                parent=original(root,'rev-parse','--verify',revision+'^1').decode().strip()
+                comparison=dict(base=parent,head=revision)
+            changed = testing.changed_files(root,**comparison)
             policy = testing.load_policy(root, paths=changed)
             if policy.sources.get('fallback') == 'default' and policy.mode == 'affected':
                 policy = testing.with_overrides(policy, fallback='affected_with_warning')
-            selection = testing.plan(root, policy=policy, changed=changed)
+            selection = testing.plan(root, policy=policy, changed=changed,**comparison)
             if selection['refused'] or not selection['changed_files']:
                 raise ValueError('test plan refused or no workspace changes')
             selected = [p for p in selection['selected_files'] if p.endswith('.py')]
@@ -672,9 +687,9 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError('no runnable Python selection')
             args.selectors = ['./' + p for p in selected]
             args.timeout = min(selection['timeout_s'], args.timeout)
-            if held():
-                raise ValueError('STOP or PAUSE is set')
-        except (ValueError, OSError) as exc:
+            if held() or (args.integrated and clean_head()!=revision):
+                raise ValueError('paused or checkout changed')
+        except (ValueError, OSError,subprocess.SubprocessError) as exc:
             print(f'Local check not started: {exc}', file=sys.stderr)
             return 2
 
@@ -731,6 +746,13 @@ def main(argv: list[str] | None = None) -> int:
     result['verification'] = 'self-check'
     result['independent_review'] = False
     if selection is not None:
+        if args.integrated:
+            result['integration']=comparison
+            try:
+                if held() or clean_head() != revision:
+                    raise ValueError('paused or checkout changed')
+            except (ValueError,OSError,subprocess.SubprocessError) as exc:
+                result.update(ok=False,status='incomplete',reason=str(exc),exit_code=2)
         result['selection'] = selection
         result['unsupported_files'] = unavailable
         if unavailable and result['ok']:

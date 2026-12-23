@@ -23,6 +23,13 @@ refused plans and STOP/PAUSE prevent a broad implicit run. A mixed selection
 runs the Python files and returns 2 if those pass but other files remain.
 `ozagia check` without selectors still runs the ordinary pytest suite.
 
+Use `ozagia check --integrated --json` in a clean, trusted checkout to
+select tests for the change from HEAD's first parent to HEAD. For a merge
+this covers the changes introduced on the destination branch. The report
+includes both commit IDs under `integration`. A dirty checkout, missing
+parent, or change to HEAD or workspace files during the check prevents a
+passing result. Use the checkout's test environment and dependencies.
+
 These are self-checks. A local verifier exit can advance an authorized
 project task under its existing policy. It cannot establish separate reviewer
 identity or satisfy an explicit independent approval requirement.
