@@ -31,6 +31,16 @@ It exits on contention, STOP or PAUSE in the controls directory, or a changed
 input. Restart with the original arguments to inspect an already arrived ref.
 There is no write to Git or the review evidence.
 
+To start before merge, use `supervised_ref --follow CLONE PLAN PIN HEAVY_LOCK
+CONTROLS` with the reviewed plan in a private directory. The first JSON line
+records the checked open PR and saved capture. A held result exits 2. On
+success the reader retains checkout ownership, releases the shared heavy
+lock, and waits for the coordinator's fetch. A second JSON line reports the
+integration comparison. A fetch between capture and subscription is covered
+by reading the ref after subscription. To resume after an interruption use
+the explicit capture arguments above with the preserved files and digest.
+This command never approves, merges or fetches a PR.
+
 Run `python -m ozagia.integrations.github_ci plan.json run.json jobs.json`
 on an authenticated GitHub REST capture. Supply the workflow run object and
 its **attempt-specific** jobs response with `per_page=100`. Only complete

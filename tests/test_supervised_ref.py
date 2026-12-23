@@ -10,7 +10,20 @@ from ozagia.integrations.ozma import supervised_ref as ref
     reason="Linux event tools required",
 )
 @pytest.mark.parametrize(
-    "fault", ["none", "wrong_base", "tree", "pause", "changed", "busy", "remote"]
+    "fault",
+    [
+        "none",
+        "wrong_base",
+        "tree",
+        "pause",
+        "changed",
+        "busy",
+        "remote",
+        "follow",
+        "held",
+        "early",
+        "pause_after",
+    ],
 )
 def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
     root = tmp_path / "observer"
@@ -38,7 +51,8 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
         git("add", "file")
         tree = git("write-tree")
     merge = git("commit-tree", tree, "-p", base, "-p", head, "-m", "integration")
-    git("update-ref", ref.REF, merge)
+    follow = fault in ("follow", "held", "early", "pause_after")
+    git("update-ref", ref.REF, base if follow else merge)
     plan = dict(
         base_branch="dev/supervised-execution",
         base_revision=head if fault == "wrong_base" else base,
@@ -50,6 +64,18 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
     lock.touch()
 
     def hosted(*a, checkpoint, **kw):
+        if kw.get("save"):
+            if fault == "early":
+                git("update-ref", ref.REF, merge)
+            checkpoint()
+            return dict(
+                ready_for_review=fault != "held",
+                run_file="saved-run",
+                jobs_file="saved-jobs",
+                capture_digest="digest",
+            )
+        if follow:
+            assert kw["merged"] == (tmp_path / "saved-run", tmp_path / "saved-jobs", "digest")
         if fault == "changed":
             git("update-ref", ref.REF, base)
         checkpoint()
@@ -62,10 +88,28 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
         if fault == "busy":
             ref.fcntl.flock(busy, ref.fcntl.LOCK_EX)
 
-        def check():
-            return ref.observe(root, path, ref.digest(plan), ("run", "jobs", "pin"), lock, tmp_path)
+        def captured(row):
+            assert row["ready_for_review"]
+            ref.fcntl.flock(busy, ref.fcntl.LOCK_EX | ref.fcntl.LOCK_NB)
+            ref.fcntl.flock(busy, ref.fcntl.LOCK_UN)
+            if fault == "pause_after":
+                (root / "PAUSE").touch()
+            git("update-ref", ref.REF, merge)
 
-        if fault == "none":
+        def check():
+            return ref.observe(
+                root,
+                path,
+                ref.digest(plan),
+                None if follow else ("run", "jobs", "pin"),
+                lock,
+                tmp_path,
+                on_capture=captured,
+            )
+
+        if fault == "held":
+            assert not check()["ready_for_review"]
+        elif fault in ("none", "follow"):
             assert check()["merge"] == merge
         else:
             with pytest.raises((PermissionError, BlockingIOError)):

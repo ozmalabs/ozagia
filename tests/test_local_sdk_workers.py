@@ -841,6 +841,8 @@ def test_private_storage_candidate(tmp_path, monkeypatch):
         "pin",
         "missing",
         "replaced",
+        "pair_replaced",
+        "pair_missing",
     ],
 )
 def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
@@ -870,13 +872,16 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
 
     hosted = []
     (tmp_path / "plan").touch()
+    pair = tmp_path / "handover-publication.json"
+    if fault != "pair_missing":
+        pair.touch()
 
     def compare(state, *, plan_path, pin, check_local):
         hosted.append(state)
-        if fault == "replaced":
+        if fault in ("replaced", "pair_replaced"):
             replacement = tmp_path / "replacement"
             replacement.touch()
-            replacement.replace(plan_path)
+            replacement.replace(plan_path if fault == "replaced" else pair)
         assert plan_path == tmp_path / "plan" and pin == "review"
         if fault == "pin":
             raise ValueError("mismatched review")
@@ -894,11 +899,68 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
         tmp_path, dict(status="passed", revision=rev), (tmp_path, tmp_path / "plan", "review")
     )
     assert result["status"] == "passed" and not result["ci_discovery"]["verified"]
-    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin", "replaced")
-    assert result["ci_discovery"]["status"] == ("review_required" if ready else "held")
+    ready = fault in ("none", "wrong_runs", "wrong_tip", "pin", "replaced", "pair_replaced")
+    discovered = ready or fault == "pair_missing"
+    assert result["ci_discovery"]["status"] == ("review_required" if discovered else "held")
     assert hosted == ([tmp_path] if ready else [])
     assert result["hosted_ci"]["verified"] == (fault == "none")
     assert calls == ([] if fault in ("local", "stop") else [rev])
+
+
+@pytest.mark.parametrize("marker", ["STOP", "PAUSE"])
+@pytest.mark.parametrize("parent", [False, True])
+def test_portfolio_hold_precedes_discovery(tmp_path, monkeypatch, marker, parent):
+    from ozagia.integrations.ozma import sdk_events
+    from ozagia.core import sdk_tracking_ci
+
+    state = tmp_path / "state"
+    state.mkdir()
+    (tmp_path if parent else state).joinpath(marker).touch()
+    monkeypatch.setattr(
+        sdk_tracking_ci, "discover_revision", lambda *_: pytest.fail("unexpected GitHub request")
+    )
+    monkeypatch.setattr(
+        sdk_events, "git_inputs", lambda *_: pytest.fail("unexpected checkout inspection")
+    )
+    result = sdk_events._discover(
+        tmp_path / "checkout",
+        dict(status="passed", revision="a" * 40),
+        (state, tmp_path / "plan", "pin"),
+    )
+    assert result["status"] == "passed" and result["hosted_ci"]["status"] == "held"
+    assert result["ci_discovery"]["reason"] == "portfolio paused, stopped or unavailable"
+
+
+def test_hosted_inputs_follow_publication_and_controls(tmp_path):
+    from ozagia.integrations.ozma.sdk_events import _hosted_inputs
+    from ozagia.core.bootstrap_review import PAIR
+
+    state = tmp_path / "state"
+    state.mkdir()
+    plan = tmp_path / "plan"
+    plan.touch()
+
+    def current():
+        return _hosted_inputs((state, plan, "pin"))
+
+    initial = current()
+    assert initial[1] == (state / PAIR, None)
+    (state / PAIR).touch()
+    published = current()
+    assert published != initial
+    for folder in (state, tmp_path):
+        for name in ("STOP", "PAUSE"):
+            marker = folder / name
+            marker.touch()
+            assert current() != published
+            marker.unlink()
+            assert current() == published
+    other = state / "other"
+    other.touch()
+    other.replace(state / PAIR)
+    assert current() != published
+    (state / PAIR).unlink()
+    assert current() == initial
 
 
 def test_plan_input_arrival(tmp_path):

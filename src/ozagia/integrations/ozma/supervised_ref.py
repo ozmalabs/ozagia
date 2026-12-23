@@ -15,7 +15,7 @@ from .supervised_ci import digest, hosted, load, parse, require
 REF = "refs/remotes/origin/dev/supervised-execution"
 
 
-def observe(root, path, pin, merged, lock, controls):
+def observe(root, path, pin, merged, lock, controls, *, on_capture=None):
     root, path = Path(root).absolute(), Path(path).absolute()
     repo = root / ".git"
     require(
@@ -61,6 +61,27 @@ def observe(root, path, pin, merged, lock, controls):
         scope.callback(os.close, owner)
         fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
         guard()
+        if merged is None:
+
+            def before_merge():
+                require(tip() == plan["base_revision"])
+
+            with Path(lock).open("rb") as heavy:
+                fcntl.flock(heavy, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                require(os.path.samestat(lock_info, os.fstat(heavy.fileno())))
+                before_merge()
+                captured = hosted(path, pin, save=True, checkpoint=before_merge)
+                before_merge()
+            if not captured["ready_for_review"]:
+                return captured
+            merged = (
+                path.parent / captured["run_file"],
+                path.parent / captured["jobs_file"],
+                captured["capture_digest"],
+            )
+            if on_capture is not None:
+                on_capture(dict(captured))
+            guard()
         cmd = [
             "setpriv",
             "--pdeathsig",
@@ -116,18 +137,22 @@ def observe(root, path, pin, merged, lock, controls):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("root", "plan", "pin", "run", "jobs", "capture", "lock", "controls"):
+    for name in ("root", "plan", "pin"):
         parser.add_argument(name)
+    parser.add_argument("inputs", nargs="+")
+    parser.add_argument("--follow", action="store_true")
     args = parser.parse_args()
-    print(
-        json.dumps(
-            observe(
-                args.root,
-                args.plan,
-                args.pin,
-                (args.run, args.jobs, args.capture),
-                args.lock,
-                args.controls,
-            )
+    if len(args.inputs) != (2 if args.follow else 5):
+        parser.error(
+            "expected [RUN JOBS CAPTURE_PIN] LOCK CONTROLS; omit capture arguments with --follow"
         )
+    result = observe(
+        args.root,
+        args.plan,
+        args.pin,
+        None if args.follow else tuple(args.inputs[:3]),
+        *args.inputs[-2:],
+        on_capture=lambda row: print(json.dumps(row), flush=True),
     )
+    print(json.dumps(result), flush=True)
+    raise SystemExit(0 if result.get("integration") == "matched" else 2)
