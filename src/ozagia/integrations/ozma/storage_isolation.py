@@ -74,6 +74,103 @@ def repair(lines):
 ADDITION = repair(REPAIRS)
 
 
+def reconcile(root, folder, revision, files, storage, verified):
+    """Read the direct parent's completed proposal and its two dependencies."""
+    from ozagia.core.bootstrap_review import read_record
+    from ozagia.core.proposal_reconciliation import replay
+    from ozagia.core.work_generation import StartHistory, prior_selections
+
+    git = case.retention.migration_delivery.original
+    chain = git(root, "rev-list", "--parents", "-n", "1", revision).decode().split()
+    if len(chain) != 2 or chain[0] != revision:
+        return None
+    parent = chain[1]
+    snapshot = digest([str(root), parent, files])
+    selected = prior_selections(folder, snapshot)
+    if not selected:
+        return None
+    history = StartHistory(folder, snapshot, readonly=True)
+    rows = {}
+    for key, count in selected.items():
+        require(count == 1)
+        row = read_record(folder / ("generated-" + snapshot), key, snapshot)
+        history.check(key, row, readonly=True)
+        rows[key] = row
+    candidates = [
+        k
+        for k, r in rows.items()
+        if r["scope"]["kind"] == "storage-isolation"
+        and r["status"] == "observed"
+        and r["result"]["status"] == "review_required"
+    ]
+    if len(candidates) != 1:
+        return None
+    key = candidates[0]
+    old = rows[key]["result"]
+    cursor = key
+    for kind in ("storage-isolation", "storage-reference", "local-sdk-verify"):
+        row = rows[cursor]
+        scope = row["scope"]
+        require(
+            scope["kind"] == kind
+            and scope["project"] == "ozma-sdk"
+            and row["status"] == "observed"
+            and row["result"]["revision"] == parent
+        )
+        if kind == "local-sdk-verify":
+            require(
+                not scope["parents"]
+                and row["result"]["files"] == files
+                and row["result"]["status"] == "passed"
+            )
+            break
+        require(len(scope["parents"]) == 1)
+        cursor, pin = next(iter(scope["parents"].items()))
+        require(
+            cursor in rows
+            and digest(rows[cursor]["result"]) == pin
+            and rows[cursor]["result"]["status"] == "passed"
+        )
+    require(
+        old["independent_review"] is False
+        and old["dispatch_authorized"] is False
+        and old["acceptance"] is None
+        and old["passed"] == storage["tests"][2:]
+        and old["detected"] == verified["detected"] == [TEST]
+    )
+    base = git(root, "show", parent + ":" + TARGET)
+    product = git(root, "show", revision + ":" + TARGET)
+    require(
+        replay(base.decode(), old["preview"], TARGET, plan=True).encode() == product
+        and case.checksum(product) == verified["product"] == old["product"]
+    )
+    tree = git(root, "rev-parse", revision + "^{tree}").decode().strip()
+    exact = (
+        git(
+            root,
+            "diff",
+            "--no-renames",
+            "--ignore-submodules=none",
+            "--name-only",
+            "-z",
+            parent,
+            revision,
+        )
+        == TARGET.encode() + b"\0"
+    )
+    require(not exact or tree == old["candidate_tree"])
+    return dict(
+        preview_record=key,
+        base=parent,
+        revision=revision,
+        product=old["product"],
+        integrated_tree=tree,
+        candidate_tree_match=tree == old["candidate_tree"],
+        exact_single_file=exact,
+        acceptance=None,
+    )
+
+
 def diagnose(line, row, source):
     require(line in REPAIRS and row["errors"] == [TEST] and len(row["details"]) == 1)
     exception, site, old, _ = REPAIRS[line]

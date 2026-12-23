@@ -7,6 +7,92 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record"])
+def test_isolation_event_chain(tmp_path, monkeypatch, fault):
+    import difflib
+    from ozagia.integrations.ozma import sdk_events as events, storage_isolation as iso
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    parent = "a" * 40
+    head = "b" * 40
+    rev = parent
+    files = {**m.retention.FILES, m.retention.TEST_PATH: m.retention.REVERSE_TEST}
+    base = "header\nfirst\n"
+    product = base + "second\n"
+    patch = "".join(
+        difflib.unified_diff(
+            base.splitlines(True), product.splitlines(True), "a/" + iso.TARGET, "b/" + iso.TARGET
+        )
+    )
+
+    def git(root, command, *args):
+        if command == "rev-list":
+            return (head + " " + parent).encode() if rev == head else parent.encode()
+        if command == "rev-parse":
+            return rev.encode()
+        if command == "ls-tree":
+            return b"present"
+        if command == "show":
+            return (base if args[0].startswith(parent) else product).encode()
+        assert command == "diff"
+        return iso.TARGET.encode() + b"\0"
+
+    def propose(*args):
+        row = dict(
+            revision=rev,
+            detected=[iso.TEST],
+            product=iso.case.checksum(product.encode()),
+            acceptance=None,
+        )
+        if rev == parent:
+            return dict(
+                row,
+                status="review_required",
+                passed=[iso.TEST],
+                candidate_tree=head if fault != "tree" else parent,
+                preview=patch,
+                dispatch_authorized=False,
+                independent_review=False,
+            )
+        return dict(row, status="verified")
+
+    monkeypatch.setattr(m.retention.migration_delivery, "original", git)
+    monkeypatch.setattr(m.retention, "compare", lambda *_: dict(files=files))
+    monkeypatch.setattr(
+        m,
+        "solo",
+        lambda *a, **kw: dict(
+            status="passed",
+            revision=rev,
+            consumer={},
+            files=files,
+            acceptance=None,
+            dispatch_authorized=False,
+            independent_review=False,
+        ),
+    )
+    monkeypatch.setattr(
+        events,
+        "storage_check",
+        lambda *_: dict(status="passed", revision=rev, tests=["one", "two", iso.TEST]),
+    )
+    monkeypatch.setattr(iso, "propose", propose)
+    old = events.wake(tmp_path)
+    rev = head
+    if fault == "product":
+        product += "drift\n"
+    if fault == "parent-record":
+        (record,) = tmp_path.rglob(old["storage"]["record"] + ".json")
+        record.write_text(record.read_text().replace("passed", "changed"))
+    if fault != "none":
+        with pytest.raises((ValueError, PermissionError)):
+            events.wake(tmp_path)
+        return
+    result = events.wake(tmp_path)
+    assert result["proposal"]["readback"]["preview_record"] == old["proposal"]["record"]
+    assert events.wake(tmp_path) == dict(result, reused=True)
+
+
 @pytest.mark.parametrize(
     "line,exception,caller,site", [(31, "Refused", 77, 32), (48, "KeyError", 67, 50)]
 )

@@ -290,6 +290,10 @@ def wake(root):
                     work.results.get(follow, dict(status="held", revision=revision)), record=follow
                 )
                 require(proposal["revision"] == revision)
+                if proposal["status"] == "verified":
+                    proposal["readback"] = storage_isolation.reconcile(
+                        root, folder, revision, files, storage, proposal
+                    )
                 if proposal["status"] == "held":
                     result = dict(result, status="held", role_status=result["status"])
         require(current() == revision)

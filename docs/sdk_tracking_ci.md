@@ -149,6 +149,12 @@ one correction when the control, test, exception and both source locations
 match. Ozagia repeats the controls, reruns normal tests and checks the caller
 collision. `proposal.attempts` records each candidate digest and failures.
 Unrecognized exceptions hold the proposal.
+When the checkout advances directly from the original supplement to the
+caller-isolation revision, `proposal.readback` reopens the saved proposal
+and its two parent records, verifies the dependency digests, and replays the
+patch against the prior commit. It compares integrated bytes, test names,
+the changed path and the Git tree. Without a unique saved proposal the
+comparison is `null`; local verification still runs.
 
 Under the shared heavy lock, run `python -IB -m
 ozagia.integrations.ozma.local_sdk_workers PRIVATE_DIR STATE CAPTURE PLAN PIN`
