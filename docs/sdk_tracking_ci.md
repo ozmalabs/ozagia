@@ -488,6 +488,11 @@ listener watches for publication changes and accepts workflow notices for
 the tracking revision in this mode. It never moves HEAD, fetches or pushes.
 The canonical origin for this mode is `https://github.com/ozmalabs/ozma-sdk.git`.
 
+Run the listener from a stable checkout. A change to the monitored Python
+sources during a watch invalidates the process on its next check. It releases
+ownership so a fresh process can load the new version. Earlier evidence is
+retained. A new worker version may select new checks for the same SDK base.
+
 ## OzmaOS hosted inventory
 
 For the Rust Core workflow at `68034c11`, check a complete GitHub run
