@@ -23,6 +23,7 @@ def completed_selection(folder, snapshot, key, history):
         ("ozma-media", "media-sdk-comparison"),
         ("ozma-controller", "media-hls-comparison"),
         ("ozmaos", "sdk-os-lease-check"),
+        ("ozagia", "sdk-self-check"),
     }:
         require(
             digest(row["scope"]) == key
@@ -186,7 +187,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root, *, media=None, ozmaos=None):
+def wake(root, *, media=None, ozmaos=None, ozagia=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -367,11 +368,20 @@ def wake(root, *, media=None, ozmaos=None):
                 os_check = sdk_os.follow(work, key, revision, current, ozmaos)
             except (OSError, subprocess.SubprocessError):
                 os_check = dict(status="held", reason="OS checkout unavailable or paused")
+        own = None
+        if ozagia and task == "verify" and result.get("consumer"):
+            from . import sdk_self_check
+
+            try:
+                own = sdk_self_check.follow(work, key, revision, current, ozagia)
+            except (OSError, subprocess.SubprocessError):
+                own = dict(status="held", reason="Ozagia checkout missing, changed or paused")
         require(current() == revision)
         return dict(
             result,
             record=key,
             media=comparison,
+            ozagia=own,
             ozmaos=os_check,
             task=task,
             reused=not executed,
@@ -405,16 +415,16 @@ def owner(root, *, standby=False):
         os.close(fd)
 
 
-def listen(root, stream, *, media=None, ozmaos=None):
+def listen(root, stream, **options):
     with owner(root) as checkout:
-        return _listen(checkout, stream, media=media, ozmaos=ozmaos)
+        return _listen(checkout, stream, **options)
 
 
-def _listen(root, stream, *, media=None, ozmaos=None):
+def _listen(root, stream, **options):
     while line := stream.readline(65):
         if line != "wake\n":
             raise ValueError("expected one wake per line")
-        result = wake(root, media=media, ozmaos=ozmaos)
+        result = wake(root, **options)
         print(json.dumps(result, sort_keys=True), flush=True)
         if result["status"] != "passed":
             return 2
@@ -451,12 +461,12 @@ def git_inputs(root):
     return watched
 
 
-def watch(root, *, standby=False, media=None, ozmaos=None):
+def watch(root, *, standby=False, **options):
     with owner(root, standby=standby) as checkout:
-        return _watch(checkout, media=media, ozmaos=ozmaos)
+        return _watch(checkout, **options)
 
 
-def _watch(root, *, media=None, ozmaos=None):
+def _watch(root, *, media=None, ozmaos=None, ozagia=None):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
 
@@ -465,7 +475,7 @@ def _watch(root, *, media=None, ozmaos=None):
     def inputs():
         primary = git_inputs(root)
         secondary = set()
-        for checkout in (media, ozmaos):
+        for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
             if checkout is None:
                 continue
             try:
@@ -521,7 +531,7 @@ def _watch(root, *, media=None, ozmaos=None):
                     revision = workers.retention.migration_delivery.original(
                         root, "rev-parse", "--verify", "HEAD"
                     )
-                    for checkout in (media, ozmaos):
+                    for checkout in (media, ozmaos, ozagia[0] if ozagia else None):
                         if checkout is None:
                             continue
                         from . import sdk_media
@@ -542,8 +552,8 @@ def _watch(root, *, media=None, ozmaos=None):
                     if revision != last:
                         try:
                             result = (
-                                wake(root, media=media, ozmaos=ozmaos)
-                                if media is not None or ozmaos is not None
+                                wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia)
+                                if media is not None or ozmaos is not None or ozagia
                                 else wake(root)
                             )
                         except PermissionError:

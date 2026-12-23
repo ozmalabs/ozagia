@@ -633,7 +633,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--rehearse',action='store_true',help='reconstruct and verify a committed SDK role change in private Git state')
     ap.add_argument('--media',metavar='CONTROLLER',help='with SDK events or watch, compare the controller checkout and run reviewed media tests')
     ap.add_argument('--ozmaos',metavar='CHECKOUT',help='with SDK events or watch, run reviewed offline OS lease tests')
+    ap.add_argument('--ozagia',nargs=2,metavar=('CHECKOUT','REVISION'),help='with SDK events or watch, check a trusted clean Ozagia integration at an explicit commit')
     args = ap.parse_args(argv)
+    if args.ozagia and not (args.events or args.watch):
+        ap.error('--ozagia requires --events or --watch')
     if args.ozmaos is not None and not (args.events or args.watch):
         ap.error('--ozmaos requires --events or --watch')
     if args.media is not None and not (args.events or args.watch):
@@ -708,10 +711,10 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             if args.watch:
                 from ozagia.integrations.ozma.sdk_events import watch
-                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos)
+                return watch(args.root,standby=args.standby,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia)
             if args.events:
                 from ozagia.integrations.ozma.sdk_events import listen
-                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos)
+                return listen(args.root, sys.stdin,media=args.media,ozmaos=args.ozmaos,ozagia=args.ozagia)
             report = solo(args.root, preview=args.preview_reverse)
         except (ValueError, OSError, subprocess.SubprocessError, CodeReviewError) as exc:
             print(f"SDK self-check incomplete: {exc}", file=sys.stderr)
