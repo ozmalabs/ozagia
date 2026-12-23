@@ -34,7 +34,20 @@ SUCCESSOR_RUNS = {
     'Live projections': 51190338120,
 }
 
+ROLE_LEASE = '5fa4f82f693ab7bb29d31598eab4dfb4ad337d9b'
+ROLE_CAPTURE = 'e794b7f754f8dea1ac12eb737795997c1d72b1c6369eb7a8137d60824b7acc80'
+ROLE_RUNS = {
+    'Controller HTTP snapshot': 51205939347,
+    'Protocol compatibility': 51205939252,
+    'Core draft conformance': 51205939367,
+}
+
 def reviewed(tracking):
+    if tracking == ROLE_LEASE:
+        return ROLE_CAPTURE, {
+            name: (WORKFLOWS[name][0], number, WORKFLOWS[name][2])
+            for name, number in ROLE_RUNS.items()
+        }
     if tracking == REVISION:
         return CAPTURE, WORKFLOWS
     if tracking == SUCCESSOR:
