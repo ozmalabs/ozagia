@@ -252,6 +252,15 @@ without invoking the callback. A missing outcome requires independent
 reconciliation; never replace the request ID to force a retry. Expiry or
 revocation before result publication can leave such an unresolved intent.
 
+For the bounded B0 check, the host calls `inspect_sdk_inventory(handle, point)`
+on the writer session after independent inspection. The installed delegation
+must allow `inspect` on `sdk` / `inventory`. The method derives a stable
+request from the delegation point and binds the inventory subject and source
+hashes of the session and inventory readers. Run from an immutable, trusted
+installation. It reopens the writer comparison and checks its result digest
+even on replay. A new role revision cannot replay the prior request. This
+check covers the B0 writer inventory only; it grants no SDK edit or acceptance.
+
 ### Alternative: operator root and separate Unix custodians
 
 Prepare an operator-controlled, authenticated JSON map from `operator`,

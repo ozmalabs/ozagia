@@ -631,6 +631,21 @@ class LocalAuthority:
             raise
         return lease
 
+    def sdk_inventory(self, point):
+        """Resolve only the installed SDK inventory inspection, never a caller's grant."""
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row, _ = self._current(db)
+            grant = row["ref"]
+            require(
+                row["point"] == point
+                and grant["project"] == "sdk"
+                and grant["resource"] == "inventory"
+                and "inspect" in grant["operations"]
+                and self.principal() == grant["policy"]["writer"]
+            )
+            return grant["binding"]
+
     def review_once(self, lease, point, operation, callback, *, request_id, subject, expected):
         """Persist intent before local work. A missing outcome never retries a callback."""
         require(
