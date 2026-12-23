@@ -9,6 +9,13 @@ When a hosted state is supplied, the listener also checks the state directory
 and both levels of operator markers before requesting discovery metadata.
 An unavailable or paused portfolio holds GitHub access for this SDK check.
 
+For shared capacity, pass `--heavy-lock FILE` to `ozagia check --sdk-roles
+--watch` with an existing regular lock file. The checkout stays exclusively
+owned while idle. Only assessment and verification hold the heavy lock.
+A filesystem event interrupts a queued acquisition and causes a fresh input
+check. A replaced lock file requires restarting the listener. Do not wrap
+this mode in a second acquisition of the same lock.
+
 Under the shared lock, run `python -IB -m ozagia.core.sdk_tracking_ci STATE CAPTURE`
 using the supervised checkout interpreter. Supply the active rounds directory
 and an authenticated private JSON capture of the reviewed main push runs.

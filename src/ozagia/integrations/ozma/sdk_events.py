@@ -787,6 +787,62 @@ def _workflow_notice(path, revision):
         return None
 
 
+@contextmanager
+def _capacity(binding, stream):
+    """Wait on the shared file description or cancel on a new input event."""
+    import select
+    import stat
+
+    if binding is None:
+        yield True
+        return
+    path, identity = binding
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+
+        def check():
+            require(
+                stat.S_ISREG(identity.st_mode)
+                and os.path.samestat(identity, os.fstat(fd))
+                and os.path.samestat(identity, path.lstat())
+            )
+
+        check()
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            with subprocess.Popen(
+                [
+                    "/usr/bin/setpriv",
+                    "--pdeathsig",
+                    "TERM",
+                    "--",
+                    "/usr/bin/flock",
+                    "--exclusive",
+                    str(fd),
+                ],
+                pass_fds=(fd,),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+            ) as waiter:
+                try:
+                    ready = select.select([stream, waiter.stdout], [], [])[0]
+                    if stream in ready:
+                        yield False
+                        return
+                    require(waiter.wait(timeout=5) == 0)
+                finally:
+                    if waiter.poll() is None:
+                        waiter.kill()
+            # The waiter and this process share the same open file description.
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        check()
+        yield True
+        check()
+    finally:
+        os.close(fd)
+
+
 def _watch(
     root,
     *,
@@ -801,14 +857,22 @@ def _watch(
     hosted=None,
     os_ci=None,
     workflow_event=None,
+    heavy_lock=None,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
 
     root = Path(root).resolve(strict=True)
+    binding = None
+    if heavy_lock is not None:
+        path = Path(heavy_lock).absolute()
+        require(path.resolve(strict=True) == path)
+        binding = (path, path.lstat())
 
     def inputs():
         primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
+        if binding:
+            primary = primary | {binding[0]}
         secondary = set()
         if workflow_event:
             secondary.add(_plan_input(workflow_event)[0])
@@ -910,21 +974,26 @@ def _watch(
                         )
                     if revision != last:
                         try:
-                            result = (
-                                wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia)
-                                if media is not None or ozmaos is not None or ozagia
-                                else wake(root)
-                            )
-                            if prepare:
-                                result = _prepare(root, result, review_dir, reviewer, coordinator)
-                            if discover:
-                                result = _discover(root, result, hosted)
-                            if os_ci:
-                                result = _os_inventory(root, result, ozmaos, os_ci)
-                            if coordinator:
-                                from .sdk_coordinator import reconcile
+                            with _capacity(binding, proc.stdout) as acquired:
+                                if not acquired:
+                                    continue
+                                result = (
+                                    wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia)
+                                    if media is not None or ozmaos is not None or ozagia
+                                    else wake(root)
+                                )
+                                if prepare:
+                                    result = _prepare(
+                                        root, result, review_dir, reviewer, coordinator
+                                    )
+                                if discover:
+                                    result = _discover(root, result, hosted)
+                                if os_ci:
+                                    result = _os_inventory(root, result, ozmaos, os_ci)
+                                if coordinator:
+                                    from .sdk_coordinator import reconcile
 
-                                result = reconcile(root, coordinator, result)
+                                    result = reconcile(root, coordinator, result)
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)

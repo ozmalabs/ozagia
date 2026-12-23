@@ -630,6 +630,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--events', action='store_true', help='with --sdk-roles, read local wake lines and select preview or verification from HEAD')
     ap.add_argument('--watch', action='store_true', help='with --sdk-roles, process local Git HEAD changes in the foreground')
     ap.add_argument('--standby', action='store_true', help='with --watch, wait for the current checkout listener to release ownership')
+    ap.add_argument('--heavy-lock',metavar='FILE',help='with --watch, take an existing shared lock during each SDK assessment')
     ap.add_argument('--rehearse',action='store_true',help='reconstruct and verify a committed SDK role change in private Git state')
     ap.add_argument('--media',metavar='CONTROLLER',help='with SDK events or watch, compare the controller checkout and run reviewed media tests')
     ap.add_argument('--ozmaos',metavar='CHECKOUT',help='with SDK events or watch, run reviewed offline OS lease tests')
@@ -643,6 +644,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--local-review',action='store_true',help='with --review-dir, request advisory review from the local Glimmer gateway')
     ap.add_argument('--coordinator-checkout',help='with --local-review, stage a private review ref in a clean offline clone at the candidate base')
     args = ap.parse_args(argv)
+    if args.heavy_lock and not args.watch:
+        ap.error('--heavy-lock requires --watch')
     if args.workflow_event and not (args.watch and args.discover_ci):
         ap.error('--workflow-event requires --watch --discover-ci')
     if args.coordinator_checkout and not args.local_review:
@@ -743,6 +746,8 @@ def main(argv: list[str] | None = None) -> int:
                              reviewer=reviewer(local_key) if args.local_review else None,
                              coordinator=args.coordinator_checkout)
                 if args.watch:
+                    if args.heavy_lock:
+                        options['heavy_lock']=args.heavy_lock
                     if args.workflow_event:
                         options['workflow_event']=args.workflow_event
                     return watch(args.root,standby=args.standby,**options)
