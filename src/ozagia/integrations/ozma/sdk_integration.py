@@ -70,147 +70,163 @@ def storage_candidate(root, parent):
 def prepare_storage(root, *, review, stopped):
     """Build one private test commit from a selected SDK event. Never publish it."""
     with sdk_events.owner(root) as checkout:
-        base = git(checkout, "rev-parse", "HEAD").decode().strip()
-        folder = state_path(checkout, "sdk-candidates", base)
-        require(not os.environ.get("OZAGIA_STATE_DIR") and folder.resolve() == folder)
+        return _prepare_owned(checkout, review=review, stopped=stopped)
 
-        def guard():
-            require(
-                not stopped()
-                and not any(
-                    os.path.lexists(d / name)
-                    for d in (checkout, checkout / ".ozagia", folder.parent, folder)
-                    for name in ("STOP", "PAUSE")
+
+def _prepare_owned(checkout, *, review, stopped, event=None):
+    base = git(checkout, "rev-parse", "HEAD").decode().strip()
+    folder = state_path(checkout, "sdk-candidates", base)
+    if event is not None:
+        # A custom host's assessment cannot substitute for the built-in checker.
+        from . import sdk_storage_verifier
+
+        folder = folder.with_name(
+            base + "-" + digest(Path(sdk_storage_verifier.__file__).read_bytes().hex())
+        )
+    require(not os.environ.get("OZAGIA_STATE_DIR") and folder.resolve() == folder)
+
+    def guard():
+        require(
+            not stopped()
+            and not any(
+                os.path.lexists(d / name)
+                for d in (
+                    checkout,
+                    checkout / ".ozagia",
+                    folder.parent / base,
+                    folder.parent,
+                    folder,
                 )
+                for name in ("STOP", "PAUSE")
             )
-            require(git(checkout, "rev-parse", "HEAD").decode().strip() == base)
+        )
+        require(git(checkout, "rev-parse", "HEAD").decode().strip() == base)
 
-        guard()
+    guard()
+    if event is None:
         event = sdk_events.wake(checkout)
+    require(
+        event["status"] == "passed"
+        and event["revision"] == base
+        and event["storage"]["status"] == "passed"
+    )
+    proposal = event["proposal"]
+    if proposal["status"] == "verified":
+        proposal = proposal["followup"]
+    require(proposal["status"] == "review_required" and proposal["revision"] == base)
+    expected = storage_candidate(checkout, base)
+    tree = expected["candidate_tree"]
+    require(
+        proposal["candidate_tree"] == tree
+        and proposal["product"] == expected["product"]
+        and case.checksum(proposal["preview"].encode()) == expected["patch"]
+    )
+
+    def validate(assessment):
         require(
-            event["status"] == "passed"
-            and event["revision"] == base
-            and event["storage"]["status"] == "passed"
+            assessment["verified"] is True
+            and assessment["base"] == base
+            and assessment["tree"] == tree
+            and assessment["product"] == expected["product"]
         )
-        proposal = event["proposal"]
-        if proposal["status"] == "verified":
-            proposal = proposal["followup"]
-        require(proposal["status"] == "review_required" and proposal["revision"] == base)
-        expected = storage_candidate(checkout, base)
-        tree = expected["candidate_tree"]
         require(
-            proposal["candidate_tree"] == tree
-            and proposal["product"] == expected["product"]
-            and case.checksum(proposal["preview"].encode()) == expected["patch"]
+            assessment.get("approval") is None
+            and assessment.get("acceptance") is None
+            and not assessment.get("dispatch_authorized")
         )
 
-        def validate(assessment):
-            require(
-                assessment["verified"] is True
-                and assessment["base"] == base
-                and assessment["tree"] == tree
-                and assessment["product"] == expected["product"]
-            )
-            require(
-                assessment.get("approval") is None
-                and assessment.get("acceptance") is None
-                and not assessment.get("dispatch_authorized")
-            )
-
-        def inspect(repo):
-            guard()
-            require(
-                not git(repo, "remote")
-                and git(repo, "rev-parse", "HEAD^{tree}").decode().strip() == tree
-            )
-            commit = git(repo, "rev-parse", "HEAD").decode().strip()
-            require(
-                git(repo, "rev-list", "--parents", "-n", "1", commit).decode().split()
-                == [commit, base]
-            )
-            return commit
-
+    def inspect(repo):
         guard()
-        folder.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         require(
-            folder.parent.stat().st_uid == os.geteuid()
-            and folder.parent.stat().st_mode & 0o077 == 0
+            not git(repo, "remote")
+            and git(repo, "rev-parse", "HEAD^{tree}").decode().strip() == tree
         )
-        reused = folder.exists()
-        if not reused:
-            assessment = review(checkout, base, proposal, tree, guard)
-            guard()
-            validate(assessment)
-            with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
-                stage = Path(tmp) / "candidate"
-                stage.mkdir(mode=0o700)
-                repo = stage / "repo"
-                repo.mkdir(mode=0o700)
-                git(repo, "init", "-q", "--template=")
-                objects = (
-                    git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "objects")
-                    .decode()
-                    .rstrip("\n")
-                )
-                require(Path(objects).is_absolute() and "\n" not in objects)
-                (repo / ".git/objects/info/alternates").write_text(objects + "\n")
-                git(repo, "read-tree", base)
-                (stage / "change.patch").write_text(proposal["preview"])
-                git(repo, "apply", "--cached", "--whitespace=error", "../change.patch")
-                require(git(repo, "write-tree").decode().strip() == tree)
-                guard()
-                commit = (
-                    git(
-                        repo,
-                        "-c",
-                        "user.name=Ozagia local worker",
-                        "-c",
-                        "user.email=ozagia@localhost.invalid",
-                        "commit-tree",
-                        tree,
-                        "-p",
-                        base,
-                        "-m",
-                        "Exercise storage retry semantics (private candidate)",
-                    )
-                    .decode()
-                    .strip()
-                )
-                git(repo, "update-ref", "--no-deref", "HEAD", commit)
-                require(inspect(repo) == commit)
-                (stage / "verification.json").write_text(
-                    json.dumps(dict(commit=commit, assessment=assessment))
-                )
-                guard()
-                stage.rename(folder)
-        repo = folder / "repo"
-        require(repo.resolve() == repo and (repo / ".git").resolve() == repo / ".git")
-        commit = inspect(repo)
-        saved = json.loads((folder / "verification.json").read_bytes())
-        require(saved["commit"] == commit)
-        assessment = saved["assessment"]
+        commit = git(repo, "rev-parse", "HEAD").decode().strip()
+        require(
+            git(repo, "rev-list", "--parents", "-n", "1", commit).decode().split() == [commit, base]
+        )
+        return commit
+
+    guard()
+    folder.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(
+        folder.parent.stat().st_uid == os.geteuid() and folder.parent.stat().st_mode & 0o077 == 0
+    )
+    reused = folder.exists()
+    if not reused:
+        assessment = review(checkout, base, proposal, tree, guard)
+        guard()
         validate(assessment)
-        require(case.checksum((folder / "change.patch").read_bytes()) == expected["patch"])
-        guard()
-        result = rehearse(repo, check_owner=lambda _: guard())
-        guard()
-        require(
-            result["status"] == "passed"
-            and result["revision"] == commit
-            and result["readback"]["integrated_tree"] == tree
-            and inspect(repo) == commit
-        )
-        return dict(
-            candidate=commit,
-            base=base,
-            tree=tree,
-            reused=reused,
-            assessment=assessment,
-            local=result,
-            approval=None,
-            dispatch_authorized=False,
-            live_handover=False,
-        )
+        with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
+            stage = Path(tmp) / "candidate"
+            stage.mkdir(mode=0o700)
+            repo = stage / "repo"
+            repo.mkdir(mode=0o700)
+            git(repo, "init", "-q", "--template=")
+            objects = (
+                git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+                .decode()
+                .rstrip("\n")
+            )
+            require(Path(objects).is_absolute() and "\n" not in objects)
+            (repo / ".git/objects/info/alternates").write_text(objects + "\n")
+            git(repo, "read-tree", base)
+            (stage / "change.patch").write_text(proposal["preview"])
+            git(repo, "apply", "--cached", "--whitespace=error", "../change.patch")
+            require(git(repo, "write-tree").decode().strip() == tree)
+            guard()
+            commit = (
+                git(
+                    repo,
+                    "-c",
+                    "user.name=Ozagia local worker",
+                    "-c",
+                    "user.email=ozagia@localhost.invalid",
+                    "commit-tree",
+                    tree,
+                    "-p",
+                    base,
+                    "-m",
+                    "Exercise storage retry semantics (private candidate)",
+                )
+                .decode()
+                .strip()
+            )
+            git(repo, "update-ref", "--no-deref", "HEAD", commit)
+            require(inspect(repo) == commit)
+            (stage / "verification.json").write_text(
+                json.dumps(dict(commit=commit, assessment=assessment))
+            )
+            guard()
+            stage.rename(folder)
+    repo = folder / "repo"
+    require(repo.resolve() == repo and (repo / ".git").resolve() == repo / ".git")
+    commit = inspect(repo)
+    saved = json.loads((folder / "verification.json").read_bytes())
+    require(saved["commit"] == commit)
+    assessment = saved["assessment"]
+    validate(assessment)
+    require(case.checksum((folder / "change.patch").read_bytes()) == expected["patch"])
+    guard()
+    result = rehearse(repo, check_owner=lambda _: guard())
+    guard()
+    require(
+        result["status"] == "passed"
+        and result["revision"] == commit
+        and result["readback"]["integrated_tree"] == tree
+        and inspect(repo) == commit
+    )
+    return dict(
+        candidate=commit,
+        base=base,
+        tree=tree,
+        reused=reused,
+        assessment=assessment,
+        local=result,
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
 
 
 def rehearse(root, *, review=None, check_owner=None):

@@ -1,0 +1,144 @@
+"""Separate offline checker for the two reviewed storage test increments."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from ozagia.core import diagnostic_suite, sdk_receipt_tests as receipts
+from ozagia.core.media_delivery import git
+from ozagia.core.proposal_reconciliation import replay
+from . import sdk_reverse_case as case
+from .local_authority import require
+
+TARGET = "conformance/suites/core/test_storage_supplement.py"
+CASES = {
+    "00ab5e78d5e2be99d3a215333ec5210c045ab8b9": (
+        "6322eb9a3c120643a4c41dd1613fc690b2ffa0a1",
+        9,
+        "test_request_id_is_local_to_caller",
+    ),
+    "6322eb9a3c120643a4c41dd1613fc690b2ffa0a1": (
+        "fa14f8a272c4a51f67282107867e24eb0a03f5f4",
+        10,
+        "test_retry_media_type_conflict",
+    ),
+}
+
+
+def control(source, count):
+    if count == 9:
+        old = b"if key in self.receipts:"
+        new = b"if caller == 'b' and ('a', request_id) in self.receipts:\n            raise Refused('conflict')\n        if key in self.receipts:"
+    else:
+        require(count == 10)
+        old = b"if content != original:"
+        new = b"if content[:2]+content[3:] != original[:2]+original[3:]:"
+    require(source.count(old) == 1)
+    return source.replace(old, new)
+
+
+def verify(root, base, patch):
+    def guard():
+        require(
+            not any(
+                os.path.lexists(d / n)
+                for d in (
+                    root,
+                    root / ".ozagia",
+                    root / ".ozagia/sdk-candidates",
+                    root / ".ozagia/sdk-candidates" / base,
+                )
+                for n in ("STOP", "PAUSE")
+            )
+        )
+        require(git(root, "rev-parse", "HEAD").decode().strip() == base)
+
+    guard()
+    blob = git(root, "rev-parse", base + ":" + TARGET).decode().strip()
+    require(blob in CASES)
+    product_blob, count, name = CASES[blob]
+    expected = "test_storage_supplement.StorageSupplement." + name
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for path, pin in (
+            (TARGET, blob),
+            (receipts.TEST, "2ffdb84430b2995a7d8cd9a1b32502e8015a63dd"),
+            (receipts.PATH, "45f537d5753855a76198470f05794911d537db40"),
+        ):
+            require(
+                git(root, "ls-tree", base, "--", path) == f"100644 blob {pin}\t{path}\n".encode()
+            )
+            (folder / path).parent.mkdir(exist_ok=True, parents=True)
+            (folder / path).write_bytes(git(root, "show", base + ":" + path))
+        target = folder / TARGET
+        data = replay(target.read_text(), patch, TARGET, plan=True).encode()
+        changed = control((folder / receipts.PATH).read_bytes(), count)
+
+        def run(mutated):
+            guard()
+            row = diagnostic_suite.run_suite(
+                {k: folder / k for k in ("tools", "conformance")},
+                [receipts.MODULE, "test_storage_supplement"],
+                [],
+                folder,
+                overlay=(receipts.PATH, changed) if mutated else None,
+            )
+            require(not row["errors"] and not row["excluded"])
+            return row
+
+        before = run(True)
+        require(
+            before["count"] == count and not before["failures"] and expected not in before["tests"]
+        )
+        target.write_bytes(data)
+        require(
+            git(root, "hash-object", "--no-filters", str(target)).decode().strip() == product_blob
+        )
+        tree = case.candidate_tree(root, base, patch.encode(), data, path=TARGET)
+        after = run(False)
+        hit = run(True)
+        require(
+            not after["failures"]
+            and after["count"] == count + 1
+            and sorted(after["tests"]) == sorted([*before["tests"], expected])
+        )
+        require(
+            hit["tests"] == after["tests"]
+            and hit["failed_tests"] == [expected]
+            and hit["failures"] == 1
+        )
+        guard()
+        return dict(
+            base=base,
+            tree=tree,
+            product=case.checksum(data),
+            verified=True,
+            tests=after["tests"],
+            detected=expected,
+            pid=os.getpid(),
+            approval=None,
+            verification="local process",
+        )
+
+
+def review(root, base, proposal, tree, guard):
+    guard()
+    with tempfile.TemporaryDirectory() as tmp:
+        raw = subprocess.check_output(
+            [sys.executable, "-IB", "-m", __name__, str(root), base],
+            input=proposal["preview"].encode(),
+            cwd=tmp,
+            env=dict(PATH="/usr/bin:/bin", HOME=tmp, LC_ALL="C.UTF-8"),
+            timeout=180,
+        )
+    guard()
+    result = json.loads(raw)
+    require(result["pid"] != os.getpid() and result["tree"] == tree)
+    return result
+
+
+if __name__ == "__main__":
+    print(json.dumps(verify(Path(sys.argv[1]), sys.argv[2], sys.stdin.read())))

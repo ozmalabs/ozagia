@@ -403,6 +403,36 @@ def test_consumer_handoff(tmp_path):
         run("takeover")
 
 
+@pytest.mark.parametrize("kind", ["direct", "followup", "done", "held"])
+def test_event_preparation(tmp_path, monkeypatch, kind):
+    from ozagia.integrations.ozma import sdk_events, sdk_integration, sdk_storage_verifier
+
+    proposal = dict(status="review_required")
+    if kind != "direct":
+        proposal = dict(
+            status="verified", followup=proposal if kind != "done" else dict(status="verified")
+        )
+    event = dict(status="held" if kind == "held" else "passed", proposal=proposal)
+
+    def prepare(root, **kwargs):
+        assert root == tmp_path and kwargs["review"] is sdk_storage_verifier.review
+        assert kwargs["event"] is event
+        return "private"
+
+    monkeypatch.setattr(sdk_integration, "_prepare_owned", prepare)
+    result = sdk_events._prepare(tmp_path, event)
+    assert result == (event if kind in ("held", "done") else dict(event, prepared="private"))
+
+
+@pytest.mark.parametrize("count", [9, 10])
+def test_storage_verifier_rejects_changed_model(count):
+    from ozagia.integrations.ozma import sdk_storage_verifier as verifier
+
+    for source in (b"", b"if key in self.receipts:\nif content != original:\n" * 2):
+        with pytest.raises(PermissionError):
+            verifier.control(source, count)
+
+
 def test_private_storage_candidate(tmp_path, monkeypatch):
     import difflib
     from ozagia.integrations.ozma import sdk_integration as job, storage_isolation as iso

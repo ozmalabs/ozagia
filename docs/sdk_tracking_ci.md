@@ -243,6 +243,22 @@ and rollback rehearsal there. The repository has no remote and borrows the
 source object database. Restart checks the stored assessment and reuses the
 same commit. Keep this local state private and trusted. The callback supplies
 technical evidence only. Publication remains a separate coordinator action.
+
+For a local run without a host callback, in a trusted SDK checkout use:
+
+```sh
+ozagia check --sdk-roles --watch --prepare-storage
+```
+
+`--events` supports the same option. For a pending caller-isolation or
+media-type proposal a separate Python process reconstructs the candidate,
+checks the reviewed file identities, runs the receipt and supplement tests,
+and compares the old and new suites against its own fault. Only the new
+test may fail under that fault. The listener creates a private commit and
+rehearses integration and rollback. `prepared` includes the commit and
+technical assessment. A checkout already containing both changes needs no
+candidate. Built-in verification is cached separately from custom callbacks.
+Both processes use the same local account; neither supplies project approval.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the
