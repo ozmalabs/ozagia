@@ -311,6 +311,23 @@ IDs and pinned results. A missing or incorrect plan holds `hosted_ci`
 without discarding the local result. The pin must come from independent
 review. No pins are derived from discovery. Send another `wake` after CI
 finishes; a foreground Git watch does not poll the hosted service.
+
+## OzmaOS hosted inventory
+
+For the Rust Core workflow at `68034c11`, check a complete GitHub run
+capture separately from local lease checks. A successful `gh pr checks`
+exit can omit a cancelled job. Use independently selected run coordinates:
+
+```sh
+gh run view "$RUN" -R ozmalabs/ozmaos --json attempt,conclusion,databaseId,event,headBranch,headSha,jobs,name,status,url,workflowDatabaseId > run.json
+python -IB -m ozagia.integrations.ozma.os_ci "$REV" "$BRANCH" "$EVENT" "$RUN" "$ATTEMPT" < run.json
+```
+
+Use the complete current inventory after a partial rerun. A single attempt
+containing only retried jobs cannot stand in for all 17 jobs. This checks
+the nine StatusRead cases and aggregate, job counts and expected platform
+and diagnostic skips. It reports cancelled jobs separately and grants no
+approval. It does not validate the contents of downloaded artifacts.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the
