@@ -231,24 +231,40 @@ def test_disconnect_after_request_is_uncertain_and_not_retried(tmp_path: Path) -
 
 
 def test_total_deadline_closes_slow_trickle_and_records_uncertain(
-        tmp_path: Path) -> None:
+        tmp_path: Path, monkeypatch) -> None:
     store, intent, auth, prompt = _world(tmp_path)
+    # The HTTP deadline starts after the durable request-start write and
+    # ends before the uncertain receipt is journaled. Keep both writes real.
+    start_request = store.start_inference_request
+    uncertain = inference._uncertain
+    boundaries = []
+
+    def start(*args, **kwargs):
+        result = start_request(*args, **kwargs)
+        boundaries.append(time.monotonic())
+        return result
+
+    def finish(*args, **kwargs):
+        boundaries.append(time.monotonic())
+        return uncertain(*args, **kwargs)
+
+    monkeypatch.setattr(store, 'start_inference_request', start)
+    monkeypatch.setattr(inference, '_uncertain', finish)
     slow_response = json.dumps({
         "choices": [{"message": {"content": "bounded proposal"}}],
         "usage": {"prompt_tokens": 4, "completion_tokens": 3},
     }).encode()
     server, thread, base, requests = _serve(
         tmp_path, slow_response, slow_delay=0.03)
-    started = time.monotonic()
     try:
         result = _run(store, intent, auth, prompt, base, timeout_s=0.25)
-        runner_elapsed = time.monotonic() - started
     finally:
         server.shutdown()
         thread.join()
         server.server_close()
     assert result["status"] == "uncertain"
-    assert runner_elapsed < 0.6
+    started, finished = boundaries
+    assert finished - started < 0.6
     assert len(requests) == 1
     assert store.materialize().inference_receipts[auth].payload["status"] == "uncertain"
     assert "reserve-infer" not in store.materialize().quota_settlements

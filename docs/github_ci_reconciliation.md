@@ -1,0 +1,54 @@
+# Reconcile GitHub Actions evidence
+
+For an open supervised Ozagia PR, use
+`python -IB -m ozagia.integrations.ozma.supervised_ci PLAN PIN` with the
+independently reviewed canonical plan digest. The command reads GitHub
+metadata through `gh`, compares the exact ten-job profile and rechecks both
+PR revisions and the workflow attempt. `ready_for_review` requires a clean
+merge state and all steps passing. No push, merge or approval is performed.
+
+Add `--save` to retain the run and attempt jobs beside the plan in a private
+directory. The two filenames use the verified capture digest. A complete
+attempt with failures or a non-clean merge state has a `held-` prefix and
+still exits with status 2. Failed attempts cannot establish a passing merge.
+Both files are checked again before returning. Existing files
+must match byte for byte. After integration use `--merged RUN JOBS CAPTURE_PIN`
+with those paths and the original reviewed digest. GitHub may remove the PR
+association from the run once merged. The reader validates the association
+from the original capture, rechecks the merged PR directly, and requires all
+other run fields and the entire job inventory to match. It checks ordered
+base and head parents and identical head and merge trees. Squashes and
+rebases require separate reconciliation.
+
+For one event-driven readback on Linux, use
+`python -IB -m ozagia.integrations.ozma.supervised_ref CLONE PLAN PIN RUN JOBS CAPTURE_PIN HEAVY_LOCK CONTROLS`.
+Use a dedicated clone with the supervised branch already fetched from the
+Ozagia HTTPS origin. The reader locks the checkout directory and subscribes
+before inspecting the tracking ref. The coordinator still owns the fetch.
+Once the ref leaves the planned base the reader takes the shared heavy lock,
+checks local parent order and tree, and compares the hosted capture and merge.
+It exits on contention, STOP or PAUSE in the controls directory, or a changed
+input. Restart with the original arguments to inspect an already arrived ref.
+There is no write to Git or the review evidence.
+
+Run `python -m ozagia.integrations.github_ci plan.json run.json jobs.json`
+on an authenticated GitHub REST capture. Supply the workflow run object and
+its **attempt-specific** jobs response with `per_page=100`. Only complete
+single-page inventories are supported. No network calls are made.
+
+The host provides a trusted plan with `repository` (`owner/name`), `revision`
+(full commit SHA), `branch`, `event` (`push` or `pull_request`), `workflow_id`,
+`path`, `run_id`, `attempt` and `jobs`. For a same-repository pull request,
+also supply `pull_request` (number), `base_branch` and `base_revision`.
+Pin each job name to the SHA-256 of its reviewed ordered list of step pairs
+`[[number,name],...]` encoded with Python `json.dumps` using separators
+`(',', ':')`, default ASCII escaping and UTF-8. Derive this inventory from a
+separately reviewed workflow run. Recheck identities after workflow changes.
+
+Exit zero requires successful completion of every expected job and step.
+Failures and skips produce a negative report. Malformed, incomplete or stale
+captures raise an error. Keep the plan and capture digests with the report.
+The caller must authenticate the source and check the latest attempt and
+remote refs. A PR result does not establish a merge. Capture the separate
+push run for the actual integration revision. No report grants approval,
+renews a receipt, or authorizes dispatch.
