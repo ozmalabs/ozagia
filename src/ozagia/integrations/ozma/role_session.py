@@ -114,3 +114,61 @@ class RoleSession:
         actor, control, roles = self._resolve()
         require(actor["agent"] == agent and control["epoch"] == epoch and role in roles)
         return actor["expiresAt"]
+
+
+def inspect_team(
+    sessions, *, scope, graph, graph_pin, stopped, clock=lambda: time.time_ns() // 1000000
+):
+    """Check three already authenticated host channels without activating a role."""
+    from .role_vault import resolve
+
+    roles = ("designation", "writer", "review")
+    require(type(sessions) is dict and set(sessions) == set(roles))
+    channels = dict(sessions)
+
+    def snapshot():
+        require(stopped() is False)
+        public = deepcopy(graph())
+        pin = graph_pin()
+        require(digest(public) == pin)
+        resolve(public, scope)
+        seen = set()
+        references = set()
+        control = None
+        members = {}
+        for role in roles:
+            session = channels[role]
+            require(type(session) is RoleSession and session.scope == scope)
+            actor, policy, allowed = session._resolve()
+            require(
+                role in allowed and policy["graph"] == pin and actor["session"] not in references
+            )
+            require(control is None or control == policy)
+            control = policy
+            roots = set(actor["lineage"]) | {actor["agent"], actor["controller"]}
+            require(seen.isdisjoint(roots))
+            seen.update(roots)
+            references.add(actor["session"])
+            members[role] = actor
+        require(pin == graph_pin() and stopped() is False)
+        return control, members
+
+    policy, members = snapshot()
+    require((policy, members) == snapshot())
+    end = min(row["expiresAt"] for row in members.values())
+    now = clock()
+    require(type(now) is int and 0 < now < end and stopped() is False)
+    return dict(
+        scope=scope,
+        graph=policy["graph"],
+        registry=policy["control"],
+        epoch=policy["epoch"],
+        team=digest(members),
+        expires_at_ms=end,
+        disjoint=True,
+        leases_checked=False,
+        acceptance=None,
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
