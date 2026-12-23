@@ -217,7 +217,7 @@ def reconcile(state, capture, *, plan_path=None, pin=None, diagnose=False):
     return dict(report, snapshot=V79, record=before[1], portfolio_packet=before[0])
 
 
-def hosted(state, *, plan_path=None, pin=None, diagnose=False):
+def hosted(state, *, plan_path=None, pin=None, diagnose=False, check_local=None):
     """Fetch only reviewed SDK workflow attempts. Never derive a review pin from the response."""
     import json
     import os
@@ -228,6 +228,8 @@ def hosted(state, *, plan_path=None, pin=None, diagnose=False):
     revision = sdk_tip.observe(sdk_tip.tracking(state))
 
     def guard():
+        if check_local is not None:
+            check_local(revision)
         if any(
             os.path.lexists(folder / name)
             for folder in (state, state.parent)
@@ -279,6 +281,58 @@ def hosted(state, *, plan_path=None, pin=None, diagnose=False):
         return result
 
 
+def joined(root, state, *, plan_path=None, pin=None):
+    """Keep successful local work even when a reviewed hosted capture is unavailable."""
+    import os
+    import subprocess
+    from ozagia.integrations.ozma import sdk_events, sdk_integration
+    from ozagia.core.migration_delivery import original
+
+    state = Path(state).resolve()
+
+    def guard(revision):
+        if any(
+            os.path.lexists(d / name)
+            for d in (state, state.parent, checkout, checkout / ".ozagia")
+            for name in ("STOP", "PAUSE")
+        ):
+            raise PermissionError("SDK check paused")
+        if original(checkout, "rev-parse", "--verify", "HEAD").decode().strip() != revision:
+            raise consumer_intake.InputChanged("checkout revision changed")
+
+    with sdk_events.owner(root) as checkout:
+        revision = original(checkout, "rev-parse", "--verify", "HEAD").decode().strip()
+        guard(revision)
+        local = sdk_integration.rehearse(checkout)
+        guard(revision)
+        if (
+            local["revision"] != revision
+            or local["status"] != "passed"
+            or local["readback"]["candidate_tree_match"] is not True
+        ):
+            raise ValueError("unverified local integration")
+        result = dict(
+            local=local,
+            revision=revision,
+            acceptance=None,
+            dispatch_authorized=False,
+            live_handover=False,
+        )
+        try:
+            ci = hosted(state, plan_path=plan_path, pin=pin, check_local=guard)
+            guard(revision)
+            if ci["revision"] != revision or ci["verified"] is not True:
+                raise ValueError("unmatched SDK evidence")
+        except (
+            ValueError,
+            OSError,
+            subprocess.SubprocessError,
+            consumer_intake.InputChanged,
+        ) as exc:
+            return dict(result, status="held", hosted=None, reason=type(exc).__name__)
+        return dict(result, status="passed", hosted=ci)
+
+
 if __name__ == "__main__":
     import argparse
     import json
@@ -293,10 +347,27 @@ if __name__ == "__main__":
     )
     parser.add_argument("--review", type=Path)
     parser.add_argument("--review-pin")
+    parser.add_argument(
+        "--rehearse",
+        type=Path,
+        metavar="SDK",
+        help="with --hosted, verify local integration before matching the watcher and CI",
+    )
     parser.add_argument("--diagnose-failure", action="store_true")
     args = parser.parse_args()
     if args.hosted == bool(args.capture):
         parser.error("choose one capture file or --hosted")
+    if args.rehearse:
+        if not args.hosted or args.diagnose_failure:
+            parser.error("--rehearse requires --hosted without --diagnose-failure")
+        result = joined(
+            args.rehearse,
+            args.state,
+            plan_path=args.review.absolute() if args.review else None,
+            pin=args.review_pin,
+        )
+        print(json.dumps(result, sort_keys=True))
+        raise SystemExit(0 if result["status"] == "passed" else 2)
     print(
         json.dumps(
             (hosted if args.hosted else reconcile)(

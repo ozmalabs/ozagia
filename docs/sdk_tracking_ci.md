@@ -157,6 +157,14 @@ tracking revision, checks the saved review digest and reconciles a temporary
 capture against the watcher. Keep `--review` and `--review-pin` for revisions
 without a built-in profile. It never creates a review from fetched results.
 Offline reconciliation still works without network access or credentials.
+
+Add `--rehearse SDK_CHECKOUT` to the hosted command to run a private
+integration rehearsal first. This takes the checkout listener lock, checks
+that HEAD matches the tracked SDK revision before each hosted read and
+returns `local` and `hosted` evidence together. If hosted evidence is
+unavailable or mismatched, exit 2 preserves the local result with a held
+status. A retry reuses completed local jobs and reads hosted state afresh.
+The rehearsal writes only to the checkout's default `.ozagia` directory.
 When the checkout advances directly from the original supplement to the
 caller-isolation revision, `proposal.readback` reopens the saved proposal
 and its two parent records, verifies the dependency digests, and replays the

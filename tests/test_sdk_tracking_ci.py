@@ -4,6 +4,45 @@ import pytest
 from ozagia.core import bootstrap_review, review_portfolio, sdk_tracking_ci as ci
 
 
+@pytest.mark.parametrize("fault", ["none", "absent", "drift", "different", "pause"])
+def test_joined_checkout_and_hosted(tmp_path, monkeypatch, fault):
+    from ozagia.core import migration_delivery
+    from ozagia.integrations.ozma import sdk_integration
+
+    rev = "a" * 40
+    calls = []
+    local = dict(revision=rev, status="passed", readback=dict(candidate_tree_match=True))
+
+    def rehearse(root):
+        calls.append("local")
+        return local
+
+    def hosted(state, check_local, **kw):
+        nonlocal rev
+        calls.append("hosted")
+        if fault == "absent":
+            raise FileNotFoundError()
+        if fault == "drift":
+            rev = "b" * 40
+        check_local(local["revision"])
+        return dict(revision="b" * 40 if fault == "different" else rev, verified=True)
+
+    monkeypatch.setattr(migration_delivery, "original", lambda *_: rev.encode())
+    monkeypatch.setattr(sdk_integration, "rehearse", rehearse)
+    monkeypatch.setattr(ci, "hosted", hosted)
+    if fault == "pause":
+        (tmp_path / "PAUSE").touch()
+        with pytest.raises(PermissionError):
+            ci.joined(tmp_path, tmp_path / "state")
+        assert not calls
+        return
+    report = ci.joined(tmp_path, tmp_path / "state")
+    assert calls == ["local", "hosted"] and report["local"] == local
+    assert report["status"] == ("passed" if fault == "none" else "held")
+    assert (report["hosted"] is None) == (fault != "none")
+    assert not report["live_handover"] and report["acceptance"] is None
+
+
 @pytest.mark.parametrize("fault", ["none", "pause", "attempt", "moved", "pin"])
 def test_hosted_read_uses_only_pinned_attempts(tmp_path, monkeypatch, fault):
     import subprocess
