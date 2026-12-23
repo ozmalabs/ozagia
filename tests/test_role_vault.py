@@ -23,6 +23,8 @@ def setup_vault(tmp_path):
             witness=Witness(audit, "lab", create=create),
             scope="lab",
             principal=lambda: state["actor"],
+            agent=lambda: state.get("agent"),
+            eligible=lambda actor, role, pin: state.get("allowed", True),
             stopped=lambda: state["stop"],
             create=create,
         )
@@ -45,7 +47,7 @@ def test_vault_access(tmp_path, fault):
     pin = a.digest(doc)
     roles = v.resolve(doc, "lab")
     state["actor"] = "operator"
-    assert len(doc["nodes"]) == 13 and len(doc["edges"]) == 12
+    assert len(doc["nodes"]) == 13 and len(doc["edges"]) == 18
     ledger = a.Ledger(tmp_path / "test.sqlite")
     ledger.append("lab", a.DELEGATION, dict(enrollment=pin))
     record = ledger.feed()[0]
@@ -187,6 +189,152 @@ def test_pause_during_acknowledgment_withholds_signature(tmp_path):
     assert reopen().reconcile() and reopen().audit()[-1]["phase"] == "completed"
 
 
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ("writer", "review"),
+        ("review", "writer"),
+        ("designation", "review"),
+        ("review", "designation"),
+    ],
+)
+def test_assumption_separation_survives_release_and_restart(tmp_path, first, second):
+    reopen, state, _ = setup_vault(tmp_path)
+    vault = reopen()
+    pin = a.digest(vault.public_graph())
+    state["agent"] = "agent.a"
+    assert vault.assume(first, graph_pin=lambda: pin) == first
+    original = vault.holder(first, pin)
+    state["actor"] = second
+    with pytest.raises(PermissionError):
+        reopen().assume(second, graph_pin=lambda: pin)
+    state["agent"] = "agent.b"
+    with pytest.raises(PermissionError):
+        reopen().release(first)
+    with pytest.raises(PermissionError):
+        reopen().assume(first, graph_pin=lambda: pin)
+    state["agent"] = "agent.a"
+    vault.release(first)
+    with pytest.raises(PermissionError):
+        reopen().assume(second, graph_pin=lambda: pin)
+    state["agent"] = "agent.b"
+    reopen().assume(second, graph_pin=lambda: pin)
+    assert reopen().holder(second, pin) != original
+    state["allowed"] = False
+    with pytest.raises(PermissionError):
+        vault.holder(second, pin)
+    assert any(row["actor"] == "agent.a" and row["phase"] == "denied" for row in vault.audit())
+
+
+def test_concurrent_claims_and_agent_operator_denial(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    reopen, state, _ = setup_vault(tmp_path)
+    vault = reopen()
+    pin = a.digest(vault.public_graph())
+    state["agent"] = "stable.agent"
+    barrier = Barrier(2)
+
+    def claim(role):
+        session = reopen()
+        barrier.wait(timeout=5)
+        try:
+            return session.assume(role, graph_pin=lambda: pin)
+        except (BlockingIOError, PermissionError):
+            return None
+
+    with ThreadPoolExecutor(2) as pool:
+        (winner,) = [role for role in pool.map(claim, ["writer", "review"]) if role]
+    assert vault.holder(winner, pin)
+    state["actor"] = "operator"
+    with pytest.raises(PermissionError):
+        vault.assume("operator", graph_pin=lambda: pin)
+    ledger = a.Ledger(tmp_path / "ops.sqlite")
+    ledger.append("lab", a.DELEGATION, dict(enrollment=pin))
+    record = ledger.feed()[0]
+    with pytest.raises(PermissionError):
+        vault.sign(
+            "operator",
+            record,
+            reviewed_digest=a.digest(record),
+            graph_pin=lambda: pin,
+            unlock=pytest.fail,
+        )
+    state["allowed"] = False
+    vault.release(winner)
+    with pytest.raises(PermissionError):
+        vault.assume(winner, graph_pin=lambda: pin)
+
+
+def test_graph_cli_preview_and_review(tmp_path, monkeypatch, capsys):
+    import sys, getpass, time
+    from ozagia.integrations.ozma import operator_delegation as op
+
+    reopen, state, passwords = setup_vault(tmp_path)
+    vault = reopen()
+    doc = vault.public_graph()
+    root = v.resolve(doc, "lab")["operator"]["key"]
+    now = int(time.time())
+    binding = dict(run="a" * 64)
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps(
+            dict(
+                scope="lab",
+                epoch=1,
+                valid_from=now - 5,
+                expires_at=now + 120,
+                revoked=[],
+                project="sdk",
+                resource="inventory",
+                operations=["inspect"],
+                ttl=5,
+                why="preview test",
+                binding=binding,
+            )
+        )
+    )
+    monkeypatch.setattr(a.inventory, "subject", lambda x: x)
+    monkeypatch.setattr(a, "portfolio_callbacks", lambda *_: (lambda: binding, lambda: False))
+    args = [
+        "operator_delegation",
+        str(tmp_path),
+        str(config),
+        "--vault",
+        str(vault.path.parent),
+        "--witness",
+        str(vault.witness.path.parent),
+        "--principal",
+        "operator",
+        "--operator-key",
+        root,
+        "--graph-pin",
+        a.digest(doc),
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setattr(getpass, "getpass", pytest.fail)
+    op.main()
+    preview = json.loads(capsys.readouterr().out)
+    assert not preview["dispatch_authorized"] and len(vault.audit()) == 8
+    args.extend(["--sign-reviewed-digest", preview["review_digest"]])
+    vault.witness.path.rename(tmp_path / "offline")
+    with pytest.raises(FileNotFoundError):
+        op.main()
+    assert not capsys.readouterr().out
+    (tmp_path / "offline").rename(vault.witness.path)
+
+    class Secret:
+        def encode(self):
+            return passwords["operator"]
+
+    monkeypatch.setattr(getpass, "getpass", lambda _: Secret())
+    op.main()
+    event = json.loads(capsys.readouterr().out)
+    assert a.verify(event, "operator", root)["ref"] == preview["proposal"]["grant"]
+    assert len(vault.audit()) == 10
+
+
 def test_graph_delegation(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import operator_delegation as op, authority_custody as custody
 
@@ -233,6 +381,7 @@ def test_graph_delegation(tmp_path, monkeypatch):
         scope="lab",
         checkpoint=lambda: (1, point),
         enrollment=vault.public_graph,
+        holder=vault.holder,
         export=lambda: binding,
         principal=lambda: state["actor"],
         stopped=lambda: False,
@@ -242,6 +391,8 @@ def test_graph_delegation(tmp_path, monkeypatch):
     parent = None
     for role in ("designation", "review"):
         state["actor"] = role
+        state["agent"] = "agent." + role
+        vault.assume(role, graph_pin=lambda: pin)
 
         def exchange(request):
             return custody.sign_inventory(
@@ -267,6 +418,22 @@ def test_graph_delegation(tmp_path, monkeypatch):
         )
         parent = response["record"]["point"]
     assert provider.notifications()[-1]["kind"] == "inspection_required"
+    monkeypatch.setattr(a.inventory, "verify", lambda _, pairs: [a.verify(*pair) for pair in pairs])
+    assert provider.on_wake(None)["status"] == "matched_external_evidence"
+    state["actor"] = "writer"
+    with pytest.raises(PermissionError):
+        provider.acquire(point, "inspect")
+    state["agent"] = "agent.writer"
+    vault.assume("writer", graph_pin=lambda: pin)
+    assert vault.assumed_principal("writer", pin) == "writer"
+    lease = provider.acquire(point, "inspect")
+    assert provider.fenced(lease, point, "inspect", lambda fence: fence) == 1
+    vault.release("writer")
+    state["agent"] = "agent.successor"
+    vault.assume("writer", graph_pin=lambda: pin)
+    with pytest.raises(PermissionError):
+        provider.fenced(lease, point, "inspect", pytest.fail)
+    provider.release(lease)
     assert [
         x["role"] for x in reopen().audit() if x["phase"] == "completed" and x["action"] == "sign"
     ] == ["operator", "designation", "review"]

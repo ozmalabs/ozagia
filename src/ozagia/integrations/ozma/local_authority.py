@@ -104,6 +104,7 @@ class LocalAuthority:
         export,
         principal,
         stopped,
+        holder=None,
         clock=time.time_ns,
     ):
         directory = Path(directory)
@@ -124,6 +125,7 @@ class LocalAuthority:
         )
         self.clock = clock
         self.enrollment = enrollment
+        self.holder = holder
         self.path = directory / "authority.sqlite"
         for path in (self.path, directory / "leases.sqlite"):
             if os.path.lexists(path):
@@ -149,6 +151,7 @@ class LocalAuthority:
                     point TEXT, operation TEXT, expires_ns INTEGER);
                 CREATE TABLE IF NOT EXISTS receipts(scope TEXT, consumer TEXT, seq INTEGER,
                     PRIMARY KEY(scope,consumer));
+                CREATE TABLE IF NOT EXISTS role_fences(scope TEXT PRIMARY KEY, fence INTEGER, assumption TEXT);
             """)
 
     def _validate(self, event):
@@ -251,6 +254,16 @@ class LocalAuthority:
             )
         )
 
+    def _assumption(self, role, grant):
+        registry = self.enrollment()
+        require(digest(registry) == grant["enrollment"])
+        if "nodes" not in registry:
+            return None
+        require(callable(self.holder))
+        receipt = self.holder(role, grant["enrollment"])
+        require(type(receipt) is str and re.fullmatch("[a-f0-9]{32}", receipt))
+        return receipt
+
     def _current(self, db, event=None):
         saved = db.execute(
             "SELECT epoch,point,envelope,last_ns FROM delegation WHERE scope=?", (self.scope,)
@@ -321,6 +334,8 @@ class LocalAuthority:
             policy = grant["policy"]
             who = policy[role]
             require(self.principal() == who["principal"])
+            assumption = self._assumption(role, grant)
+            require(assumption is None or detached is not None)
             previous = {
                 k: (e, json.loads(v))
                 for k, e, v in db.execute(
@@ -346,6 +361,7 @@ class LocalAuthority:
                 return event
             decision = "designate" if role == "designation" else "accept_inventory"
             verdict = assess(deepcopy(grant), evidence, deepcopy(previous.get("designation")))
+            require(assumption == self._assumption(role, grant))
             require(self.principal() == who["principal"])
             if verdict in ("reject", "uncertain"):
                 self._withdraw(db, point, role, verdict, evidence)
@@ -376,6 +392,7 @@ class LocalAuthority:
                 require(digest(verify(event, **who)) == digest(record))
                 db.execute("BEGIN IMMEDIATE")
                 current, returned = self._current(db)
+                require(assumption == self._assumption(role, grant))
                 require(
                     current["point"] == point
                     and self.principal() == who["principal"]
@@ -392,6 +409,7 @@ class LocalAuthority:
                 require(Ledger._insert(db, self.scope, kind, ref, parents) == key)
             require(digest(verify(event, **who)) == digest(record))
             current, end = self._current(db)
+            require(assumption == self._assumption(role, grant))
             require(
                 current["point"] == point
                 and self.principal() == who["principal"]
@@ -463,20 +481,24 @@ class LocalAuthority:
                 k: json.loads(v)
                 for k, v in db.execute("SELECT role,event FROM decisions WHERE point=?", (point,))
             }
-            return row["ref"], events, now
+            role = "review" if actor == policy["review"]["principal"] else "writer"
+            claim = self._assumption(role, row["ref"])
+            require(claim is None or role == "review")
+            return row["ref"], events, now, claim
 
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            grant, events, start = inputs(db)
+            grant, events, start, claim = inputs(db)
         # A custodian must be able to withdraw while sandbox verification runs.
         result = inventory.inspect(
             self.export(), grant["policy"], events, repo, lambda: self.clock() // 10**9
         )
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            current, latest, end = inputs(db)
+            current, latest, end, latest_claim = inputs(db)
             require(
-                digest(current) == digest(grant)
+                claim == latest_claim
+                and digest(current) == digest(grant)
                 and digest(latest) == digest(events)
                 and digest(result["binding"]) == digest(grant["binding"])
                 and start // 10**9 <= result["evaluated_at"] <= end // 10**9 < result["expires_at"]
@@ -574,18 +596,23 @@ class LocalAuthority:
             policy["writer"],
             grant["ttl"] * 10**9,
             policy["expires_at"] * 10**9,
+            self._assumption("writer", grant),
         )
 
     def acquire(self, point, operation):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            scope, owner, ttl, deadline = self._access(db, point, operation)
+            scope, owner, ttl, deadline, assumption = self._access(db, point, operation)
         lease = self.leases.acquire(scope, owner, min(ttl, deadline - self.clock()))
         try:
             with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute(
                     "INSERT INTO lease_binding VALUES(?,?,?,?,?) ON CONFLICT(scope) DO UPDATE SET fence=excluded.fence,point=excluded.point,operation=excluded.operation,expires_ns=excluded.expires_ns WHERE excluded.fence>lease_binding.fence",
                     (scope, lease.fence, point, operation, lease.expires_ns),
+                )
+                db.execute(
+                    "INSERT INTO role_fences VALUES(?,?,?) ON CONFLICT(scope) DO UPDATE SET fence=excluded.fence,assumption=excluded.assumption WHERE excluded.fence>role_fences.fence",
+                    (scope, lease.fence, assumption),
                 )
             self.fenced(lease, point, operation, lambda _: None)
         except BaseException:
@@ -599,7 +626,13 @@ class LocalAuthority:
         def guarded(fence):
             with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("BEGIN IMMEDIATE")
-                scope, owner, _, deadline = self._access(db, point, operation)
+                scope, owner, _, deadline, assumption = self._access(db, point, operation)
+                require(
+                    db.execute(
+                        "SELECT fence,assumption FROM role_fences WHERE scope=?", (scope,)
+                    ).fetchone()
+                    == (fence, assumption)
+                )
                 require(
                     db.execute(
                         "SELECT fence,point,operation,expires_ns FROM lease_binding WHERE scope=?",
@@ -617,7 +650,9 @@ class LocalAuthority:
                     and self.principal() == owner
                     and self.stopped() is False
                 )
-                self._check_enrollment(json.loads(envelope)["record"]["ref"])
+                grant = json.loads(envelope)["record"]["ref"]
+                self._check_enrollment(grant)
+                require(assumption == self._assumption("writer", grant))
                 require(last <= self.clock() < min(lease.expires_ns, deadline))
                 return callback(fence)
 

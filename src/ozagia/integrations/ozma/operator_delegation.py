@@ -136,22 +136,90 @@ def issue(config, accounts, operator_key, export, clock, *, directory, reviewed_
     return event
 
 
+def _vault_command(args, config, export, stopped):
+    import getpass
+    import os
+    import warnings
+    from .role_vault import Vault, resolve
+    from .vault_witness import Witness
+
+    def held():
+        return stopped() or any(
+            os.path.lexists(args.vault / marker) for marker in ("STOP", "PAUSE")
+        )
+
+    def unlock():
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            return getpass.getpass("Unlock operator for reviewed delegation: ").encode()
+
+    def clock():
+        return time.time_ns() // 10**9
+
+    require(not held())
+    vault = Vault(
+        args.vault,
+        scope=config["scope"],
+        principal=lambda: args.principal,
+        stopped=held,
+        witness=Witness(args.witness, config["scope"]),
+    )
+    vault.reconcile()
+    document = vault.public_graph()
+    require(
+        digest(document) == args.graph_pin
+        and resolve(document, config["scope"])["operator"]["principal"] == args.principal
+    )
+    if args.sign_reviewed_digest is None:
+        proposal = prepare(config, None, args.operator_key, export, clock, role_graph=document)
+        require(not held() and digest(vault.public_graph()) == args.graph_pin)
+        return dict(proposal=proposal, review_digest=digest(proposal), dispatch_authorized=False)
+    return issue_vault(
+        config,
+        args.operator_key,
+        export,
+        clock,
+        vault=vault,
+        reviewed_digest=args.sign_reviewed_digest,
+        graph_pin=lambda: args.graph_pin,
+        unlock=unlock,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("config", type=Path)
-    parser.add_argument("accounts", type=Path)
-    parser.add_argument("--accounts-sha256", required=True)
+    parser.add_argument("accounts", type=Path, nargs="?")
+    parser.add_argument("--accounts-sha256")
+    parser.add_argument("--vault", type=Path)
+    parser.add_argument("--witness", type=Path)
+    parser.add_argument("--graph-pin")
+    parser.add_argument("--principal")
     parser.add_argument("--operator-key", required=True)
     parser.add_argument("--sign-reviewed-digest")
     parser.add_argument("--key-directory", type=Path)
     args = parser.parse_args()
-    if (args.sign_reviewed_digest is None) != (args.key_directory is None):
+    graph_options = (args.vault, args.witness, args.graph_pin, args.principal)
+    if any(x is not None for x in graph_options):
+        if not all(graph_options) or any(
+            x is not None for x in (args.accounts, args.accounts_sha256, args.key_directory)
+        ):
+            parser.error(
+                "use --vault, --witness, --graph-pin and --principal together without Unix custody options"
+            )
+    elif args.accounts is None or not args.accounts_sha256:
+        parser.error("supply graph custody options or an independently pinned account map")
+    elif (args.sign_reviewed_digest is None) != (args.key_directory is None):
         parser.error("signing requires both --sign-reviewed-digest and --key-directory")
-    export, _ = authority.portfolio_callbacks(args.root, args.root / "ozagia-round-runtime")
-    accounts = custody.pinned_accounts(args.accounts, args.accounts_sha256)
+    export, stopped = authority.portfolio_callbacks(args.root, args.root / "ozagia-round-runtime")
     require(args.config.resolve(strict=True) == args.config)
     config = consumer_intake.parse(consumer_intake.load(args.config))
+    if args.vault is not None:
+        result = _vault_command(args, config, export, stopped)
+        print(json.dumps(result, sort_keys=True, allow_nan=False))
+        return
+    accounts = custody.pinned_accounts(args.accounts, args.accounts_sha256)
     inputs = (config, accounts, args.operator_key, export, lambda: time.time_ns() // 10**9)
     if args.key_directory is None:
         proposal = prepare(*inputs)

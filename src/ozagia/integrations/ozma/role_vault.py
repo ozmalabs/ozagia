@@ -27,6 +27,14 @@ KINDS = {
     "review": "org.ozagia.inventory-review/1",
     "writer": "org.ozagia.writer-presence/1",
 }
+CHECKS = (
+    ("review", "writer"),
+    ("review", "designation"),
+    ("designation", "writer"),
+    ("operator", "designation"),
+    ("operator", "writer"),
+    ("operator", "review"),
+)
 
 
 def graph(scope, roles):
@@ -48,6 +56,12 @@ def graph(scope, roles):
         b.edge(principal, "holds", position)
         b.edge(position, "within", root)
         b.edge(position, "verified_by", key)
+    for checker, subject in CHECKS:
+        b.edge(
+            b.find(("AuthorityRole", scope, checker)),
+            "checks",
+            b.find(("AuthorityRole", scope, subject)),
+        )
     require(len(b.find_nodes("Principal")) == len(b.find_nodes("VerificationKey")) == len(KINDS))
     return dict(nodes=b.nodes, edges=b.edges)
 
@@ -76,7 +90,18 @@ def resolve(document, scope):
 class Vault:
     """Host owns the callbacks, independently pinned graph, audit storage and unlock UI."""
 
-    def __init__(self, directory, *, scope, principal, stopped, witness=None, create=False):
+    def __init__(
+        self,
+        directory,
+        *,
+        scope,
+        principal,
+        stopped,
+        witness=None,
+        create=False,
+        agent=None,
+        eligible=None,
+    ):
         directory = Path(directory)
         require(
             directory.resolve(strict=True) == directory
@@ -87,6 +112,7 @@ class Vault:
         )
         self.path = directory / "roles.sqlite"
         self.witness = witness
+        self.agent, self.eligible = agent, eligible
         if witness is not None and hasattr(witness, "path"):
             require(
                 not witness.path.is_relative_to(directory)
@@ -136,8 +162,88 @@ class Vault:
         finally:
             os.close(fd)
 
+    def _actor(self, role):
+        if role == "operator":
+            require(self.agent is None or self.agent() is None)
+            return self.principal()
+        require(callable(self.agent) and callable(self.eligible))
+        actor = self.agent()
+        require(label(actor))
+        return actor
+
+    def _history(self):
+        active = {}
+        history = set()
+        for row in self.audit():
+            if row["phase"] != "completed":
+                continue
+            role = row["role"]
+            actor = row["actor"]
+            if row["action"] == "assume":
+                require(role not in active)
+                active[role] = (actor, row["request"], row["target"])
+                history.add((actor, role))
+            elif row["action"] == "release":
+                require(role in active and active[role][0] == actor)
+                del active[role]
+        return active, history
+
+    def assume(self, role, *, graph_pin):
+        require(role in ("writer", "designation", "review"))
+        pin = graph_pin()
+
+        def claim(db, actor):
+            document = self.public_graph()
+            require(digest(document) == pin and graph_pin() == pin)
+            roles = resolve(document, self.scope)
+            require(
+                self.eligible(actor, role, pin) is True and actor != roles["operator"]["principal"]
+            )
+            active, history = self._history()
+            require(role not in active)
+            for checker, subject in CHECKS:
+                if role in (checker, subject):
+                    other = subject if role == checker else checker
+                    require((actor, other) not in history)
+            return roles[role]["principal"]
+
+        return self._access(role, "assume", pin, claim)
+
+    def release(self, role):
+        require(role in ("writer", "designation", "review"))
+
+        def drop(db, actor):
+            active, _ = self._history()
+            require(role in active and active[role][0] == actor)
+
+        self._access(role, "release", digest([self.scope, role]), drop)
+
+    def _holder(self, role, pin):
+        actor = self._actor(role)
+        active, _ = self._history()
+        require(
+            role in active
+            and active[role][0] == actor
+            and active[role][2] == pin
+            and self.eligible(actor, role, pin) is True
+            and self._actor(role) == actor
+        )
+        return active[role][1]
+
+    def holder(self, role, pin):
+        self.reconcile()
+        require(self.stopped() is False and digest(self.public_graph()) == pin)
+        return self._holder(role, pin)
+
+    def assumed_principal(self, role, pin):
+        self.holder(role, pin)
+        document = self.public_graph()
+        require(digest(document) == pin)
+        return resolve(document, self.scope)[role]["principal"]
+
     def _locked_access(self, role, action, target, work, release_check):
-        actor = self.principal()
+        current = self.principal if action == "enroll" else lambda: self._actor(role)
+        actor = current()
         require(label(actor) and role in KINDS and re.fullmatch("[a-f0-9]{64}", target))
         request = uuid.uuid4().hex
         with self._db() as db:
@@ -151,10 +257,10 @@ class Vault:
             log("requested")
             self.reconcile(append=True)
             try:
-                require(self.principal() == actor and self.stopped() is False)
+                require(current() == actor and self.stopped() is False)
                 db.execute("BEGIN IMMEDIATE")
                 result = work(db, actor)
-                require(self.principal() == actor and self.stopped() is False)
+                require(current() == actor and self.stopped() is False)
                 log("completed")
                 db.commit()
             except BaseException:
@@ -165,14 +271,16 @@ class Vault:
             self.reconcile(append=True)
             if release_check is not None:
                 require(release_check())
-            require(self.principal() == actor and self.stopped() is False)
+            require(current() == actor and self.stopped() is False)
             return result
 
     def enroll(self, role, unlock):
         from cryptography.hazmat.primitives import serialization as s
 
         def create(db, actor):
+            require(self.agent is None or self.agent() is None)
             password = unlock()
+            require(self.agent is None or self.agent() is None)
             require(type(password) is bytes and len(password) >= 20)
             key, pub = identity()
             sealed = key.private_bytes(
@@ -211,7 +319,9 @@ class Vault:
             require(digest(document) == graph_pin())
             roles = resolve(document, self.scope)
             who = roles[role]
-            require(who["principal"] == actor)
+            if role != "operator":
+                self._holder(role, digest(document))
+            require(who["principal"] == self.principal())
             if role == "operator":
                 require(record["ref"]["enrollment"] == digest(document))
             (sealed,) = db.execute(
@@ -222,10 +332,13 @@ class Vault:
             key = load_pem_private_key(sealed, password)
             require(
                 self.stopped() is False
-                and self.principal() == actor
+                and self._actor(role) == actor
+                and self.principal() == who["principal"]
                 and digest(document) == graph_pin()
             )
-            event = delta_events.envelope(record, signer=actor, private_key=key)
+            if role != "operator":
+                self._holder(role, digest(document))
+            event = delta_events.envelope(record, signer=who["principal"], private_key=key)
             require(digest(verify(event, **who)) == target and digest(document) == graph_pin())
             return event
 
