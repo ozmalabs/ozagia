@@ -86,6 +86,8 @@ def follow(work, parent, revision, current, target):
             counts=result["counts"],
             skipped=skipped,
             selected=result["selection"]["selected_files"],
+            reported=result['reported_files'],
+            unreported=result['unreported_files'],
             warnings=result["selection"]["warnings"],
             verification="self-check",
             planner=planner,
