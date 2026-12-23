@@ -8,7 +8,10 @@ PR revisions and the workflow attempt. `ready_for_review` requires a clean
 merge state and all steps passing. No push, merge or approval is performed.
 
 Add `--save` to retain the run and attempt jobs beside the plan in a private
-directory. The two filenames use the verified capture digest. Existing files
+directory. The two filenames use the verified capture digest. A complete
+attempt with failures or a non-clean merge state has a `held-` prefix and
+still exits with status 2. Failed attempts cannot establish a passing merge.
+Both files are checked again before returning. Existing files
 must match byte for byte. After integration use `--merged RUN JOBS CAPTURE_PIN`
 with those paths and the original reviewed digest. GitHub may remove the PR
 association from the run once merged. The reader validates the association

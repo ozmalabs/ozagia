@@ -78,14 +78,15 @@ def test_merged_requires_prior_capture_and_exact_git_objects(monkeypatch, fault)
             check()
 
 
-def test_capture_preserves_existing_file(tmp_path, monkeypatch):
+@pytest.mark.parametrize("ready", [True, False])
+def test_capture_preserves_existing_file(tmp_path, monkeypatch, ready):
     path = tmp_path / "plan"
     path.write_text("{}")
 
     def verify(plan, guard, fetch, **kwargs):
         for route in ("run", "jobs"):
             fetch("/actions/runs/" + route)
-        return dict(ready_for_review=True, capture_digest="a" * 64)
+        return dict(ready_for_review=ready, capture_digest="a" * 64)
 
     monkeypatch.setattr(ci, "verify", verify)
     monkeypatch.setattr(
@@ -96,6 +97,8 @@ def test_capture_preserves_existing_file(tmp_path, monkeypatch):
         return ci.hosted(path, ci.digest({}), save=True)
 
     result = save()
+    assert result["ready_for_review"] is ready
+    assert all(result[k].startswith("held-") is not ready for k in ("run_file", "jobs_file"))
     assert save() == result
     file = tmp_path / result["jobs_file"]
     file.write_text("altered")

@@ -186,12 +186,13 @@ def hosted(path, pin, *, merged=None, save=False, checkpoint=None):
             prior = read(run), read(jobs), checksum
             require(digest(prior[:2]) == checksum)
         result = verify(plan, guard, fetch, prior=prior)
-        if save and result["ready_for_review"]:
+        if save:
             folder = path.parent
             require(folder.stat().st_uid == os.geteuid() and not folder.stat().st_mode & 0o077)
+            prefix = "" if result["ready_for_review"] else "held-"
             for kind, value in zip(("run", "jobs"), observed[:2], strict=True):
                 guard()
-                dest = folder / (result["capture_digest"] + "-" + kind + ".json")
+                dest = folder / (prefix + result["capture_digest"] + "-" + kind + ".json")
                 raw = json.dumps(value, sort_keys=True, allow_nan=False).encode()
                 if not os.path.lexists(dest):
                     with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
@@ -203,6 +204,7 @@ def hosted(path, pin, *, merged=None, save=False, checkpoint=None):
                     finally:
                         os.unlink(f.name)
                 require(load(dest) == raw)
+                captures[dest] = raw
                 result[kind + "_file"] = dest.name
             guard()
         return result
