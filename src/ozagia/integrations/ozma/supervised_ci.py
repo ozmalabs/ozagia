@@ -103,6 +103,18 @@ def hosted(path, pin):
         return plan
 
     with tempfile.TemporaryDirectory() as tmp:
+        allowed = (
+            "PATH",
+            "HOME",
+            "XDG_CONFIG_HOME",
+            "GH_CONFIG_DIR",
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "XDG_RUNTIME_DIR",
+        )
+        env = {k: os.environ[k] for k in allowed if k in os.environ}
+        env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
 
         def fetch(route):
             return parse(
@@ -110,7 +122,7 @@ def hosted(path, pin):
                     ["gh", "api", "--hostname", "github.com", route],
                     cwd=tmp,
                     timeout=45,
-                    env=dict(os.environ, GH_PROMPT_DISABLED="1"),
+                    env=env,
                 )
             )
 
