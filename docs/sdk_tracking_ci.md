@@ -130,6 +130,19 @@ requires Python 3.13, a trusted controller `.venv`, the reviewed FFmpeg tools
 and unchanged projected controller files. Missing dependencies hold delivery
 separately. Results describe the isolated test server only.
 
+`--ozmaos /path/to/ozmaos` adds offline lease checks to `--watch` or
+`--events`, independently of `--media`. For example, in the SDK checkout:
+
+```sh
+ozagia check --sdk-roles --watch --media ../ozma --ozmaos ../ozmaos
+```
+
+The OS check recognizes the reviewed `110e4f1b` and `abce6d22` archives.
+It uses the local stable Rust toolchain, cached Cargo registry and one build
+job in a network-isolated sandbox. It verifies all 14 test identities and
+the complete test summary. OS STOP, PAUSE or a different revision holds the
+`ozmaos` result separately. These tests do not acquire a host lease.
+
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested
 revision. Ozagia replays the saved patch against the parent, compares the

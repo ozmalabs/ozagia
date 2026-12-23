@@ -7,6 +7,38 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("fault", ["none", "omitted", "failed", "ignored", "duplicate"])
+def test_os_event_exact_results(fault):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import sdk_os
+
+    names = list(sdk_os.TESTS)
+    if fault == "omitted":
+        names.pop()
+    if fault == "duplicate":
+        names[-1] = names[0]
+    log = "running 14 tests\n" + "".join(f"test {name} ... ok\n" for name in names)
+    log += f"test result: ok. 14 passed; 0 failed; {int(fault == 'ignored')} ignored; 0 measured; 826 filtered out; finished in 0.01s\n"
+    proc = SimpleNamespace(returncode=int(fault == "failed"), stdout=log.encode())
+    if fault == "none":
+        assert sdk_os.completed(proc) == sorted(names)
+    else:
+        with pytest.raises(PermissionError):
+            sdk_os.completed(proc)
+
+
+def test_os_event_unsupported_or_paused(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma import sdk_os
+
+    rev = "b" * 40
+    monkeypatch.setattr(sdk_os.leases.delivery, "original", lambda *_: rev.encode())
+    assert sdk_os.follow(None, "key", "sdk", lambda: "sdk", tmp_path)["status"] == "held"
+    rev = next(iter(sdk_os.ARCHIVES))
+    (tmp_path / "PAUSE").touch()
+    with pytest.raises(PermissionError):
+        sdk_os.follow(None, "key", "sdk", lambda: "sdk", tmp_path)
+
+
 @pytest.mark.parametrize("mode", ["missing", "changed", "ready"])
 def test_media_delivery_dependency(tmp_path, monkeypatch, mode):
     from ozagia.integrations.ozma import sdk_media as media
