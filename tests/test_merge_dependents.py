@@ -3,6 +3,67 @@ from ozagia.integrations.ozma import merge_dependents as m
 
 
 @pytest.mark.parametrize(
+    "fault",
+    ["none", "disabled", "blocked", "wrong_base", "wrong_tree", "unverified", "published", "pause"],
+)
+def test_storage_after_merge(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import sdk_integration, sdk_storage_verifier
+
+    base = "a" * 40
+    tree = "b" * 40
+    merged = dict(merge="d" * 40, local_tests=dict(status="matched", inventory="checked"))
+    event = dict(
+        status="passed",
+        revision=base,
+        task="verify",
+        consumer=dict(provider="local-mock"),
+        storage=dict(status="passed"),
+    )
+    monkeypatch.setattr(m, "original", lambda *_: base.encode())
+    monkeypatch.setattr(m.sdk_events, "wake", lambda *a, **kw: event)
+    monkeypatch.setattr(m.sdk_events, "git_inputs", lambda root: {root / "PAUSE"})
+    calls = []
+
+    def prepare(root, *, review, stopped, event):
+        assert review is sdk_storage_verifier.review and event["revision"] == base and not stopped()
+        with pytest.raises(ValueError), m.sdk_events.owner(root):
+            pytest.fail("second owner")
+        calls.append(root)
+        if fault == "blocked":
+            raise PermissionError()
+        if fault == "pause":
+            (root / "PAUSE").touch()
+        return dict(
+            base=base,
+            tree=tree,
+            assessment=dict(verified=fault != "unverified"),
+            local=dict(
+                rollback_revision="c" * 40 if fault == "wrong_base" else base,
+                readback=dict(integrated_tree="e" * 40 if fault == "wrong_tree" else tree),
+                published=fault == "published",
+            ),
+        )
+
+    monkeypatch.setattr(sdk_integration, "_prepare_owned", prepare)
+
+    def run():
+        return m.run(
+            merged, (tmp_path, base), None, None, lambda: None, prepare=fault != "disabled"
+        )
+
+    if fault == "pause":
+        with pytest.raises(PermissionError):
+            run()
+        return
+    result = run()
+    assert result["status"] == ("passed" if fault in ("none", "disabled") else "held")
+    assert ("prepared" in result["checks"]) == (fault == "none") and bool(calls) == (
+        fault != "disabled"
+    )
+    assert result["checks"]["storage"]["status"] == "passed" and not result["dispatch_authorized"]
+
+
+@pytest.mark.parametrize(
     "mode",
     [
         "none",

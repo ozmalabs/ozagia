@@ -31,7 +31,7 @@ def pinned(target):
     return root, guard
 
 
-def run(merged, sdk, media, os_target, checkpoint):
+def run(merged, sdk, media, os_target, checkpoint, *, prepare=False):
     held = dict(status="held", acceptance=None, dispatch_authorized=False, live_handover=False)
     if merged.get("local_tests", {}).get("status") != "matched":
         return dict(held, reason="merge tests unavailable")
@@ -65,6 +65,33 @@ def run(merged, sdk, media, os_target, checkpoint):
             and event.get("consumer")
             and (event.get("storage") or {}).get("status") == "passed"
         )
+        if prepare:
+            try:
+                from . import sdk_integration, sdk_storage_verifier
+
+                def stopped():
+                    guard()
+                    return any(
+                        os.path.lexists(p)
+                        for p in sdk_events.git_inputs(root)
+                        if p.name in ("STOP", "PAUSE")
+                    )
+
+                require(not stopped())
+                candidate = sdk_integration._prepare_owned(
+                    root, review=sdk_storage_verifier.review, stopped=stopped, event=event
+                )
+                guard()
+                local = candidate["local"]
+                require(
+                    candidate["base"] == sdk[1] == local["rollback_revision"]
+                    and candidate["tree"] == local["readback"]["integrated_tree"]
+                    and candidate["assessment"]["verified"] is True
+                    and local["published"] is False
+                )
+                event = dict(event, prepared=candidate)
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+                holds["preparation"] = dict(held, reason=type(exc).__name__)
         for key, check in guards.items():
             try:
                 check()
