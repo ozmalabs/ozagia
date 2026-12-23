@@ -1,6 +1,7 @@
 """Run the clean integration check only for an explicitly selected Ozagia commit."""
 
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -15,8 +16,83 @@ from ozagia.core.work_generation import digest
 from .local_authority import require
 
 
+def compare(local, path, pin, guard):
+    from ozagia.core.consumer_intake import stamp, unique, identity
+    import stat
+
+    path = Path(path).absolute()
+    guard()
+    before = stamp(path)
+    require(path.resolve(strict=True) == path and before is not None)
+
+    def read():
+        limit = 4 * 1024 * 1024
+        info = path.lstat()
+        require(
+            stat.S_ISREG(info.st_mode)
+            and info.st_nlink == 1
+            and info.st_size <= limit
+            and identity(info) == before
+        )
+        with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+            require(identity(os.fstat(f.fileno())) == before)
+            data = f.read(limit + 1)
+            require(len(data) == info.st_size and identity(os.fstat(f.fileno())) == before)
+        require(stamp(path) == before and path.resolve(strict=True) == path)
+        return data
+
+    raw = read()
+    require(raw and sha256(raw).hexdigest() == pin and local["status"] == "passed")
+    report = json.loads(raw, object_pairs_hook=unique)
+    require(
+        report["integration"]
+        == dict(base=local["base"], head=local["revision"], ozagia_source="src/ozagia/__init__.py")
+    )
+    require(
+        report["verification"] == "self-check"
+        and report["independent_review"] is False
+        and report["ok"] is True
+        and report["status"] == "passed"
+        and report["timed_out"] is False
+        and report["exit_code"] == 0
+    )
+    require(
+        not report["collection_errors"]
+        and not report["unsupported_files"]
+        and not report["unreported_files"]
+        and not local["unreported"]
+    )
+    require(
+        report["selection"]["selected_files"] == local["selected"]
+        and report["reported_files"] == local["reported"] == sorted(local["selected"])
+    )
+    tests = report["tests"]
+    ids = sorted(t["nodeid"] for t in tests)
+    require(len(ids) == len(set(ids)) == local["total"] > 0 and digest(ids) == local["inventory"])
+    require(report["counts"] == dict(passed=len(ids), failed=0, error=0, skipped=0))
+    require(
+        all(t["outcome"] == "passed" and t["nodeid"].split("::", 1)[0] == t["file"] for t in tests)
+    )
+    require(
+        sorted({t["file"] for t in tests}) == local["reported"]
+        and set(local["skipped"]) <= set(ids)
+    )
+    guard()
+    require(read() == raw)
+    return dict(
+        status="matched",
+        capture=pin,
+        passed=len(ids),
+        separately_passed=local["skipped"],
+        independent_review=False,
+        acceptance=None,
+        dispatch_authorized=False,
+    )
+
+
 def follow(work, parent, revision, current, target):
-    checkout, pin = target
+    checkout, pin, *comparison = target
+    require(len(comparison) in (0, 2))
     root = Path(checkout).resolve(strict=True)
     planner = digest(Path(testing.__file__).read_bytes().hex())
 
@@ -77,17 +153,23 @@ def follow(work, parent, revision, current, target):
             and result["independent_review"] is False
         )
         skipped = sorted(t["nodeid"] for t in result["tests"] if t["outcome"] == "skipped")
+        ids = sorted(t["nodeid"] for t in result["tests"])
         require(len(skipped) == result["counts"]["skipped"])
         ok = output.returncode == 0 and result["ok"] is True and result["counts"]["passed"] > 0
+        if ok:
+            require(len(ids) == len(set(ids)) == result["counts"]["passed"] + len(skipped))
+            require(all(t["outcome"] in ("passed", "skipped") for t in result["tests"]))
         return dict(
             status="passed" if ok else "held",
             revision=pin,
             base=result["integration"]["base"],
             counts=result["counts"],
             skipped=skipped,
+            total=len(ids),
+            inventory=digest(ids),
             selected=result["selection"]["selected_files"],
-            reported=result['reported_files'],
-            unreported=result['unreported_files'],
+            reported=result["reported_files"],
+            unreported=result["unreported_files"],
             warnings=result["selection"]["warnings"],
             verification="self-check",
             planner=planner,
@@ -119,4 +201,21 @@ def follow(work, parent, revision, current, target):
     require(result["revision"] == pin)
     if key in work.results:
         require(result.get("planner") == planner)
-    return dict(result, record=key, reused=not executed)
+    row = dict(result, record=key, reused=not executed)
+    if comparison:
+        try:
+            row["comparison"] = compare(row, *comparison, guard)
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+            RuntimeError,
+            AttributeError,
+        ) as exc:
+            row["comparison"] = dict(
+                status="held", error=type(exc).__name__, acceptance=None, dispatch_authorized=False
+            )
+        guard()
+    return row

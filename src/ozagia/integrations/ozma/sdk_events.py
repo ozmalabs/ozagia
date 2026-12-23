@@ -878,6 +878,8 @@ def _watch(
             secondary.add(_plan_input(workflow_event)[0])
         if hosted:
             secondary.update(path for path, _ in _hosted_inputs(hosted))
+        if ozagia and len(ozagia) == 4:
+            secondary.add(_plan_input(ozagia[2])[0])
         if coordinator:
             secondary.update(p for p, _ in _intake_inputs(coordinator, root))
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
@@ -951,6 +953,8 @@ def _watch(
                             if notice and len(notices) < 16:
                                 notices.add(notice)
                             revision = (revision, tuple(sorted(notices)))
+                    if ozagia and len(ozagia) == 4:
+                        revision = (revision, _plan_input(ozagia[2]))
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
                         if checkout is None:
                             continue
