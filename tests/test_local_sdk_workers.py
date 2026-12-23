@@ -907,6 +907,30 @@ def test_event_ci_discovery_scope(tmp_path, monkeypatch, fault):
     assert calls == ([] if fault in ("local", "stop") else [rev])
 
 
+@pytest.mark.parametrize("marker", ["STOP", "PAUSE"])
+@pytest.mark.parametrize("parent", [False, True])
+def test_portfolio_hold_precedes_discovery(tmp_path, monkeypatch, marker, parent):
+    from ozagia.integrations.ozma import sdk_events
+    from ozagia.core import sdk_tracking_ci
+
+    state = tmp_path / "state"
+    state.mkdir()
+    (tmp_path if parent else state).joinpath(marker).touch()
+    monkeypatch.setattr(
+        sdk_tracking_ci, "discover_revision", lambda *_: pytest.fail("unexpected GitHub request")
+    )
+    monkeypatch.setattr(
+        sdk_events, "git_inputs", lambda *_: pytest.fail("unexpected checkout inspection")
+    )
+    result = sdk_events._discover(
+        tmp_path / "checkout",
+        dict(status="passed", revision="a" * 40),
+        (state, tmp_path / "plan", "pin"),
+    )
+    assert result["status"] == "passed" and result["hosted_ci"]["status"] == "held"
+    assert result["ci_discovery"]["reason"] == "portfolio paused, stopped or unavailable"
+
+
 def test_hosted_inputs_follow_publication_and_controls(tmp_path):
     from ozagia.integrations.ozma.sdk_events import _hosted_inputs
     from ozagia.core.bootstrap_review import PAIR

@@ -509,6 +509,11 @@ def _discover(root, event, hosted=None):
 
     def guard():
         nonlocal reason
+        if hosted:
+            reason = "portfolio paused, stopped or unavailable"
+            state = Path(hosted[0]).absolute()
+            require(state.resolve(strict=True) == state and state.is_dir())
+            require(all(stamp is None for _, stamp in _hosted_inputs(hosted)[2:]))
         reason = "checkout paused or stopped"
         require(
             not any(os.path.lexists(p) for p in git_inputs(root) if p.name in ("STOP", "PAUSE"))
