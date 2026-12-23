@@ -216,6 +216,13 @@ class Vault:
         )
 
     def assume(self, role, *, graph_pin, ttl_ms, request_id):
+        return self._activate(role, graph_pin, ttl_ms, request_id, None)
+
+    def renew(self, receipt, *, graph_pin, ttl_ms, request_id):
+        previous = deepcopy(receipt)
+        return self._activate(previous["role"], graph_pin, ttl_ms, request_id, previous)
+
+    def _activate(self, role, graph_pin, ttl_ms, request_id, previous):
         require(role in ("writer", "designation", "review"))
         pin = graph_pin()
 
@@ -225,7 +232,15 @@ class Vault:
             roles = resolve(document, self.scope)
             require(actor != roles["operator"]["principal"])
             leases = self._leases(pin)
-            receipt = leases.acquire(role, ttl_ms, request_id=request_id)
+            if previous is None:
+                receipt = leases.acquire(role, ttl_ms, request_id=request_id)
+            else:
+                require(previous["holder"]["agent"] == actor and previous["graph"] == pin)
+                receipt = leases.renew(previous, ttl_ms, request_id=request_id)
+                require(
+                    receipt["id"] == previous["id"]
+                    and receipt["revision"] == previous["revision"] + 1
+                )
             require(receipt["holder"]["agent"] == actor)
             leases.fenced(receipt, "inventory." + role, lambda *_: None)
             db.execute(
@@ -239,7 +254,10 @@ class Vault:
             self._leases(pin).fenced(receipt, "inventory." + role, lambda *_: None)
             return True
 
-        return self._access(role, "assume", digest([pin, request_id, ttl_ms]), claim, deliver)
+        action = "assume" if previous is None else "renew"
+        return self._access(
+            role, action, digest([pin, request_id, ttl_ms, previous]), claim, deliver
+        )
 
     def release(self, receipt, *, request_id):
         role = receipt["role"]
@@ -273,7 +291,8 @@ class Vault:
                 == (digest(receipt),)
             )
         self._leases(pin).fenced(receipt, "inventory." + role, lambda *_: None)
-        return receipt["id"]
+        # Fence resource leases and in-flight assessments to this exact renewal revision.
+        return digest(receipt)
 
     def holder(self, role, pin):
         self.reconcile()

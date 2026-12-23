@@ -121,7 +121,7 @@ class RoleLeases:
                 and all(role in policy["roles"] for role in pair)
             )
         now = _number(self.clock())
-        _require(now < _number(actor["expiresAt"]))
+        _number(actor["expiresAt"])
         previous = db.execute(
             "SELECT epoch,policy,observed FROM role_meta WHERE scope=?", (self.scope,)
         ).fetchone()
@@ -138,7 +138,17 @@ class RoleLeases:
             "INSERT OR REPLACE INTO role_meta VALUES(?,?,?,?)",
             (self.scope, policy["epoch"], fingerprint, now),
         )
+        _require(now < actor["expiresAt"])
         return actor, policy, now
+
+    def _begin(self, db):
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            return self._context(db)
+        except PermissionError:
+            # Only the trusted clock and policy floor can have changed so far.
+            db.commit()
+            raise
 
     def _current(self, db, role):
         row = db.execute(
@@ -163,8 +173,7 @@ class RoleLeases:
         _id(role)
         _id(request)
         with closing(self._connect()) as db:
-            db.execute("BEGIN IMMEDIATE")
-            actor, policy, now = self._context(db)
+            actor, policy, now = self._begin(db)
             # Retain observed time and policy even on a stale-handle refusal.
             db.execute("SAVEPOINT admission")
             try:
@@ -271,10 +280,26 @@ class RoleLeases:
                         < result["expiresAt"]
                         <= self._eligible(actor, policy, role, end)
                     )
+                    _require(self.stopped() is False)
+                    final_actor, final_policy, final_time = self._context(db)
+                    _require(
+                        final_actor == actor
+                        and final_policy == policy
+                        and final_time < result["expiresAt"]
+                    )
+                    if action == "renew":
+                        _require(final_time < current["expiresAt"])
                 db.commit()
                 return result
             except PermissionError:
+                # Admission may have observed a newer policy or clock while
+                # revalidating. Roll back the transition, never that high-water mark.
+                observed = db.execute(
+                    "SELECT scope,epoch,policy,observed FROM role_meta WHERE scope=?",
+                    (self.scope,),
+                ).fetchone()
                 db.execute("ROLLBACK TO admission")
+                db.execute("INSERT OR REPLACE INTO role_meta VALUES(?,?,?,?)", observed)
                 db.commit()
                 raise
 
@@ -293,8 +318,7 @@ class RoleLeases:
     def fenced(self, lease, operation, callback):
         """Guard short local use; external destinations must enforce their own fence."""
         with closing(self._connect()) as db:
-            db.execute("BEGIN IMMEDIATE")
-            actor, policy, now = self._context(db)
+            actor, policy, now = self._begin(db)
             try:
                 role = lease["role"]
                 _, current = self._current(db, role)
@@ -308,12 +332,12 @@ class RoleLeases:
                     < current["expiresAt"]
                     <= self._eligible(actor, policy, role, now)
                 )
+                _require(self.stopped() is False)
                 again, latest, end = self._context(db)
                 _require(
                     again == actor
                     and policy == latest
                     and now <= end < current["expiresAt"]
-                    and self.stopped() is False
                 )
                 return callback(current["generation"], current["revision"])
             finally:

@@ -332,7 +332,32 @@ def test_expiry_delayed_release_and_related_agent(tmp_path):
     assert state["receipts"]["writer"]["generation"] == 2
     with pytest.raises(PermissionError):
         vault.release(previous, request_id="late")
-    assert vault.holder("writer", pin) == state["receipts"]["writer"]["id"]
+    assert vault.holder("writer", pin) == a.digest(state["receipts"]["writer"])
+
+
+def test_role_renewal_reopens_lost_response_and_rejects_old_receipt(tmp_path):
+    reopen, state, _ = setup_vault(tmp_path)
+    state["agent"] = "agent.a"
+    vault = reopen()
+    assume(vault, state, "review")
+    old = state["receipts"]["review"]
+    state["now"] = 110
+
+    def renew():
+        return reopen().renew(old, graph_pin=lambda: state["pin"], ttl_ms=30, request_id="extend")
+
+    renewed = renew()
+    assert renew() == renewed and renewed["expiresAt"] == 140 and renewed["revision"] == 2
+    with pytest.raises(PermissionError):
+        vault.holder("review", state["pin"])
+    with pytest.raises(PermissionError):
+        vault.release(old, request_id="old")
+    state["receipts"]["review"] = renewed
+    assert vault.holder("review", state["pin"]) == a.digest(renewed)
+    state["now"] = 140
+    with pytest.raises(PermissionError):
+        renew()
+    assert reopen().reconcile()
 
 
 def test_concurrent_claims_and_agent_operator_denial(tmp_path):
@@ -539,6 +564,13 @@ def test_graph_delegation(tmp_path, monkeypatch):
     assert vault.assumed_principal("writer", pin) == "writer"
     lease = provider.acquire(point, "inspect")
     assert provider.fenced(lease, point, "inspect", lambda fence: fence) == 1
+    state["receipts"]["writer"] = vault.renew(
+        state["receipts"]["writer"], graph_pin=lambda: pin, ttl_ms=30, request_id="extend-writer"
+    )
+    with pytest.raises(PermissionError):
+        provider.fenced(lease, point, "inspect", pytest.fail)
+    provider.release(lease)
+    lease = provider.acquire(point, "inspect")
     release(vault, state, "writer")
     state["agent"] = "agent.successor"
     assume(vault, state, "writer")

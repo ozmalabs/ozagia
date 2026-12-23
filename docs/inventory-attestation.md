@@ -189,7 +189,12 @@ scope. A separate vault cannot detect assignments made elsewhere.
 
 Call `assume(role, graph_pin=current_pin, ttl_ms=duration, request_id=id)`
 and retain the returned SDK receipt in the authenticated session. Supply it
-through `activation(role)`. Call `release(receipt, request_id=release_id)` at
+through `activation(role)`. To renew before expiry, call
+`renew(receipt, graph_pin=current_pin, ttl_ms=duration, request_id=renewal_id)`.
+Keep the returned revision. A lost response can be recovered with the same
+request ID and exact inputs while that revision is current. Old revisions
+cannot authorize operations. Finish and release resource leases before renewal;
+reacquire them under the new revision. Call `release(receipt, request_id=release_id)` at
 handoff. One active agent holds each role. The witnessed history retains
 previous assignments. Preserve `role-leases.sqlite` with the vault; never
 reinitialize it to bypass missing history. The SDK retains controller, agent

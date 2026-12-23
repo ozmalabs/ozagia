@@ -261,7 +261,7 @@ class LocalAuthority:
             return None
         require(callable(self.holder))
         receipt = self.holder(role, grant["enrollment"])
-        require(type(receipt) is str and re.fullmatch("[a-f0-9]{32}", receipt))
+        require(type(receipt) is str and re.fullmatch("[a-f0-9]{64}", receipt))
         return receipt
 
     def _current(self, db, event=None):
