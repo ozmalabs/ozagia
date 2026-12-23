@@ -41,6 +41,14 @@ by reading the ref after subscription. To resume after an interruption use
 the explicit capture arguments above with the preserved files and digest.
 This command never approves, merges or fetches a PR.
 
+For an overview drift failure, run `python -IB -m
+ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
+clean trusted checkout named `ozagia`. This read-only command proposes one
+`REPO_SHAPE.md` refresh only when the stable hash differs. A second render
+must match the temporary candidate. Environment-only changes produce no
+patch. Review the returned diff and verify the affected tests independently
+on a disposable checkout before integration.
+
 Run `python -m ozagia.integrations.github_ci plan.json run.json jobs.json`
 on an authenticated GitHub REST capture. Supply the workflow run object and
 its **attempt-specific** jobs response with `per_page=100`. Only complete
