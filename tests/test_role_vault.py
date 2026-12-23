@@ -67,6 +67,42 @@ def release(vault, state, role):
 
 
 @pytest.mark.parametrize(
+    "fault", ["restore", "history", "partial", "ledger", "request", "meta", "current"]
+)
+def test_witnessed_history_cannot_disappear(tmp_path, fault):
+    from contextlib import closing
+    import sqlite3
+
+    reopen, state, _ = setup_vault(tmp_path)
+    state.update(actor="writer", agent="one")
+    path = tmp_path / "store/role-leases.sqlite"
+    prior = path.read_bytes()
+    vault = reopen()
+    assume(vault, state, "writer")
+    release(vault, state, "writer")
+    if fault == "restore":
+        path.write_bytes(prior)
+    else:
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute(
+                {
+                    "history": "DELETE FROM role_history",
+                    "partial": "DELETE FROM role_history WHERE identity='control.one'",
+                    "ledger": "DELETE FROM delta_ledger",
+                    "meta": "DELETE FROM role_meta",
+                    "current": "DELETE FROM role_current",
+                    "request": "DELETE FROM role_requests",
+                }[fault]
+            )
+    state.update(actor="review", agent="two", controller="control.one")
+    with pytest.raises(PermissionError):
+        assume(reopen(), state, "review")
+    state.update(agent="three", controller="control.three")
+    with pytest.raises(PermissionError):
+        assume(reopen(), state, "review")
+
+
+@pytest.mark.parametrize(
     "fault", ["none", "expired", "same_controller", "ttl", "stale", "edited", "missing", "stop"]
 )
 def test_witnessed_transfer(tmp_path, fault):
