@@ -137,7 +137,7 @@ separately. Results describe the isolated test server only.
 ozagia check --sdk-roles --watch --media ../ozma --ozmaos ../ozmaos
 ```
 
-The OS check recognizes the reviewed `110e4f1b` and `abce6d22` archives.
+The OS check recognizes the reviewed `110e4f1b`, `abce6d22` and `1da5b9de` archives.
 It uses the local stable Rust toolchain, cached Cargo registry and one build
 job in a network-isolated sandbox. It verifies all 14 test identities and
 the complete test summary. OS STOP, PAUSE or a different revision holds the
