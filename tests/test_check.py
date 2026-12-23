@@ -61,12 +61,16 @@ def test_integrated_uses_checkout_source(tmp_path, capsys, monkeypatch):
     git('add', 'src')
     git('commit', '-qm', 'base')
     _write(tmp_path, 'tests/test_import.py', 'import ozagia\ndef test_source(): assert ozagia.checkout_only == 123\n')
+    _write(tmp_path, 'tests/test_helper.py', 'def report(): return 1\n')
     git('add', 'tests')
     git('commit', '-qm', 'test')
     monkeypatch.setenv('PYTHONPATH', str(Path(check.__file__).parents[1]))
     assert check.main(['--root', str(tmp_path), '--integrated', '--json']) == 0
     report = json.loads(capsys.readouterr().out)
     assert report['integration']['ozagia_source'] == 'src/ozagia/__init__.py'
+    assert report['reported_files'] == ['tests/test_import.py']
+    assert report['unreported_files'] == ['tests/test_helper.py']
+    assert any('No test results reported for: tests/test_helper.py' in w for w in report['selection']['warnings'])
     assert report['counts']['passed'] == 1
 
 

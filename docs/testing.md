@@ -508,6 +508,12 @@ for changed modules at the repository root or below `src/` without executing
 project code. Relative, dynamic and indirect imports can be missed. These
 hints remain subject to the optional test cap.
 
+For `ozagia check --changed` and `--integrated`, `reported_files` lists
+selected Python files with at least one test result, including skips.
+`unreported_files` lists selections without a result, such as a helper named
+`test_coverage.py`. The command warns about these files. Selection alone
+does not establish execution, and unsupported file types remain separate.
+
 A missing, stale or unreadable graph uses the same fallback. A graph that is
 fresh but does not contain a changed file also counts as unlinked. Changing a
 `conftest.py` is treated as unlinked because it can affect tests throughout

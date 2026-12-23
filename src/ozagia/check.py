@@ -813,10 +813,15 @@ def main(argv: list[str] | None = None) -> int:
                 result.update(ok=False,status='incomplete',reason=str(exc),exit_code=2)
         result['selection'] = selection
         result['unsupported_files'] = unavailable
+        reported = {test['file'] for test in result['tests'] if test.get('file')}
+        result['reported_files'] = sorted(set(selected) & reported)
+        result['unreported_files'] = sorted(set(selected) - reported)
+        if result['unreported_files']:
+            selection['warnings'].append('No test results reported for: ' + ', '.join(result['unreported_files']))
         if unavailable and result['ok']:
             result.update(ok=False, status='incomplete')
         if not args.json:
-            print(f"Self-check: {len(args.selectors)} test files; "
+            print(f"Self-check: {len(result['reported_files'])}/{len(args.selectors)} selected files reported tests; "
                   f"mode {selection['mode']}; fallback {selection['fallback_used']}; "
                   f"{len(unavailable)} unsupported files")
             for warning in selection['warnings']:
