@@ -118,7 +118,7 @@ observer still checks the other event and retains all completed work.
 `--wait-publication` with `--sdk-hosted` emits an intermediate held result
 when the portfolio evidence pair is temporarily absent or replaced. The
 observer retains the tracking checkout and releases shared capacity while
-waiting for a filesystem event. It then reacquires capacity and SDK ownership,
+waiting up to 30 minutes for a filesystem event. It then reacquires capacity and SDK ownership,
 checks the private candidate again and retries only the hosted comparison
 once. Other holds remain in the final result. A wrong plan pin does not
 trigger this wait. STOP or PAUSE interrupts the wait.

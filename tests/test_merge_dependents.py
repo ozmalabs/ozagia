@@ -1,9 +1,14 @@
+import shutil
 import pytest
 from ozagia.integrations.ozma import merge_dependents as m
 
 
+@pytest.mark.skipif(
+    not all(shutil.which(c) for c in ("inotifywait", "setpriv")),
+    reason="Linux event tools required",
+)
 @pytest.mark.parametrize(
-    "fault", ["none", "present", "paused", "changed", "os_hold", "unavailable"]
+    "fault", ["none", "present", "paused", "changed", "os_hold", "unavailable", "timeout"]
 )
 def test_publication_return(tmp_path, monkeypatch, fault):
     from contextlib import contextmanager
@@ -29,11 +34,18 @@ def test_publication_return(tmp_path, monkeypatch, fault):
             ready.set()
 
     def publish():
-        if ready.wait(5):
+        if ready.wait(5) and fault != "timeout":
             (state / ("PAUSE" if fault == "paused" else PAIR)).touch()
 
     if fault == "present":
         (state / PAIR).touch()
+    if fault == "timeout":
+        import select
+
+        original = select.select
+        monkeypatch.setattr(
+            select, "select", lambda r, w, x, t: ([], [], []) if t > 10 else original(r, w, x, t)
+        )
     worker = threading.Thread(target=publish)
     worker.start()
 
@@ -64,8 +76,14 @@ def test_publication_return(tmp_path, monkeypatch, fault):
     assert "sdk_hosted" in previous["holds"] and "sdk_hosted" not in previous["checks"]
     assert row["status"] == ("passed" if fault in ("none", "present") else "held")
     assert calls == (
-        [] if fault == "paused" else ["lock"] if fault == "changed" else ["lock", "read"]
+        []
+        if fault in ("paused", "timeout")
+        else ["lock"]
+        if fault == "changed"
+        else ["lock", "read"]
     )
+    if fault == "timeout":
+        assert row["holds"]["sdk_hosted"]["reason"] == "TimeoutError"
     if fault == "os_hold":
         assert list(row["holds"]) == ["os_pull_request"]
 

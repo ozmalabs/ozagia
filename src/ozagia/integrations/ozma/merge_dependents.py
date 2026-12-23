@@ -154,6 +154,7 @@ def hosted_comparison(match, coordinates, guard):
 def resume_hosted(dependent, targets, coordinates, checkpoint, capacity, directories):
     """Wait without capacity; recheck the retained candidate before one readback."""
     import select
+    import time
     from ozagia.core.bootstrap_review import PAIR
     from ozagia.core.consumer_intake import InputChanged
 
@@ -200,7 +201,11 @@ def resume_hosted(dependent, targets, coordinates, checkpoint, capacity, directo
                     line = proc.stderr.readline()
                 require(line.strip() == b"Watches established.")
                 check()
+                deadline = time.monotonic() + 1800
                 while not os.path.lexists(state / PAIR):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0 or not select.select([proc.stdout], [], [], remaining)[0]:
+                        raise TimeoutError("portfolio publication absent")
                     notice = proc.stdout.readline()
                     require(notice and b"SELF" not in notice)
                     check()
