@@ -311,7 +311,7 @@ def wake(root):
 
 
 @contextmanager
-def owner(root):
+def owner(root, *, standby=False):
     """One foreground SDK event source per checkout, even with redirected job state."""
     root = Path(root).resolve(strict=True)
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -319,7 +319,13 @@ def owner(root):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ValueError("SDK event owner already active in this checkout") from exc
+            if not standby:
+                raise ValueError("SDK event owner already active in this checkout") from exc
+            import sys
+
+            print("SDK listener waiting for checkout release", file=sys.stderr, flush=True)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        require(os.path.samestat(os.fstat(fd), root.stat(follow_symlinks=False)))
         yield root
     finally:
         os.close(fd)
@@ -371,8 +377,8 @@ def git_inputs(root):
     return watched
 
 
-def watch(root):
-    with owner(root) as checkout:
+def watch(root, *, standby=False):
+    with owner(root, standby=standby) as checkout:
         return _watch(checkout)
 
 

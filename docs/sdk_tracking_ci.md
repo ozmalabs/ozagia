@@ -100,6 +100,13 @@ command for inspection. Use only in a trusted checkout.
 directory for the lifetime of the listener. A second listener exits with
 status 2. Exit releases the lock; a replacement rechecks HEAD and reuses
 completed work. The filesystem monitor requests termination on parent death.
+Add `--standby` to `--watch` to wait on the kernel lock for the existing
+checkout owner to exit. The standby runs no checks while waiting. It acquires
+immediately if there is no listener. Close an `--events` owner's input to
+release after the current job. A replacement checks directory identity,
+STOP, PAUSE and HEAD before selecting work. A waiting process observes STOP
+when it acquires the lock; interrupt it directly to cancel the wait sooner.
+Use identical state directories for both processes to reuse completed work.
 
 When verification follows a single-parent commit and the checkout retains
 one preview for its parent, `readback` links that record to the tested

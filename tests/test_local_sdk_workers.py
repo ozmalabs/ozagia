@@ -7,6 +7,47 @@ import pytest
 from ozagia.integrations.ozma import local_sdk_workers as m
 
 
+@pytest.mark.parametrize("replace", [False, True])
+def test_listener_standby(tmp_path, replace):
+    import subprocess
+    import select
+    import sys
+    from ozagia.integrations.ozma import sdk_events as events
+
+    root = tmp_path / "checkout"
+    root.mkdir()
+    code = """from ozagia.integrations.ozma.sdk_events import owner
+import sys
+with owner(sys.argv[1], standby=True):
+    print('acquired')
+"""
+    with events.owner(root):
+        proc = subprocess.Popen(
+            [sys.executable, "-c", code, str(root)], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        try:
+            assert select.select([proc.stderr], [], [], 10)[0]
+            assert b"waiting for checkout release" in proc.stderr.readline()
+            assert proc.poll() is None
+            if replace:
+                root.rename(tmp_path / "old")
+                root.mkdir()
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+    try:
+        out, err = proc.communicate(timeout=10)
+        if replace:
+            assert proc.returncode != 0 and b"PermissionError" in err and not out
+        else:
+            assert proc.returncode == 0 and out.strip() == b"acquired"
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+
 @pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault):
     import difflib
