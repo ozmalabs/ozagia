@@ -39,7 +39,8 @@ def context():
     return registry, state, connect
 
 
-def test_multiple_parents_and_new_session_cannot_review(tmp_path):
+@pytest.mark.parametrize("first,second", [("writer", "review"), ("review", "writer")])
+def test_multiple_parents_and_new_session_cannot_switch_roles(tmp_path, first, second):
     registry, state, connect = context()
     registry["sessions"]["replacement"] = deepcopy(registry["sessions"]["one"])
     state["pin"] = digest(registry)
@@ -65,15 +66,15 @@ def test_multiple_parents_and_new_session_cannot_review(tmp_path):
         )
 
     leases = open_leases()
-    old = leases.acquire("writer", 10, request_id="write")
+    old = leases.acquire(first, 10, request_id="initial")
     leases.release(old, request_id="release")
     for name in ("child", "replacement"):
         state["session"] = name
         with pytest.raises(PermissionError):
-            open_leases().acquire("review", 10, request_id=name)
+            open_leases().acquire(second, 10, request_id=name)
     state["session"] = "three"
     assert (
-        open_leases().acquire("review", 10, request_id="independent")["holder"]["agent"] == "three"
+        open_leases().acquire(second, 10, request_id="independent")["holder"]["agent"] == "three"
     )
 
 
