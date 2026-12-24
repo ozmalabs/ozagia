@@ -4,6 +4,7 @@ import os
 import select
 import subprocess
 import sys
+import time
 
 from ozagia.core.consumer_intake import load, parse
 from ozagia.core.work_generation import digest
@@ -21,10 +22,28 @@ def excluded(scope):
 
 
 def line(stream, timeout=30):
-    require(select.select([stream], [], [], timeout)[0])
-    raw = stream.readline(4096)
-    require(raw.endswith(b'\n'))
-    return parse(raw)
+    deadline = time.monotonic() + timeout
+    raw = bytearray()
+    while len(raw) < 4096:
+        remaining = deadline - time.monotonic()
+        require(remaining > 0 and select.select([stream], [], [], remaining)[0])
+        value = os.read(stream.fileno(), 1)
+        require(value)
+        if value == b'\n':
+            return parse(bytes(raw))
+        raw.extend(value)
+    raise PermissionError('oversized ownership notice')
+
+
+def brief(result, claim):
+    local = result['private_merge']
+    require(result['status'] == 'review_required' and local['status'] == 'local_match'
+            and local['published'] is False and local['dispatch_authorized'] is False)
+    require(result['audit']['status'] == 'matched' and result['audit']['revision'] == result['delivery'])
+    return dict(scope=claim['scope'], incumbent=claim['prior'], successor=claim['successor'],
+                revision=result['delivery'], records=result['audit']['records'], report=result['result'],
+                merge=local['revision'], ledger=local['ledger'], products=result.get('products'),
+                approval=None, acceptance=None, dispatch_authorized=False)
 
 
 def transfer(args, argv, *, successor=False):
@@ -58,7 +77,28 @@ def transfer(args, argv, *, successor=False):
                            approval=None, dispatch_authorized=False, acceptance=None)
             retain(scope, finish.name, catalog_follow.encode(receipt), guard)
 
-        return delivery_run.run(args, argv, claimed=claim)
+        def reconcile(result, check):
+            guard()
+            check()
+            receipt = parse(load(finish))
+            require(receipt['successor'] == os.getpid() and receipt['prior'] == os.getppid())
+            record = brief(result, receipt)
+            retain(scope, 'handoff-brief.json', catalog_follow.encode(record), guard)
+            print(json.dumps(dict(reconciled=digest(record), scope=key)), flush=True)
+            require(line(sys.stdin.buffer) == dict(return_requested=True, scope=key))
+            check()
+            guard()
+
+        result = delivery_run.run(args, argv, claimed=claim, before_release=reconcile)
+        if result['status'] == 'held':
+            print(json.dumps(dict(held=True, scope=key)), flush=True)
+            return result
+        print(json.dumps(dict(released=True, scope=key)), flush=True)
+        require(line(sys.stdin.buffer) == dict(returned=True, scope=key))
+        guard()
+        require(excluded(scope))
+        print(json.dumps(dict(excluded=True, scope=key)), flush=True)
+        return result
 
     if os.path.lexists(start):
         require(os.path.lexists(finish))
@@ -68,9 +108,14 @@ def transfer(args, argv, *, successor=False):
                 and receipt['prior'] != receipt['successor']
                 and parse(load(start)) == dict(scope=key, prior=receipt['prior']))
         require(os.path.lexists(args.folder / 'maintenance/private/local.json'))
+        saved = parse(load(scope / 'owner-return.json'))
+        record = parse(load(scope / 'handoff-brief.json'))
+        require(saved == dict(brief=digest(record), scope=key, returned_to=receipt['prior'],
+                              released_by=receipt['successor'], successor_excluded=True))
         result = delivery_run.run(args, argv)
         require(result['reused'] and result['private_merge']['reused'])
-        return result
+        require(brief(result, receipt) == record)
+        return dict(result, ownership_return=saved)
     child = None
     try:
         with sdk_events.owner(scope):
@@ -87,12 +132,30 @@ def transfer(args, argv, *, successor=False):
         guard()
         require(excluded(scope))
         child.stdin.write(catalog_follow.encode(dict(excluded=True, scope=key)) + b'\n')
-        raw = child.communicate(timeout=5400)[0]
-        require(child.returncode in (0, 2))
+        notice = line(child.stdout, timeout=5400)
+        if notice == dict(held=True, scope=key):
+            raw = child.communicate(timeout=30)[0]
+            require(child.returncode == 2 and json.loads(raw)['status'] == 'held')
+            return json.loads(raw)
+        record = parse(load(scope / 'handoff-brief.json'))
+        require(notice == dict(reconciled=digest(record), scope=key) and excluded(scope))
+        guard()
+        child.stdin.write(catalog_follow.encode(dict(return_requested=True, scope=key)) + b'\n')
+        require(line(child.stdout) == dict(released=True, scope=key))
+        with sdk_events.owner(scope):
+            guard()
+            child.stdin.write(catalog_follow.encode(dict(returned=True, scope=key)) + b'\n')
+            require(line(child.stdout) == dict(excluded=True, scope=key))
+            raw = child.communicate(timeout=30)[0]
+            require(child.returncode == 0 and brief(json.loads(raw), parse(load(finish))) == record)
+            require(parse(load(scope / 'handoff-brief.json')) == record)
+            saved = dict(brief=digest(record), scope=key, returned_to=os.getpid(), released_by=child.pid,
+                         successor_excluded=True)
+            retain(scope, 'owner-return.json', catalog_follow.encode(saved), guard)
         guard()
         require(parse(load(finish)) == dict(scope=key, prior=os.getpid(), successor=child.pid,
                 overlap_denied=True, stale_denied=True, approval=None, dispatch_authorized=False, acceptance=None))
-        return json.loads(raw)
+        return dict(json.loads(raw), ownership_return=saved)
     finally:
         if child is not None:
             if child.poll() is None:
