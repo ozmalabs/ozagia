@@ -45,7 +45,12 @@ def test_resume_observer_without_reissuing_capture(tmp_path, monkeypatch):
         calls.append(args.operation)
         notice(dict(status='resumed', capture_digest='capture', plan_digest=digest({})))
         return dict(merge='merged', capture_digest='capture', local_tests=dict(reused=True, after='tests'))
-    monkeypatch.setattr(observer, 'bind', lambda *args: {})
+    route = tmp_path / 'ozagia-round-runtime/rust/noncore/route-policy/Cargo.toml'
+    route.parent.mkdir(parents=True)
+    route.touch()
+    request = dict(route=str(route))
+    (scope / 'operation/request.json').write_text(json.dumps(request))
+    monkeypatch.setattr(observer, 'bind', lambda *args: dict(request_pin=digest(request)))
     monkeypatch.setattr(observer.delivery_review, 'proposal', lambda *args, **kwargs: packet)
     monkeypatch.setattr(observer.catalog_observer, 'observe', resume)
     monkeypatch.setattr(observer.bootstrap_review, 'read_pair', lambda controls: ({}, None))
