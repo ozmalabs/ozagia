@@ -35,7 +35,9 @@ def observe(
     os_runs=(),
     wait_publication=False,
     route_manifest=None,
+    native_fixtures=None,
 ):
+    require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
     require(route_manifest is None or (tests is not None and replay_tests is None))
     require(
         not (save_tests and replay_tests is not None)
@@ -207,6 +209,8 @@ def observe(
 
                 try:
                     options = {}
+                    if native_fixtures is not None:
+                        options['native_fixtures'] = native_fixtures
                     if route_manifest is not None:
                         options['route_manifest'] = route_manifest
                     if save_tests:
@@ -342,7 +346,11 @@ if __name__ == "__main__":
         help="emit the publication hold and wait for one SDK evidence return",
     )
     parser.add_argument('--route-manifest', help='stage pinned external B4 inputs in private offline storage')
+    parser.add_argument('--native-fixtures',nargs=4,metavar=('BRIDGE','SHA256','V74','SDK'),
+                        help='stage reviewed native lifecycle and SDK authority fixtures in private storage')
     args = parser.parse_args()
+    if args.native_fixtures and (not args.verify_tests or args.replay_tests):
+        parser.error('--native-fixtures requires fresh --verify-tests')
     if args.route_manifest and (not args.verify_tests or args.replay_tests):
         parser.error('--route-manifest requires a fresh --verify-tests run')
     if args.wait_publication and not args.sdk_hosted:
@@ -381,6 +389,7 @@ if __name__ == "__main__":
         on_capture=lambda row: print(json.dumps(row), flush=True),
         tests=args.verify_tests,
         route_manifest=args.route_manifest,
+        native_fixtures=args.native_fixtures,
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,
         sdk_hosted=args.sdk_hosted,
