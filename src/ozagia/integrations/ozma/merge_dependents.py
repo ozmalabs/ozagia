@@ -31,10 +31,13 @@ def pinned(target):
     return root, guard
 
 
-def compare_integration(root, candidate, revision, guard):
+def compare_integration(root, candidate, revision, guard, *, source=None):
     from . import sdk_integration
     from ozagia.core.work_generation import digest
 
+    checkout = root
+    if source is not None:
+        root = source
     base = candidate["base"]
     require(
         re.fullmatch("[a-f0-9]{40}", revision) and revision not in (base, candidate["candidate"])
@@ -75,7 +78,7 @@ def compare_integration(root, candidate, revision, guard):
         == match["product"]
     )
     stored = sdk_integration.candidate_readback(
-        root, match, local["storage"]["tests"], assessment["detected"], None
+        checkout, match, local["storage"]["tests"], assessment["detected"], None
     )
     require(
         stored
