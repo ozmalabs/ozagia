@@ -19,7 +19,7 @@ _listener_guard = ContextVar("sdk_listener_guard", default=None)
 
 
 def _listener_sources():
-    from . import (catalog_follow, catalog_records, delivery_intake, delivery_maintenance,
+    from . import (catalog_follow, catalog_records, delivery_intake, delivery_maintenance, delivery_products,
                    interaction_delivery, private_merge, sdk_history_check, sdk_premerge)
     from ozagia.core import controller_hls, diagnostic_suite, sdk_receipt_tests
     from ozagia.edit import txn
@@ -47,6 +47,7 @@ def _listener_sources():
             catalog_records,
             delivery_intake,
             delivery_maintenance,
+            delivery_products,
             interaction_delivery,
             private_merge,
             sdk_history_check,

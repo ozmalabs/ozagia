@@ -54,6 +54,7 @@ def run(args):
     paths = (folder, args.controls, args.controls.parent, sdk, args.source, args.candidate, args.history.parent.parent)
     identities = {d: d.lstat() for d in paths}
     request = {k: str(v) for k, v in vars(args).items()}
+    require(not args.gateway_packet or args.private_merge)
     if args.extend_history:
         require(args.web_subject and all(Path(args.extend_history[i]).is_absolute() for i in (0, 2, 4)))
         require(all(re.fullmatch('[a-f0-9]{64}', args.extend_history[i]) for i in (1, 3)))
@@ -162,6 +163,10 @@ def run(args):
                                   route=args.route)
                 stable()
                 summary = dict(summary, private_merge=local)
+            if args.gateway_packet:
+                from . import delivery_products
+                products = delivery_products.follow(args, check, local, stable)
+                summary = dict(summary, products=products)
         return dict(summary, event=event_pin, audit=check, comparison=pin)
 
 
@@ -170,6 +175,7 @@ def arguments():
     for name in ('folder', 'sdk', 'candidate', 'history', 'source', 'controls', 'lock', 'controller', 'system', 'packages'):
         parser.add_argument('--' + name, type=lambda value: Path(value).absolute(), required=True)
     parser.add_argument('--route', type=lambda value: Path(value).absolute())
+    parser.add_argument('--gateway-packet', type=lambda value: Path(value).absolute())
     parser.add_argument('--private-merge', action='store_true', help='test a two-parent integration locally without publication')
     parser.add_argument('--interaction', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
     parser.add_argument('--web-subject', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
