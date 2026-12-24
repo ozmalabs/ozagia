@@ -93,6 +93,17 @@ def test_hardware(pipeline, capacity):
         transport.decode_logs(payload)
 
 
+def test_gauge_roundtrip(pipeline):
+    logger, tracer, records, _ = pipeline
+    row = dict(schema='org.ozma.span.resource/1', observation=dict(EVENT, purpose='observation'),
+               device='gpu0', metric='power.draw', value='9.58', unit='W', window_ns=None)
+    with tracer.start_as_current_span('sensors'):
+        expected = transport.emit(logger, row)
+    request = transport.logs_request(records.get_finished_logs())
+    assert transport.decode_protobuf(request.SerializeToString()) == [expected]
+    assert transport.decode_logs(transport.otlp_json(request)) == [expected]
+
+
 def test_fan_in(pipeline):
     logger, tracer, records, spans = pipeline
     parents = []

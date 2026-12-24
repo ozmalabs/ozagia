@@ -18,7 +18,9 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from ozagia import ozmaspan_otel as otel
-from ozagia.core.ozmaspan import Traversal, validate
+from ozagia.core.ozmaspan import Traversal, identity, validate
+from ozagia.core.ozmaspan_journal import Journal
+from ozagia.core.ozmaspan_resource import resource
 from ozagia.native_ozmaspan import project
 from ozmaspan_example import events, example
 
@@ -120,6 +122,7 @@ def main():
     parser.add_argument('sdk', type=Path, help='trusted SDK checkout containing the draft')
     parser.add_argument('out', type=Path)
     parser.add_argument('--hardware', type=Path, help='optional authorized local counter pair')
+    parser.add_argument('--gauges', type=Path, action='append', default=[], help='authorized local gauge capture')
     args = parser.parse_args()
     check = runpy.run_path(str(args.sdk / 'python/ozma_sdk/span.py'))['validate']
     gold = args.sdk / 'conformance/golden'
@@ -133,6 +136,23 @@ def main():
                 continue
             raise RuntimeError('Accepted invalid fixture: ' + rejected['case'])
     print('Both validators agree on SDK vectors')
+    for path in args.gauges:
+        rows = [resource(raw) for raw in json.loads(path.read_text())]
+        walk = Traversal(r['observation'] for r in rows)
+        expected, requests = encode(hardware=rows)
+        for binary in (False, True):
+            with TemporaryDirectory() as tmp:
+                received = collect(Path(tmp) / 'work', requests, binary)
+                database = Path(tmp) / 'capture.db'
+                journal = Journal.create(database, {'lab': 'owner'})
+                for row in reversed(received):
+                    check(row['observation'])
+                    journal.append('lab', 'owner', row)
+                restored = Journal(database).records('lab', 'owner', walk.occurrence)
+                by_id = {identity(r['observation']): r for r in restored}
+                if received != expected or any(by_id.get(identity(r['observation'])) != r for r in expected):
+                    raise RuntimeError('Gauge changed during export or replay')
+        print('Both encodings and journal replay preserved', len(rows), 'gauge observations')
     if args.hardware:
         from ozagia.core.ozmaspan_hardware import measure
         hardware = json.loads(args.hardware.read_text())

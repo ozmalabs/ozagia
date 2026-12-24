@@ -7,9 +7,12 @@ from typing import Any
 
 from .core.ozmaspan import validate
 from .core.ozmaspan_hardware import FIELDS as HARDWARE_FIELDS, SCHEMA as HARDWARE_SCHEMA, sample
+from .core.ozmaspan_resource import FIELDS as RESOURCE_FIELDS, SCHEMA as RESOURCE_SCHEMA, resource as gauge
 
 HARDWARE_NAME = 'org.ozma.hardware.counter'
 _HW = {k: 'org.ozma.hardware.' + k for k in HARDWARE_FIELDS - {'observation'}}
+RESOURCE_NAME = 'org.ozma.resource.reading'
+_GAUGE = {k: 'org.ozma.resource.' + k for k in RESOURCE_FIELDS - {'observation'}}
 
 EVENT_NAME = "org.ozma.graph.transition"
 _CHECK = "org.ozma.observation.sha256"
@@ -42,8 +45,12 @@ def emit(logger: Any, event: dict) -> dict:
     """Submit one observation and return its correlated copy (no delivery guarantee)."""
     from opentelemetry import trace
 
-    hardware = sample(event) if isinstance(event, dict) and event.get('schema') == HARDWARE_SCHEMA else None
-    event = hardware['observation'] if hardware else validate(event)
+    name, envelope, fields = EVENT_NAME, None, {}
+    if isinstance(event, dict) and event.get('schema') == HARDWARE_SCHEMA:
+        name, envelope, fields = HARDWARE_NAME, sample(event), _HW
+    elif isinstance(event, dict) and event.get('schema') == RESOURCE_SCHEMA:
+        name, envelope, fields = RESOURCE_NAME, gauge(event), _GAUGE
+    event = envelope['observation'] if envelope else validate(event)
     ctx = trace.get_current_span().get_span_context()
     if not ctx.is_valid:
         raise ValueError("OzmaSpan requires an active span context")
@@ -57,12 +64,12 @@ def emit(logger: Any, event: dict) -> dict:
     attrs: dict[str, Any] = {name: correlated[key] for key, name in _FIELDS.items()}
     attrs.update({name: correlated["graph"][key] for key, name in _GRAPH.items()})
     attrs[_PREDS] = tuple(correlated["predecessors"])
-    if hardware:
-        attrs.update({name: hardware[k] for k, name in _HW.items() if hardware[k] is not None})
-        correlated = dict(hardware, observation=correlated)
+    if envelope:
+        attrs.update({field: envelope[k] for k, field in fields.items() if envelope[k] is not None})
+        correlated = dict(envelope, observation=correlated)
     attrs[_CHECK] = _checksum(correlated)
     logger.emit(
-        event_name=HARDWARE_NAME if hardware else EVENT_NAME,
+        event_name=name,
         timestamp=int(event["time_ns"]),
         observed_timestamp=int(event["observed_ns"]),
         attributes=attrs,
@@ -167,7 +174,7 @@ def _decode(record: dict) -> dict:
         or record.get("body", {}) != {}
     ):
         raise ValueError("unexpected log fields")
-    if record.get("eventName") not in (EVENT_NAME, HARDWARE_NAME):
+    if record.get("eventName") not in (EVENT_NAME, HARDWARE_NAME, RESOURCE_NAME):
         raise ValueError("unexpected OzmaSpan event name")
     attrs = {}
     for attr in _items(record, "attributes"):
@@ -175,10 +182,10 @@ def _decode(record: dict) -> dict:
         if not isinstance(key, str) or key in attrs or set(attr) != {"key", "value"}:
             raise ValueError("invalid or duplicate attribute")
         attrs[key] = attr["value"]
-    hardware = {}
-    if record['eventName'] == HARDWARE_NAME:
-        for k, name in _HW.items():
-            hardware[k] = None if k == 'capacity_bps' and name not in attrs else _string(attrs.pop(name, None))
+    envelope = {}
+    fields = {HARDWARE_NAME: _HW, RESOURCE_NAME: _GAUGE}.get(record['eventName'], {})
+    for k, name in fields.items():
+        envelope[k] = None if k in ('capacity_bps', 'window_ns') and name not in attrs else _string(attrs.pop(name, None))
     if set(attrs) != {*_FIELDS.values(), *_GRAPH.values(), _PREDS, _CHECK}:
         raise ValueError("unexpected or missing observation attributes")
     preds = attrs[_PREDS]
@@ -200,8 +207,9 @@ def _decode(record: dict) -> dict:
             "span_id": record.get("spanId"),
         }
     )
-    if hardware:
-        event = sample(dict(hardware, observation=event))
+    if envelope:
+        reader = sample if record['eventName'] == HARDWARE_NAME else gauge
+        event = reader(dict(envelope, observation=event))
     if _string(attrs[_CHECK]) != _checksum(event):
         raise ValueError("observation changed or truncated")
     return event

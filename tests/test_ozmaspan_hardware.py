@@ -66,3 +66,16 @@ def test_binding(pair):
     pair[1]['observation']['purpose'] = 'planning'
     with pytest.raises(ValueError):
         sample(pair[1])
+
+
+def test_durable_rate(pair, tmp_path):
+    from ozagia.core.ozmaspan_journal import Journal
+    path = tmp_path / 'hardware.db'
+    journal = Journal.create(path, {'lab': 'owner'})
+    key = pair[0]['observation']['occurrence']
+    for row in reversed(pair):
+        journal.append('lab', 'owner', row)
+    assert Journal(path).replay('lab', 'owner', key, through=1).missing
+    assert rate(Journal(path).records('lab', 'owner', key)) == rate(pair)
+    with pytest.raises(ValueError, match='Conflicting'):
+        journal.append('lab', 'owner', dict(pair[0], bytes='20'))

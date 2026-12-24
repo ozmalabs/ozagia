@@ -45,9 +45,10 @@ def project(walk, owner, journey, *, source, aperture, scope, generation, revisi
 
 
 class Inspector:
-    def __init__(self, walk, hardware=None):
+    def __init__(self, walk, hardware=None, gauges=None):
         self.walk = walk
         self.hardware = hardware
+        self.gauges = gauges or {}
         self.positions = {identity(e): i for i, e in enumerate(walk.events)}
         self.history = []
 
@@ -61,6 +62,11 @@ class Inspector:
                     for i, e in enumerate(events)]
             if self.hardware:
                 rows.insert(0, dict(id='hardware', label='Hardware bandwidth', detail=self.hardware))
+            for e, row in zip(events, rows) if self.gauges else ():
+                gauge = self.gauges[identity(e)]
+                row.update(label=f"{gauge['device']} · {gauge['metric']} · {gauge['value']} {gauge['unit']}",
+                           detail=f"{e['edge']} · {e['coverage']} · window: " +
+                           (gauge['window_ns'] + ' ns' if gauge['window_ns'] else 'unknown'))
             return dict(title=f'OzmaSpan · {status} · {order} · {len(self.walk.missing)} missing references',
                         rows=rows, show_details=True, searchable=True)
         index = self.history[-1]
@@ -118,6 +124,14 @@ def main(argv=None):
             from .ozmaspan_otel import decode_logs
             events = decode_logs(events)
         hardware = None
+        gauges = {}
+        if isinstance(events, list) and events and isinstance(events[0], dict) and events[0].get('schema') == 'org.ozma.span.resource/1':
+            from .core.ozmaspan_resource import resource
+            for raw in events:
+                gauge = resource(raw)
+                if gauges.setdefault(identity(gauge['observation']), gauge) != gauge:
+                    raise ValueError('Conflicting gauge')
+            events = [row['observation'] for row in events]
         if isinstance(events, list) and events and isinstance(events[0], dict) and events[0].get('schema') == 'org.ozma.span.hardware/1':
             from .core.ozmaspan_hardware import measure
             if len(events) != 2:
@@ -135,7 +149,7 @@ def main(argv=None):
         walk = Traversal(events)
     except (OSError, ValueError, KeyError, TypeError, ImportError, OverflowError, RecursionError):
         parser.error('invalid, unsupported or oversized capture; supply one occurrence')
-    ws = Workspace({}, 'Local observation', factories={'code': lambda: Inspector(walk, hardware)})
+    ws = Workspace({}, 'Local observation', factories={'code': lambda: Inspector(walk, hardware, gauges)})
     ws.browse('code')
     (run_terminal if args.terminal else run_native)(ws)
 

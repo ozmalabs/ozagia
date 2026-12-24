@@ -6,24 +6,40 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 from .ozmaspan import Traversal, identifier, identity, validate
+from .ozmaspan_hardware import SCHEMA as HARDWARE, sample
+from .ozmaspan_resource import SCHEMA as RESOURCE, resource
+
+
+def _record(raw):
+    if isinstance(raw, dict):
+        if raw.get('schema') == HARDWARE:
+            return sample(raw)
+        if raw.get('schema') == RESOURCE:
+            return resource(raw)
+    return validate(raw)
+
+
+def _base(record):
+    return record.get('observation', record)
 
 
 def _encode(event):
     return json.dumps(event, sort_keys=True, separators=(',', ':'))
 
 
-def _events(db, scope, occurrence, through):
+def _events(db, scope, occurrence, through, *, envelopes=False):
     rows = db.execute(
         'SELECT source_key, payload FROM observations '
         'WHERE scope=? AND occurrence=? AND revision<=? ORDER BY revision',
         (scope, occurrence, through),
     )
     for key, payload in rows:
-        event = validate(json.loads(payload))
+        record = _record(json.loads(payload))
+        event = _base(record)
         if (identity(event) != key or event['occurrence'] != occurrence
-                or _encode(event) != payload):
+                or _encode(record) != payload):
             raise ValueError('Inconsistent observation')
-        yield event
+        yield record if envelopes else event
 
 
 class Journal:
@@ -88,12 +104,13 @@ class Journal:
     def append(self, scope, owner, event):
         """Return the scope-local arrival revision; a retry returns the original revision."""
         with self._access(scope, owner) as (db, revision, capacity):
-            event = validate(event)
+            record = _record(event)
+            event = _base(record)
             occurrence = event['occurrence']
             if db.execute('SELECT 1 FROM erased WHERE scope=? AND occurrence=?',
                           (scope, occurrence)).fetchone():
                 raise ValueError('Erased occurrence')
-            key, payload = identity(event), _encode(event)
+            key, payload = identity(event), _encode(record)
             prior = db.execute('SELECT revision, payload FROM observations '
                                'WHERE scope=? AND source_key=?', (scope, key)).fetchone()
             if prior:
@@ -136,6 +153,19 @@ class Journal:
             if count:
                 db.execute('INSERT INTO erased VALUES (?, ?)', (scope, occurrence))
             return count
+
+    def records(self, scope, owner, occurrence, *, through=None):
+        """Reopen full envelopes in causal display order, retaining hardware payloads."""
+        with self._access(scope, owner) as (db, revision, _):
+            identifier(occurrence)
+            if through is None:
+                through = revision
+            if type(through) is not int or not 1 <= through <= revision:
+                raise ValueError('Invalid replay revision')
+            rows = list(_events(db, scope, occurrence, through, envelopes=True))
+            walk = Traversal(map(_base, rows))
+            by_key = {identity(_base(r)): r for r in rows}
+            return [by_key[identity(e)] for e in walk.events]
 
     def revoke(self, scope, owner):
         """Permanently retire the grant and cascade deletion to all scoped data."""
