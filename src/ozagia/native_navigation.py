@@ -112,6 +112,10 @@ class Workspace:
         if last:
             title += f' · {self.page + 1}/{last + 1}'
         view = dict(title=title, rows=[])
+        if data.get('watching') is True:
+            if self.demo or self.section != 'code' or 'input' in data or self.pending or searchable:
+                raise ValueError('invalid timeline monitor')
+            view['watching'] = True
         if self.demo:
             view['rehearsal'] = True
         if self.section is None:
@@ -215,6 +219,16 @@ class Workspace:
 
     def submit(self, value):
         return self.interact(self.frame.interaction('draft', value))
+
+    def tick(self):
+        if not self.current.get('watching') or self.section != 'code' or self.demo:
+            return None
+        try:
+            self._check()
+            data = self.controllers['code'].tick()
+            return self._render(data) if data is not None else None
+        except Exception:
+            return self._unavailable()
 
     def interact(self, event):
         slot, value = self.frame.check(event)

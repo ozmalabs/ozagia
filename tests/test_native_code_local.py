@@ -122,7 +122,9 @@ def test_recording_history_delta_and_refusal(feed):
         feed.write_text(text)
         ui = local_controller(['calc.py'], recording=feed)
         timeline = select(ui, 'Worker timeline')
-        assert len(timeline['rows']) == 2 and 'private' not in str(timeline)
+        first_row, second_row, watch = timeline['rows']
+        assert all('Assigned to' in row['detail'] for row in (first_row, second_row))
+        assert watch['label'] == 'Watch worker timeline' and 'private' not in str(timeline)
     delta['baseRevision'] += 1
     feed.write_text(stream())
     with pytest.raises(ValueError):

@@ -38,6 +38,10 @@ def read_comment(work, data):
 def preview(owner, state, work_id, text):
     if not _valid(text):
         raise ValueError("Invalid comment")
+    return task_preview(owner, state, work_id, 'add_comment', text, _data)
+
+
+def task_preview(owner, state, work_id, operation, value, build_data):
     actor = _authorize(owner.owner, owner.project, owner.worker)
     work = state.work.get(work_id)
     if (
@@ -54,37 +58,42 @@ def preview(owner, state, work_id, text):
             for link in state.project_links_for(owner.intent)
         )
     ):
-        raise OutcomeStaleError("Comment target changed or unavailable")
+        raise OutcomeStaleError("Task target changed or unavailable")
     proposal = {
-        "operation": "add_comment",
+        "operation": operation,
         "actor": actor,
         "intent_id": owner.intent,
         "work_id": work_id,
         "project_id": owner.project,
         "revision_hash": owner.revision,
-        "value": text,
+        "value": value,
         "journal_cursor": state.cursor,
         "head": state.records[-1].record_hash,
         "registry_revision": project_registry.read_registry(owner.owner)["revision"],
         "access_revision": access.read_registry(owner.owner)["revision"],
-        "data": _data(work, text),
+        "data": build_data(work, value),
     }
     return {**proposal, "approval_token": contracts.content_hash(proposal)}
 
 
 def approve(owner, work_id, proposal):
+    append_reviewed(owner, proposal, KIND, lambda current: preview(owner, current, work_id, proposal['value']))
+
+
+def append_reviewed(owner, proposal, kind, rebuild):
     def guard(current):
         if current.cursor != proposal["journal_cursor"]:
-            raise OutcomeStaleError("Stale comment cursor")
-        if preview(owner, current, work_id, proposal["value"]) != proposal:
-            raise PermissionError("Comment approval no longer matches the preview")
+            raise OutcomeStaleError("Stale task cursor")
+        if contracts.content_hash(rebuild(current)) != contracts.content_hash(proposal):
+            raise PermissionError("Task approval no longer matches the preview")
 
+    prefix = 'comment' if kind == KIND else kind.split('.')[-1]
     owner.store.append_event(
         owner.intent,
-        KIND,
+        kind,
         proposal["data"],
         actor=proposal["actor"],
         expected_revision_hash=owner.revision,
-        idempotency_key=f"comment-{proposal['approval_token']}",
+        idempotency_key=f"{prefix}-{proposal['approval_token']}",
         precondition=guard,
     )

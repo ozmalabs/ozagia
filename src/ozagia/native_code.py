@@ -7,6 +7,7 @@ import re
 import stat
 from collections import defaultdict, deque
 from collections.abc import Callable, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from difflib import unified_diff
 from hashlib import sha256
@@ -336,7 +337,8 @@ _PAGE = 40
 _DIRECTIONS = ("impact", "dependencies", "callers", "callees", "references")
 
 
-def _read_selected(path, limit=MAX_TEXT):
+@contextmanager
+def _selected_file(path):
     """Pin each directory before opening the next component relative to it."""
     path = Path(path)
     name = path.as_posix()
@@ -351,22 +353,28 @@ def _read_selected(path, limit=MAX_TEXT):
             child = os.open(part, flags | os.O_DIRECTORY, dir_fd=directory)
             os.close(directory)
             directory = child
-        if not stat.S_ISREG(os.stat(path.name, dir_fd=directory, follow_symlinks=False).st_mode):
+        info = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode):
             raise ValueError("provide regular files")
-        fd = os.open(path.name, flags, dir_fd=directory)
+        yield directory, path, info
+    finally:
+        os.close(directory)
+
+
+def _read_selected(path, limit=MAX_TEXT):
+    with _selected_file(path) as (directory, path, _):
+        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
         with os.fdopen(fd, "rb") as stream:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 raise ValueError("provide regular files")
             data = stream.read(limit + 1)
             if len(data) > limit or b"\x00" in data:
                 raise ValueError("expected bounded UTF-8 text")
-            return name, data.decode("utf-8")
-    finally:
-        os.close(directory)
+            return path.as_posix(), data.decode("utf-8")
 
 
 def local_controller(paths, symbol=None, direction="impact", *, baseline=None, recording=None):
-    """Pin source and baseline; only explicit refresh can reread the recording."""
+    """Pin source and baseline; allow explicit refresh or opt-in recording checks."""
     if (isinstance(paths, (str, bytes)) or direction not in _DIRECTIONS
             or symbol is not None and (not isinstance(symbol, str) or "\x00" in symbol)):
         raise ValueError("invalid selection or direction")
@@ -385,11 +393,31 @@ def local_controller(paths, symbol=None, direction="impact", *, baseline=None, r
         if recording is not None:
             filename = Path(recording)
             directory = os.stat('.')
+            last_check = None
 
-            def load_activity():
+            def stamp():
                 if not os.path.samestat(directory, os.stat('.')):
                     raise ValueError('selection directory changed')
-                return read_activity(_read_selected(filename, MAX_CAPTURE)[1])
+                with _selected_file(filename) as (_, _, info):
+                    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+            def load_activity(*, polling=False):
+                nonlocal last_check
+                previous, last_check = last_check, None
+                current = stamp()
+                last_check = current
+                if polling and current == previous:
+                    return None
+                # Cache even malformed exports until the writer changes them. Retry
+                # transient I/O errors or a replacement during the read next tick.
+                try:
+                    text = _read_selected(filename, MAX_CAPTURE)[1]
+                    if stamp() != current:
+                        raise OSError('recording changed while reading')
+                except OSError:
+                    last_check = None
+                    raise
+                return read_activity(text)
 
         return _Controller(snapshots, "selected", symbol, direction, load_activity)
     except (OSError, UnicodeError) as exc:
@@ -430,6 +458,8 @@ class _Controller:
         self.load_activity = load_activity
         self.activity = load_activity() if load_activity else None
         self.activity_notice = 'Offline'
+        self.activity_refused = False
+        self.watching = False
         self.index = _index(snapshots[revision])
         self.files, self.graph, self.partial = self.index
         self.nodes = self.graph["nodes"]
@@ -458,6 +488,9 @@ class _Controller:
         target, paging, index = self.actions[row_id]
         if target is None:
             return self.current
+        if target.page == 'toggle-watch':
+            self.watching = not self.watching
+            return self._show(self.request, index)
         if not paging:
             self.history.append((self.request, index))
         if target.page == 'refresh-activity':
@@ -469,17 +502,38 @@ class _Controller:
             target = View(target.revision, "saved")
         return self._show(target)
 
-    def _refresh_activity(self):
+    def tick(self):
+        """Host timer callback. Preserve handles on idle ticks and repeated refusals."""
+        if not self.watching or self.request.page != 'activity':
+            return None
+        if not self._refresh_activity(polling=True):
+            return None
+        last = max(0, len(self.activity.samples) - 1) // _PAGE * _PAGE
+        return self._show(replace(self.request, offset=min(self.request.offset, last)))
+
+    def _refresh_activity(self, *, polling=False):
         try:
-            fresh = self.load_activity()
+            fresh = self.load_activity(polling=polling)
+            if fresh is None:
+                return False
             reason = self.activity.conflict(fresh)
         except (ValueError, OSError):
             reason = 'invalid or unavailable recording'
+        was_refused = self.activity_refused
+        self.activity_refused = bool(reason)
         if reason:
-            self.activity_notice = f'Refresh refused: {reason} · cached'
-            return
-        self.activity_notice = 'Unchanged' if fresh == self.activity else 'Refreshed'
-        self.activity = fresh
+            notice = f'Refresh refused: {reason} · cached'
+        elif fresh != self.activity:
+            self.activity = fresh
+            self.activity_notice = 'Refreshed'
+            return True
+        elif polling and not was_refused:
+            return False
+        else:
+            notice = 'Unchanged'
+        changed = notice != self.activity_notice
+        self.activity_notice = notice
+        return changed
 
     def back(self):
         if not self.history:
@@ -552,7 +606,15 @@ class _Controller:
                           f"Assigned to {sample.attempt} · {sample.state} · journal sequence {sample.seq}",
                           View(rev, "assignment", str(i)))
             self._pages(len(samples) > v.offset + _PAGE)
-            return (f"{self.activity_notice} worker samples through r{self.activity.revision} · "
+            if self.watching:
+                self.current['watching'] = True
+            self._add('Stop watching' if self.watching else 'Watch worker timeline',
+                      'Check the selected recording every 2 seconds only while this timeline is open.',
+                      View(rev, 'toggle-watch'))
+            status = self.activity_notice
+            if self.watching:
+                status = 'Watching' if status == 'Offline' else f'Watching · {status}'
+            return (f"{status} worker samples through r{self.activity.revision} · "
                     f"{len(samples)} observed assignments · {self.activity.scope} · project only · causation unknown")
         if v.page == "assignment":
             sample = self.activity.samples[int(v.key)]

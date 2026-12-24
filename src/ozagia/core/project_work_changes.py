@@ -126,6 +126,7 @@ def project_work_history(root: str | Path, *, intent_id: str,
     for record in state.records:
         if (record.event == "event.appended" and record.intent_id == intent_id
                 and record.payload.get("kind", "").startswith("project_work.")
+                and isinstance(record.payload.get('data'), dict)
                 and record.payload.get("data", {}).get("revision_hash") == current.revision_hash):
             events.append({"event_ref": record.record_id, "seq": record.seq,
                            "actor": record.actor,
@@ -145,6 +146,8 @@ def current_project_work_fields(records: list[Any], *, intent_id: str,
         kind = record.payload.get("kind", "")
         data = record.payload.get("data", {})
         if (not kind.startswith("project_work.")
+                or not isinstance(data, dict)
+                or not isinstance(data.get('work_id'), str)
                 or data.get("revision_hash") != revision_hash
                 or data.get("work_id") not in work_ids):
             continue

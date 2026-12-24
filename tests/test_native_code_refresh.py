@@ -82,7 +82,8 @@ def test_refusal_is_atomic_and_retryable(ui, text, reason):
     page = select(ui, 'Refresh worker timeline')
     assert reason in page['title'] and 'cached' in page['title']
     assert 'other' not in str(page) and 'failed' not in str(page)
-    assert len(page['rows']) == 1 and page['rows'][0]['label'].startswith('r3 ')
+    assignment, watch = page['rows']
+    assert assignment['label'].startswith('r3 ') and watch['label'] == 'Watch worker timeline'
     ui.back()
     Path('feed').write_text(snapshot(4, empty=True))
     assert '0 observed assignments' in select(ui, 'Refresh worker timeline')['title']

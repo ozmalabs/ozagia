@@ -433,8 +433,8 @@ extern "C" void host_end() {
 }
 
 // Empty test key waits for real input. Other keys are private automation only.
-extern "C" const char *host_step_v3(const char *records, const char *focus, const char *key,
-                                    const char *search, const char *input) {
+extern "C" const char *host_step_v4(const char *records, const char *focus, const char *key,
+                                    const char *search, const char *input, int (*tick)()) {
     try {
         result.clear();
         QEventLoop loop;
@@ -463,15 +463,30 @@ extern "C" const char *host_step_v3(const char *records, const char *focus, cons
         auto *target = root->findChild<QWidget *>(QString::fromUtf8(focus));
         if (!target) return nullptr;
         window->setWidget(root.release());
+        const bool firstShow = !window->isVisible();
         window->show();
-        window->activateWindow();
+        if (firstShow) window->activateWindow();
         target->setFocus();
         QTimer::singleShot(0, target, [target] {
             window->widget()->layout()->activate();
             window->ensureWidgetVisible(target);
         });
         const QByteArray action(key);
-        if (!action.isEmpty()) {
+        QTimer refresh;
+        if (tick) {
+            QObject::connect(&refresh, &QTimer::timeout, &loop, [&] {
+                if (result.isEmpty() && tick()) {
+                    result = "@refresh";
+                    if (auto *focused = window->focusWidget())
+                        result += '\n' + focused->objectName().toUtf8();
+                    loop.quit();
+                }
+            });
+            refresh.start(2000);
+        }
+        if (action == "wait-refresh") {
+            QTimer::singleShot(6000, &loop, &QEventLoop::quit);
+        } else if (!action.isEmpty()) {
             QTimer::singleShot(0, &loop, [&] {
                 if (!QTest::qWaitForWindowActive(window, 1000)) {
                     loop.quit();
@@ -545,4 +560,9 @@ extern "C" const char *host_step_v3(const char *records, const char *focus, cons
     } catch (...) {
         return nullptr;
     }
+}
+
+extern "C" const char *host_step_v3(const char *records, const char *focus, const char *key,
+                                    const char *search, const char *input) {
+    return host_step_v4(records, focus, key, search, input, nullptr);
 }

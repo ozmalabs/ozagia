@@ -133,7 +133,72 @@ class Rehearsal:
 
 def _controller(section, mode, *args, **kwargs):
     module = import_module(f'.native_{section}', __package__)
-    return getattr(module, mode + '_controller')(*args, **kwargs)
+    controller = getattr(module, mode + '_controller')(*args, **kwargs)
+    return ProjectWorkspace(controller) if section == 'projects' else controller
+
+
+class ProjectWorkspace:
+    """Keep one session inbox per active board; never carry read state across projects."""
+
+    def __init__(self, board):
+        self.board = board
+        self.inbox = None
+        self.reading = False
+        self.from_notice = False
+
+    def _inbox_page(self, page):
+        if self.inbox.task and any(r['id'] == self.inbox.task for r in self.board.view()['rows']):
+            return dict(page, show_details=True, rows=[*page['rows'], dict(
+                id='open-notified-task', label='Open task', detail='Inspect the current card on this board')])
+        return dict(page, show_details=True)
+
+    def _decorate(self, page):
+        if page is not None and page.get('layout') == 'board':
+            self.from_notice = False
+            entry = dict(id='/notifications', label='Project notifications', group='View',
+                         detail='Inspect recent project events · read marks last for this session')
+            return dict(page, rows=[*page['rows'], entry])
+        return page
+
+    def view(self):
+        return self._inbox_page(self.inbox.view()) if self.reading else self._decorate(self.board.view())
+
+    def open(self, key):
+        if self.reading:
+            if key == 'open-notified-task':
+                task = self.inbox.task
+                self.inbox.view()
+                if not task or self.inbox.task != task:
+                    return self.view()
+                page = self.board.open(task)
+                self.from_notice, self.reading = True, False
+                return page
+            return self._inbox_page(self.inbox.open(key))
+        if key == '/notifications' and self.board.view().get('layout') == 'board':
+            from .native_notifications import controller
+            if self.inbox is None:
+                self.inbox = controller(self.board._root, self.board._project)
+            self.reading = True
+            return self.view()
+        return self._decorate(self.board.open(key))
+
+    def submit(self, value):
+        if self.reading:
+            raise ValueError('read-only inbox')
+        return self._decorate(self.board.submit(value))
+
+    def back(self):
+        if self.reading:
+            page = self.inbox.back()
+            if page is not None:
+                return self._inbox_page(page)
+            self.reading = False
+            return dict(self.view(), focus='/notifications')
+        page = self.board.back()
+        if self.from_notice and page and page.get('layout') == 'board':
+            self.from_notice, self.reading = False, True
+            return dict(self.view(), focus='open-notified-task')
+        return self._decorate(page)
 
 
 def demo_workspace(stack, *, preferences=None):
@@ -215,6 +280,9 @@ class SelectedCode:
     def submit(self, value):
         return self._page(self.controller.submit(value))
 
+    def tick(self):
+        return self.controller.tick()
+
     def back(self):
         page = self.controller.back()
         return self._page(page) if page is not None else None
@@ -260,7 +328,11 @@ def run_native(ws, *, keys=None):
             return ws.frame.admit(directory, view)
         return transition
 
-    return _run(ws.frame.admit(directory, ws.current), on_open=admitted(ws.open),
+    def refresh():
+        view = ws.tick()
+        return ws.frame.admit(directory, view) if view is not None else None
+
+    return _run(ws.frame.admit(directory, ws.current), on_open=admitted(ws.open), on_tick=refresh,
                 on_back=admitted(ws.back), on_search=admitted(ws.search), on_submit=admitted(ws.submit), keys=keys)
 
 
@@ -286,12 +358,17 @@ def run_terminal(ws, *, read=input, write=print):
         try:
             if 'input' in view:
                 write(text(view['input']['label']) + ' · prefix your entry with >')
+            if view.get('watching'):
+                write('Terminal monitoring is manual · r checks for timeline updates')
             raw = read('Number, /filter, b back, q quit: ')
             command = raw.strip()
         except (EOFError, KeyboardInterrupt):
             return
         if command == 'q':
             return
+        if view.get('watching') and command == 'r':
+            ws.tick()
+            continue
         if 'input' in view and raw.startswith('>') and len(raw) <= 1025:
             event = frame.interaction('draft', raw[1:])
         elif command == 'b':
@@ -323,7 +400,7 @@ def main(argv=None):
     parser.add_argument('--offset', type=int, default=0, help='first Pack resource or change')
     parser.add_argument('--project', help='active project in the registry')
     parser.add_argument('--group-by', choices=['state', 'assignee', 'priority', 'kind', 'blocked',
-                                              'milestone', 'due_date', 'timeline'])
+                                              'milestone', 'due_date', 'timeline', 'iteration'])
     parser.add_argument('--query', help='filter the project backlog and session list')
     parser.add_argument('--agent-service', type=Path, help='trusted local operator service socket')
     parser.add_argument('--session', help='inspect a particular session on the trusted service')

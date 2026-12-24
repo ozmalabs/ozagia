@@ -76,6 +76,9 @@ def _query(value):
     return value
 
 
+_Tick = c.CFUNCTYPE(c.c_int)
+
+
 class _Host:
     def __init__(self):
         self.directory = Path(
@@ -291,6 +294,7 @@ def _run(
     on_search=None,
     *,
     on_submit=None,
+    on_tick=None,
     keys: Iterator[str] | None = None,
 ):
     rows = _rows(view)
@@ -351,15 +355,51 @@ def _run(
                 "render-accessibility",
                 "backtab-enter",
                 "graph-click",
+                "wait-refresh",
             ):
                 raise ValueError("Unknown test key")
-            event = host.lib.host_step_v3(
+            args = (
                 records,
                 initial.encode(),
                 key.encode(),
                 view["search"].encode() if "search" in bindings else b"",
                 view["input"]["value"].encode() if "input" in bindings else b"",
             )
+            if view.get('watching') and on_tick is not None:
+                if not hasattr(host.lib, 'host_step_v4'):
+                    raise RuntimeError('Rebuild the native host for timeline monitoring')
+                step = host.lib.host_step_v4
+                step.argtypes = [c.c_char_p] * 5 + [_Tick]
+                step.restype = c.c_char_p
+                updates = []
+
+                @_Tick
+                def tick():
+                    try:
+                        update = on_tick()
+                        if update is None:
+                            return 0
+                        updates.append(update)
+                    except BaseException as exc:
+                        updates.append(exc)
+                    return 1
+
+                event = step(*args, tick)
+                if event and event.partition(b'\n')[0] == b'@refresh':
+                    update, = updates
+                    if isinstance(update, BaseException):
+                        raise update
+                    old_focus = targets.get(event.partition(b'\n')[2].decode())
+                    prior = rows.get(old_focus)
+                    view = update
+                    rows = _rows(view)
+                    focus = view.get('focus')
+                    matches = [handle for handle, row in rows.items() if row == prior]
+                    if len(matches) == 1:
+                        focus = matches[0]
+                    continue
+            else:
+                event = host.lib.host_step_v3(*args)
             if event is None or (key and not event):
                 raise RuntimeError("Qt render or input failed")
             if not event:

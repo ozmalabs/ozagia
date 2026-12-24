@@ -24,7 +24,9 @@ from ozagia.native_host import run
 run(workspace.current, on_open=workspace.open, on_back=workspace.back, on_search=workspace.search)
 ```
 
-`run(view: dict, on_open=None, on_back=None, on_search=None, *, on_submit=None)` blocks on the main thread until closed; requires its own QApplication. `on_open(row_id)`, `on_back()`, `on_search(query)` and `on_submit(value)` synchronously return fresh projections. The caller owns filtering, history, access checks, refresh and stale handle rejection. Missing or outdated libraries or missing display raise `RuntimeError`; a broken Qt platform plugin can abort the process. Rebuild for `host_step_v3`. No callbacks are accepted from stdin.
+`run(view: dict, on_open=None, on_back=None, on_search=None, *, on_submit=None)` blocks on the main thread until closed; requires its own QApplication. `on_open(row_id)`, `on_back()`, `on_search(query)` and `on_submit(value)` synchronously return fresh projections. The caller owns filtering, history, access checks, refresh and stale handle rejection. Missing or outdated libraries or missing display raise `RuntimeError`; a broken Qt platform plugin can abort the process. Rebuild for `host_step_v4` to use timeline monitoring. The v3 entry point remains available. No callbacks are accepted from stdin.
+
+Only an explicitly watched local Code timeline gets a Qt timer. The host checks every two seconds on its UI thread. An unchanged observation leaves the existing widgets and interaction revision intact. A changed projection goes through SDK admission, replaces the old handles and restores focus where the prior row still has a unique matching label and detail. Slow storage and large recordings can delay input. Leaving the page destroys the timer. In the terminal, `r` requests one check while watching; there is no background terminal redraw.
 
 ```python
 def draft(value):

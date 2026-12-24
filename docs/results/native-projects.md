@@ -61,6 +61,20 @@ Only the root board advertises `searchable=True`. The local Done page reads the 
 
 In the demo `due:custom`, `milestone:custom`, `block:custom` and (with an active blocker) `clear:custom` expose `view()["input"]` with a label and initial value. `submit(value)` accepts 1–1024 printable characters on one line without outer spaces. The owner still enforces calendar and milestone limits. Submission opens the usual proposal; approval writes the change. Changes during editing require opening the input again.
 
+### Iteration planning · cycle 8
+
+In `demo_controller(stack)`, open `review` → `iteration:custom` → `submit("Sprint A")` → `approve`. On the same card choose `estimate:custom` → `submit("3")` → `approve`. Each review shows the previous and proposed value, actor, project, goal, task, revision and cursor. `cancel` or Back discards the proposal. To remove a value choose `iteration:clear` or `estimate:clear` and approve separately. Completed tasks keep their planning history and cannot be edited.
+
+Iteration names are case-sensitive, 1–64 printable characters without outer spaces. Estimates use whole points from 0 through 999, ASCII digits without leading zeros. Zero counts as estimated. No iteration calendar, capacity limit or velocity forecast is implied.
+
+- Back → `/group` → `iteration` groups the filtered board and keeps focus on the work ID. Saved views can store this grouping. `local_controller(..., group_by="iteration")` and `planning_view(..., group_by="iteration")` support read-only inspection.
+- `/group` → `iterations` shows **Iteration totals** for all visible tasks, then each visible iteration including **No iteration** when present. Each row reports completed/total tasks, completed/total known points, unestimated count and blocked count. In this example the board starts with 0/2 tasks completed, 0/3 estimated points completed and one unestimated task. Empty filters give a zero total; bounded snapshots retain the partial warning. Counts follow the board filters, independent of workspace quick search.
+- Existing grouping and card actions retain their positions. Iteration and estimate controls follow the evidence action. The two new grouping choices follow Milestone summary. Task details, history and summary rows expose names and counts as text. Controller tests check this order; desktop assistive technology requires a separate host run.
+
+Only the disposable controller writes `project_work.iteration_set` and `project_work.estimate_set`. The native projection folds matching `ozagia.task_planning.v1` data from the same journal snapshot, scoped to task, project, link, intent and current revision. Null clears the field. History retains earlier changes. The owner shares the comment approval guards below, including the contributor check, editing cursor and locked proposal reconstruction. Planning events are informational and confer no acceptance authority. They can invalidate a pending acceptance review. Closing the stack removes the journal; persisted view settings contain no task estimates or iteration assignments.
+
+Regression: `.venv/bin/python -m pytest -q tests/test_native_projects_iterations.py --tb=short` covers review, cancel, clear, replay on owner reopen, filtered totals, completion, local refusal, malformed planning values, stale edits, competing writes, revision changes, permission changes and tampering.
+
 ### Task comments: disposable demo only
 
 On an unfinished card choose `comment:custom`, enter 1–1024 printable single-line characters without outer spaces and submit. Review the exact text, actor, project, goal, task, revision and cursor. `approve` appends one `project_work.comment_added` event. Cancel or Back discards the draft. History reads comments newest first with actor and UTC time, including after reopening the owner. Only matching `ozagia.task_comment.v1` data for the visible task, project link and current revision is displayed. Local inspection omits comment bodies and offers no comment action.

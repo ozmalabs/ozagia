@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 
-GROUPS = ('state', 'assignee', 'priority', 'blocked', 'kind', 'milestone', 'due_date')
+GROUPS = ('state', 'assignee', 'priority', 'blocked', 'kind', 'milestone', 'due_date', 'iteration')
 
 
 def valid_text(value, *, saving):

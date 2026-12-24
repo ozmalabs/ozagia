@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ozagia import native_projects_comments as comments
+from ozagia import native_projects_iterations as iterations
 from ozagia.core import access
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_backlog import project_backlog
@@ -41,7 +42,8 @@ def _snapshot(root, project_id, group_by, query, blocked):
         raise ValueError("Project is not actively registered")
     registration = matches[0]
     data = project_backlog(
-        matches, project_id=project_id, group_by=group_by, query=query, blocked=blocked
+        matches, project_id=project_id, group_by='state' if group_by == 'iteration' else group_by,
+        query=query, blocked=blocked
     )["projects"][0]
     if data.get("error") or data.get("stale_snapshot"):
         raise ValueError("Project unavailable or changed; refresh")
@@ -63,17 +65,23 @@ def _snapshot(root, project_id, group_by, query, blocked):
     }
     rows = []
     cards = {}
+    plans = iterations.project(state, visible)
     for group, items in data["groups"].items():
         for item in items:
             work_id = item["work_id"]
             if work_id not in visible:
                 continue
             cards[work_id] = item
+            item.update(plans[work_id])
+            if group_by == 'iteration':
+                group = iterations.group(item)
             fields = [
                 f"{item['kind']} {work_id}",
                 f"goal: {item['intent_id']}",
                 f"revision: {item['revision_hash']}",
                 f"state: {item['state']}",
+                iterations.group(item),
+                iterations.points(item['estimate']),
             ]
             for key in ("assignee", "priority", "blocker", "resolution", "due_date", "milestone"):
                 if item[key]:
@@ -93,6 +101,8 @@ def _snapshot(root, project_id, group_by, query, blocked):
                     "detail": _safe(" · ".join(fields)),
                 }
             )
+    if group_by == 'iteration':
+        rows.sort(key=lambda r: (r['group'], r['id']))
     title = f"{registration.name} ({project_id}) · Work by {group_by}"
     if data["work_omitted"] or any(
         data["omitted"].get(k) for k in ("intents", "scan_truncated", "gap")
@@ -116,6 +126,8 @@ _INPUTS = {
     "milestone:custom": ("Milestone", "set_milestone", "milestone"),
     "block:custom": ("Blocker reason", "record_blocker", "blocker"),
     "clear:custom": ("Resolution reason", "clear_blocker", "resolution"),
+    'iteration:custom': ('Iteration name (1–64 characters)', 'set_iteration', 'iteration'),
+    'estimate:custom': ('Estimate in whole points (0–999)', 'set_estimate', 'estimate'),
 }
 _STEPS = {
     "start": ("Start assigned task", _EDITOR),
@@ -236,6 +248,15 @@ def _history(state, card, *, show_comments=False):
             continue
         kind = record.payload.get("kind")
         data = record.payload.get("data", {})
+        if kind in iterations.KINDS:
+            update = iterations.change(record, state.work[card['work_id']])
+            if update:
+                field, value = update
+                if field == 'estimate':
+                    value = iterations.points(value)
+                rows.append(_row(record.record_id, f'#{record.seq} · {field.capitalize()}',
+                                 f"{record.actor} · {_when(record)} · {value or 'No iteration'}"))
+            continue
         if kind == comments.KIND:
             if show_comments:
                 text = comments.read_comment(state.work[card["work_id"]], data)
@@ -422,11 +443,22 @@ class _Board:
                 "focus": self._settings.group,
                 "rows": [
                     _row(key, key.capitalize(), "Keep filters and work IDs")
-                    for key in GROUPS
+                    for key in GROUPS if key != 'iteration'
                 ]
                 + [_row("timeline", "Timeline", "Due dates in order, then unscheduled tasks"),
-                   _row('summary', 'Milestone summary', 'Progress across the visible work items')],
+                   _row('summary', 'Milestone summary', 'Progress across the visible work items'),
+                   _row('iteration', 'Iteration', 'Group visible tasks by iteration'),
+                   _row('iterations', 'Iteration totals', 'Completed tasks, points and unestimated work')],
             }
+        if self._page == 'iterations':
+            groups = {}
+            for item in cards.values():
+                groups.setdefault(iterations.group(item), []).append(item)
+            rows = [_row('total', 'All visible tasks', iterations.totals(cards.values()))]
+            rows.extend(_row(f'iteration-{i}', name, iterations.totals(groups[name]))
+                        for i, name in enumerate(sorted(groups)))
+            return dict(title='Iteration totals · Visible work only · ' + board['title'],
+                        rows=rows, show_details=True)
         if self._page == 'summary':
             groups = {}
             for item in cards.values():
@@ -479,7 +511,7 @@ class _Board:
             return {
                 "title": title,
                 "rows": [_row("cancel", "Cancel", "Discard input")],
-                "input": {"label": label, "value": (card.get(field) or "")[:1024]},
+                "input": {"label": label, "value": str(card[field])[:1024] if card.get(field) is not None else ''},
             }
         elif self._page == "followup":
             rows = [
@@ -499,11 +531,19 @@ class _Board:
                 target = f"Resolve: {card['blocker']} · "
             elif p.get("artifact_digest"):
                 target = f"SHA-256 {p['artifact_digest']} · "
+            action = f"Approve {p['operation']}: {p['value']}"
+            if p['operation'] in iterations.FIELDS:
+                field = iterations.FIELDS[p['operation']]
+                new = p['data'][field]
+                action = (f'Approve estimate: {iterations.points(new)}' if field == 'estimate'
+                          else f'Approve {iterations.group(p["data"])}')
+                previous = iterations.points(card[field]) if field == 'estimate' else iterations.group(card)
+                target += f'Current: {previous} · '
             rows = [
                 _row("cancel", "Cancel", "Discard this proposal"),
                 _row(
                     "approve",
-                    f"Approve {p['operation']}: {p['value']}",
+                    action,
                     f"{target}{p['actor']} · {p['project_id']}/{p['intent_id']}/{p['work_id']} · "
                     f"revision {p['revision_hash']} · cursor {p['journal_cursor']}",
                 ),
@@ -567,7 +607,9 @@ class _Board:
                                     f"Preview as {principal[1]} · requires editor assignment",
                                 )
                             )
-                for key, (label, _, _) in _INPUTS.items():
+                for key, (label, operation, _) in _INPUTS.items():
+                    if operation in iterations.FIELDS:
+                        continue
                     if key != "clear:custom" or card["blocker"]:
                         rows.append(_row(key, f"Custom: {label}…", "Enter text to preview"))
                 rows.append(
@@ -581,6 +623,11 @@ class _Board:
                     _row(key, label, f"Preview · {value}")
                     for key, label, _, value, _ in _changes(card)
                 )
+                for field in iterations.FIELDS.values():
+                    key = f'{field}:custom'
+                    rows.append(_row(key, f'Custom: {_INPUTS[key][0]}…', 'Enter a value to preview'))
+                    if card[field] is not None:
+                        rows.append(_row(f'{field}:clear', f'Clear {field}', f'Current: {card[field]}'))
         return {"title": title, "rows": rows, "show_details": True}
 
     def submit(self, value):
@@ -606,6 +653,11 @@ class _Board:
             if len(value) > 200:
                 return dict(self.view(), title='Task title must be at most 200 characters')
             self._new_title, self._page = value, 'create-review'
+            return self.view()
+        operation = _INPUTS[self._input_key][1]
+        if operation in iterations.FIELDS:
+            self._preview = iterations.preview(self._acceptance, state, self._selected, operation, value)
+            self._page = 'preview'
             return self.view()
         if self._input_key == "comment:custom":
             self._preview = comments.preview(self._acceptance, state, self._selected, value)
@@ -646,7 +698,7 @@ class _Board:
             if settings is not None:
                 self._settings, self._page = settings, 'board'
         elif self._page == "group":
-            if row_id in ('timeline', 'summary'):
+            if row_id in ('timeline', 'summary', 'iterations'):
                 self._page = row_id
             else:
                 self._settings, self._page = replace(self._settings, group=row_id), 'board'
@@ -661,6 +713,11 @@ class _Board:
             elif self._demo:
                 _, cards, state = self._read()
                 card = cards[self._selected]
+                if row_id in ('iteration:clear', 'estimate:clear'):
+                    operation = 'set_' + row_id.split(':')[0]
+                    self._preview = iterations.preview(self._acceptance, state, self._selected, operation, None)
+                    self._page = 'preview'
+                    return self.view()
                 if row_id in _INPUTS:
                     self._input_key, self._input_cursor = row_id, state.cursor
                     self._page = "input"
@@ -730,6 +787,9 @@ class _Board:
             proposal = self._preview
             self._preview, self._page = None, "card"
             token = proposal["approval_token"]
+            if proposal['operation'] in iterations.FIELDS:
+                iterations.approve(self._acceptance, self._selected, proposal)
+                return self.view()
             if proposal["operation"] == "add_comment":
                 comments.approve(self._acceptance, self._selected, proposal)
                 return self.view()
@@ -762,7 +822,7 @@ class _Board:
         elif self._page == "card":
             self._page = self._origin
         else:
-            self._page = "board" if self._page in ("group", "timeline", 'summary', 'create', 'create-review') else "card"
+            self._page = "board" if self._page in ("group", "timeline", 'summary', 'iterations', 'create', 'create-review') else "card"
         return self.view()
 
 
