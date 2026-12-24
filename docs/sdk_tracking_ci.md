@@ -543,6 +543,16 @@ reservation requires inspection; never overwrite a previous run. This is
 a supervised local comparison with a previously integrated SDK change.
 It does not merge a PR or qualify the OS PR workflow.
 
+To start on a capture event, give the handoff `--capture-dir INCOMING`
+and a separately reviewed plan and pin. The listener watches for the exact
+`CAPTURE_DIGEST-runs.json` array written by `sdk_premerge --merged` into
+that private directory. It holds the SDK checkout while waiting, releases
+shared capacity, and stops on STOP, PAUSE or a 30-minute deadline. A
+matching existing file also works on startup. It checks the pinned jobs,
+the portfolio tracking tip, snapshot and ranked candidates before work
+and compares them with the completed report. The event cannot select a
+different target, change the plan or authorize a remote write.
+
 For a combined local run and a complete restart, use `python -IB -m
 ozagia.integrations.ozma.portfolio_replay FIRST SHA256 REPLAY SHA256 CONTROLS`
 under the shared capacity lock. Supply the original listener reports, including

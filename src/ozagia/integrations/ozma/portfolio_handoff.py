@@ -104,8 +104,13 @@ def run(args):
     require(key)
     with owner(folder):
         guard=reserve(folder,controls,root)
+        wake=None
         with owner(root):
             require(not os.path.lexists(root/'.ozagia'))
+            if args.capture_dir:
+                from . import portfolio_event
+                wake=portfolio_event.wait(args,root,controls,folder,guard)
+                retain(folder,'wake.json',json.dumps(wake,sort_keys=True).encode(),guard)
         def snapshot(raw):
             return evidence(root,Path(args.bundle),Path(args.coordinator),
                             json.loads(raw,object_pairs_hook=unique),first.pid,guard)
@@ -146,6 +151,10 @@ def run(args):
         with owner(root):
             require(before==snapshot(replay))
             result=compare(json.loads(raw,object_pairs_hook=unique),json.loads(replay,object_pairs_hook=unique))
+            if wake:
+                expected=portfolio_event.match(wake,json.loads(raw,object_pairs_hook=unique))
+                require(load(folder/'wake.json')==expected)
+                result['wake_sha256']=sha256(expected).hexdigest()
             result.update(first_pid=first.pid,standby_pid=second.pid,first_pin=pin,replay_pin=again,
                           unchanged_files=len(before),evidence_digest=overview_transfer.digest(before))
             retain(folder,'comparison.json',json.dumps(result,sort_keys=True).encode(),guard)
@@ -159,5 +168,6 @@ if __name__=='__main__':
     for name in ('revision','base','pin'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--capture-dir',help='wait for the reviewed SDK run array before starting the handoff')
     parser.add_argument('--os-ci',nargs=4,required=True)
     print(json.dumps(run(parser.parse_args()),sort_keys=True))
