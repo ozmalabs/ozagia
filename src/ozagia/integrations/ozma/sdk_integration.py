@@ -404,7 +404,7 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     proposal = event["proposal"]
     if proposal["status"] == "verified":
         proposal = (
-            proposal.get('collection_check') or proposal.get('reuse_check') or proposal.get('scope_check') or proposal.get('denied_change_check') or proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get("head_check")
+            proposal.get('cursor_check') or proposal.get('collection_check') or proposal.get('reuse_check') or proposal.get('scope_check') or proposal.get('denied_change_check') or proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get("head_check")
             or proposal.get("revocation_check")
             or proposal.get("effect_check")
             or proposal.get("item_check")
@@ -664,7 +664,7 @@ def rehearse(root, *, review=None, check_owner=None):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
                         proposed = (
-                            proposed.get('collection_check') or proposed.get('reuse_check') or proposed.get('scope_check') or proposed.get('denied_change_check') or proposed.get('denied_retry_check') or proposed.get('denied_check') or proposed.get('conflict_check') or proposed.get('rejected_check') or proposed.get('lookup_check') or proposed.get('stale_check') or proposed.get('quota_check') or proposed.get("head_check")
+                            proposed.get('cursor_check') or proposed.get('collection_check') or proposed.get('reuse_check') or proposed.get('scope_check') or proposed.get('denied_change_check') or proposed.get('denied_retry_check') or proposed.get('denied_check') or proposed.get('conflict_check') or proposed.get('rejected_check') or proposed.get('lookup_check') or proposed.get('stale_check') or proposed.get('quota_check') or proposed.get("head_check")
                             or proposed.get("revocation_check")
                             or proposed.get("effect_check")
                             or proposed.get("item_check")

@@ -240,6 +240,7 @@ def storage_check(root, revision, current):
         storage_isolation.SCOPE_BLOB: 15,
         storage_isolation.REUSE_BLOB: 16,
         storage_isolation.COLLECTION_BLOB: 17,
+        storage_isolation.CURSOR_BLOB: 18,
     }
     if blob in additions:
         expected[supplement] = blob
@@ -631,7 +632,7 @@ def _prepare(root, event, review_dir=None, reviewer=None, coordinator=None):
     proposal = event.get("proposal") or {}
     if proposal.get("status") == "verified":
         proposal = (
-            proposal.get('collection_check') or proposal.get('reuse_check') or proposal.get('scope_check') or proposal.get('denied_change_check') or proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get('head_check') or proposal.get("revocation_check")
+            proposal.get('cursor_check') or proposal.get('collection_check') or proposal.get('reuse_check') or proposal.get('scope_check') or proposal.get('denied_change_check') or proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get('head_check') or proposal.get("revocation_check")
             or proposal.get("effect_check")
             or proposal.get("item_check")
             or proposal.get("revision_check")

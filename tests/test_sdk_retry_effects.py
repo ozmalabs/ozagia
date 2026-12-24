@@ -227,3 +227,20 @@ def test_collection_faults_share_only_with_a_common_authorizer():
             iso.collection_control(source)
         with pytest.raises(PermissionError):
             verifier.control(source,count,name)
+
+
+def test_catalog_cursor_controls_have_distinct_failure_paths():
+    product,count,name=verifier.CASES[iso.COLLECTION_BLOB]
+    assert product==iso.CURSOR_BLOB and count==26 and iso.CURSOR_TEST.endswith('.'+name)
+    source=(b"        self.cursors = {}\n"
+            b"            previous, rows = self.cursors.get(cursor, (None, ()))\n"
+            b"            self.cursors[next_cursor] = context, rows[1:]\n")
+    assert b'setdefault' in iso.cursor_control(source)
+    assert b'self.authorize._catalog.get' in verifier.control(source,count,name)
+    for bad in (b'',source*2):
+        with pytest.raises(PermissionError):
+            iso.cursor_control(bad)
+        with pytest.raises(PermissionError):
+            verifier.control(bad,count,name)
+    with pytest.raises(PermissionError):
+        verifier.control(source,25,name)
