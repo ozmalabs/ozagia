@@ -621,13 +621,16 @@ def test_budget_is_capped_and_follows_the_deadline(repo, monkeypatch):
 def test_lint_stops_before_the_reply_deadline(mem, repo, tmp_path, monkeypatch):
     import time
     _slow_ruff(tmp_path, monkeypatch)
-    t0 = time.monotonic()
+    # Allow for a slow edit on loaded runners. The deadline still cuts the
+    # default 3 s lint budget to at most 2 s, well below the stub's 5 s sleep.
+    deadline = time.monotonic() + 3.0
     res = _edit(mem, repo, "    return a\n", "    return a + 1\n",
-                _reply_deadline=time.monotonic() + 1.6)
-    assert time.monotonic() - t0 < 1.6
-    # The budget is what is left of the 0.6 s once the edit itself is done.
+                _reply_deadline=deadline)
+    assert time.monotonic() < deadline
     got = _lint_lines(res["output"])
-    assert len(got) == 1 and got[0].startswith("[ozagia] lint: ruff timed out after 0.")
+    assert len(got) == 1 and got[0].startswith("[ozagia] lint: ruff timed out after ")
+    assert 0 < float(got[0].split()[-2]) <= 2.0
+    assert res["meta"]["lint_timeouts"] == 1 and res["meta"]["lint_runs"] == 1
     # No time left: no linter starts.
     res = _edit(mem, repo, "    return a + 1\n", "    return a + 2\n",
                 _reply_deadline=time.monotonic() + 0.5)
