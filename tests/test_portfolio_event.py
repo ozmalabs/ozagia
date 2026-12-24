@@ -169,7 +169,8 @@ def test_completed_review_retains_one_claim_while_capacity_is_free(tmp_path,monk
     monkeypatch.setattr(handoff,'owner',tracked)
     monkeypatch.setattr(handoff,'completed',completed)
     monkeypatch.setattr(handoff,'wait_review',wait)
-    monkeypatch.setattr(handoff.sys,'flags',SimpleNamespace(isolated=True,dont_write_bytecode=True))
+    monkeypatch.setattr(handoff,'sys',SimpleNamespace(executable=handoff.sys.executable,
+                        flags=SimpleNamespace(isolated=True,dont_write_bytecode=True)))
     with pytest.raises(PermissionError):
         handoff.run(args)
     assert claims==['claimed','released'] and probe(args.sdk)==probe(args.lock)==0
