@@ -2,6 +2,47 @@ import pytest
 from ozagia.integrations.ozma.interaction_delivery import validate
 
 
+@pytest.mark.parametrize('fault', ['none', 'prior', 'overlap', 'mutation', 'matrix', 'profile', 'branch'])
+def test_web_subject_receipt(fault):
+    from ozagia.integrations.ozma.interaction_delivery import successor
+    base = '1052cb7241d7934eb8a0612f1c85417f9ffd4aac'
+    head = 'da66098f46f1144d684844269a2c2fc3c39daac1'
+    tree = 'babe157d2958a1555ec1cec58bd30b0c57b5ee73'
+    writer = dict(base=base, tree=tree, pid=1, files={'rust/ozma-interaction/src/lib.rs': 'a',
+                                                     'rust/ozma-interaction/tests/ozagia.rs': 'b'})
+    review = dict(tree=tree, pid=2, approval=None, passed=4, cases=32, rejected=16,
+                  matrix='01831583fa9a570b59bc6786e59131431f1479ebc51df992f83ca411d8c7cb06',
+                  mutation=['inspect_and_snapshot_match_only_the_requested_run', 'rendered_console_snapshots',
+                            'subject_uses_declared_fields_and_requires_both'])
+    pr = dict(number=74, state='MERGED', isCrossRepository=False, baseRefName='main', headRefOid=head,
+              baseRefOid=base, headRefName='dev/web-subject-comparison', mergeCommit={'oid': 'merged'})
+    prior = dict(status='matched', task='C2', merged=base, history='history', vacant=True,
+                 main=dict(runs=[1]), branch=dict(runs=[2]))
+    row = dict(task='web-subject', status='matched', vacant=True, base=base, merged='merged', head=head,
+               main=dict(runs=[3], revision='merged', verified=True), branch=dict(runs=[4], revision=head),
+               acceptance=None, approval=None, dispatch_authorized=False, live_handover=False)
+    if fault == 'prior':
+        prior['task'] = 'other'
+    if fault == 'overlap':
+        prior['main']['runs'] = [4]
+    if fault == 'mutation':
+        review['mutation'].pop()
+    if fault == 'matrix':
+        review['matrix'] = 'other'
+    if fault == 'branch':
+        pr['headRefName'] = 'dev/native-interaction-replay'
+
+    def join():
+        validate([dict(value=v) for v in (writer, review, head)], pr, 'merged', web=fault != 'profile')
+        return successor(prior, row, web=True)
+
+    if fault == 'none':
+        assert join() == dict(row, predecessor=prior, history='history')
+    else:
+        with pytest.raises(PermissionError):
+            join()
+
+
 @pytest.mark.parametrize('fault', ['none', 'branch', 'parent', 'main', 'occupied', 'ci', 'approval'])
 def test_c2_successor_preserves_separate_receipts(fault):
     from ozagia.integrations.ozma.interaction_delivery import successor

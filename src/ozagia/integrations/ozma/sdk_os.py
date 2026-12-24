@@ -160,6 +160,10 @@ def provider_archive(sdk,revision):
     require(re.fullmatch('[a-f0-9]{40}',revision))
     git=leases.delivery.original
     row=git(sdk,'show','-s','--format=%H %P %T',revision).decode().split()
+    if row == [revision,'1052cb7241d7934eb8a0612f1c85417f9ffd4aac','babe157d2958a1555ec1cec58bd30b0c57b5ee73']:
+        require(git(sdk,'diff','--no-renames','--name-only','-z',row[1],revision)==
+                b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/ozagia.rs\0')
+        return CURSOR_ARCHIVE
     if row == [revision,'cd8ac6cdf83321c35fdd50e0b4814a4b1fc162cb','5c10fa3d7f38001853c041c062e4e96e55074894']:
         require(git(sdk,'diff','--no-renames','--name-only','-z',row[1],revision)==
                 b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/hosts.rs\0')

@@ -3,6 +3,21 @@ import pytest
 from ozagia.integrations.ozma import sdk_branch_inventory as branch
 
 
+def test_web_subject_profile_is_separate():
+    from ozagia.integrations.ozma.sdk_premerge import reviewed_paths
+    pins = ('1052cb7241d7934eb8a0612f1c85417f9ffd4aac', 'da66098f46f1144d684844269a2c2fc3c39daac1',
+            'babe157d2958a1555ec1cec58bd30b0c57b5ee73')
+    assert reviewed_paths(*pins, 'web-subject') == b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/ozagia.rs\0'
+    for profile in (True, 'unknown'):
+        with pytest.raises(PermissionError):
+            reviewed_paths(*pins, profile)
+    for index in range(3):
+        changed = list(pins)
+        changed[index] = '0' * 40
+        with pytest.raises(PermissionError):
+            reviewed_paths(*changed, 'web-subject')
+
+
 def test_interaction_capture_requires_explicit_profile_and_exact_change():
     from ozagia.integrations.ozma import sdk_premerge as capture
     pins = ['cd8ac6cdf83321c35fdd50e0b4814a4b1fc162cb', '0405f4c70e772e468f4c56bac903be5e5575c40b',

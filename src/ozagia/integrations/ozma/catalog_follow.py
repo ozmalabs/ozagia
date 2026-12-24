@@ -54,6 +54,12 @@ def run(args):
     paths = (folder, args.controls, args.controls.parent, sdk, args.source, args.candidate, args.history.parent.parent)
     identities = {d: d.lstat() for d in paths}
     request = {k: str(v) for k, v in vars(args).items()}
+    if args.web_subject:
+        require(args.interaction and all(Path(p).is_absolute() for p in args.web_subject[:2]))
+        require(all(re.fullmatch('[a-f0-9]{64}', pin) for pin in args.web_subject[2:]))
+        request['web_subject'] = list(args.web_subject)
+    else:
+        request.pop('web_subject')
     if args.interaction:
         require(all(Path(p).is_absolute() for p in args.interaction[:2]))
         require(all(re.fullmatch('[a-f0-9]{64}', pin) for pin in args.interaction[2:]))
@@ -93,6 +99,11 @@ def run(args):
                 compared = interaction_delivery.compare(sdk, Path(candidate), Path(captures), evidence_pin,
                                                         branch_pin, plan_pin, current)
                 receipt = interaction_delivery.successor(receipt, compared)
+                if args.web_subject:
+                    candidate, captures, evidence_pin, branch_pin, plan_pin = args.web_subject
+                    web = interaction_delivery.compare(sdk, Path(candidate), Path(captures), evidence_pin,
+                                                       branch_pin, plan_pin, current, web=True)
+                    receipt = interaction_delivery.successor(receipt, web, web=True)
         current()
         require(original(sdk, 'rev-parse', 'HEAD').decode().strip() == receipt['merged'])
         comparison = folder / 'comparison.json'
@@ -128,7 +139,7 @@ def run(args):
         stable()
         summary = delivery_maintenance.follow(args.source, args.revision, args.base, sdk, args.history,
                     comparison, pin, maintenance, args.controls, args.lock, route=args.route,
-                    dependents=(path, event_pin, check['records']), interaction=args.interaction)
+                    dependents=(path, event_pin, check['records']), interaction=args.interaction, web=args.web_subject)
         stable()
         if args.private_merge and summary['status'] == 'review_required':
             from .private_merge import integrate
@@ -152,6 +163,7 @@ if __name__ == '__main__':
     parser.add_argument('--route', type=lambda value: Path(value).absolute())
     parser.add_argument('--private-merge', action='store_true', help='test a two-parent integration locally without publication')
     parser.add_argument('--interaction', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
+    parser.add_argument('--web-subject', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
     for name in ('revision', 'base', 'history-pin', 'evidence-pin'):
         parser.add_argument('--' + name, required=True)
     result = run(parser.parse_args())
