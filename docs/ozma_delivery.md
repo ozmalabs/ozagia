@@ -59,3 +59,37 @@ local ref. The observer compares its result to the eventual hosted merge.
   staged revision, CI plan, hosted readback and contributor requirements
   independently. The supervised observer requires `--products-pin` for
   workloads with gateway evidence.
+
+## Reusing a reviewed SDK #75 request
+
+`delivery_cycle` runs the private workload, starts a second checkout process
+to verify replay and reconstructs the review packet. It requires a pinned
+request with the storage, interaction, web subject and decoded snapshot
+inputs. The `--pin` value is the canonical digest of that request. Verify
+the template paths, project bindings and reviewed captures before use.
+The command replaces the old source, base, output and current capture paths.
+The new reservation must be private and empty. The object repository must
+contain the SDK #75 merge and all sixteen proposal heads from #60 to #75.
+
+```sh
+python -IB -m ozagia.integrations.ozma.delivery_cycle \
+  --template "$PREVIOUS/operation/request.json" --pin "$REQUEST_PIN" \
+  --objects "$OBJECTS" --incoming "$INCOMING" --runtime "$WATCHER_REVISION" \
+  --reservation "$RESERVATION" --revision "$SOURCE_REVISION" --base "$INTEGRATION_BASE"
+```
+
+This invocation can start before the watcher publishes the expected SDK
+revision. It waits for the matching publication for up to an hour. The
+successor releases the private directory after reconciling the work. The
+incumbent reacquires it, checks successor exclusion, and records the return.
+The review process checks that receipt against the product reports and
+repair ledger. The completed cycle stores `first.json`, `restart.json` and
+`cycle.json` inside `delivery`. Repeating the same command verifies the
+retained inventory without creating workers. A partial delivery needs
+inspection. A held result never triggers an automatic replacement.
+
+After supervised submission, `delivery_observer` accepts the delivery
+scope, plan and separate review and plan pins. It compares hosted CI in
+a separate process, waits for a coordinator's merge result, replays the
+merged suite and reports the local and governed results in `lanes.json`.
+The supervised coordinator retains responsibility for remote writes.
