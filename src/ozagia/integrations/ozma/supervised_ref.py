@@ -73,6 +73,9 @@ def observe(
     dirs = {root, repo, parent, path.parent, Path.cwd(), controls}
     if merge_response:
         require(merge_notice is None)
+        # Keep the dedicated observer's control directory in scope even
+        # when the response lives beside the plan in a separate directory.
+        dirs.add(root.parent)
         merge_notice = path.parent / (pin + '-merge.json')
     if merge_notice is not None:
         from .merge_notice import notified, import_merge
