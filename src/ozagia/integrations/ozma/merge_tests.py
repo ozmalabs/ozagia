@@ -76,15 +76,19 @@ def retain(folder, data, checkpoint):
     return dest.name
 
 
-def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=None):
-    require(save is None or replay is None)
+def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=None, route_manifest=None):
+    require(replay is None or (save is None and route_manifest is None))
     raw, recheck = pinned_report(report, pin, checkpoint)
     base, head = plan["base_revision"], plan["revision"]
     before = json.loads(raw, object_pairs_hook=unique)
     expected = inventory(before, base, head)
     revision = merged["merge"]
     if replay is None:
-        output = execute(root, merged, base, head, recheck)
+        options = {}
+        if route_manifest is not None:
+            require(any(t['nodeid']=='tests/test_harness_native.py::test_bootstrap_b4_mr1_cli' for t in before['tests']))
+            options['route_manifest'] = route_manifest
+        output = execute(root, merged, base, head, recheck, **options)
     else:
         output, check_saved = pinned_report(*replay, checkpoint)
     require(len(output) <= 4 * 1024 * 1024)
@@ -114,7 +118,7 @@ def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=Non
     return result
 
 
-def execute(root, merged, base, head, recheck):
+def execute(root, merged, base, head, recheck, *, route_manifest=None):
     revision = merged["merge"]
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
@@ -163,6 +167,11 @@ def execute(root, merged, base, head, recheck):
 
         clean()
         recheck()
+        test_env = env.copy()
+        if route_manifest is not None:
+            from .merge_route import prepare
+            additions, check_route = prepare(route_manifest, folder, recheck)
+            test_env.update(additions)
         output = subprocess.check_output(
             [
                 sys.executable,
@@ -177,9 +186,11 @@ def execute(root, merged, base, head, recheck):
                 sys.executable,
             ],
             cwd=folder,
-            env=env,
+            env=test_env,
             stderr=subprocess.PIPE,
             timeout=350,
         )
+        if route_manifest is not None:
+            check_route()
         clean()
         return output

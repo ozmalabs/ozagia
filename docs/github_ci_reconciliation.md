@@ -70,6 +70,14 @@ the hosted and local merge, both byte pins and both test inventories without
 running tests. `local_tests.reused` distinguishes replay from a fresh run.
 A missing or altered replay report holds the comparison without rerunning it.
 
+For a fresh inventory containing `test_bootstrap_b4_mr1_cli`, add
+`--route-manifest /absolute/path/to/route-policy/Cargo.toml`. The observer
+checks a fixed digest of ten reviewed route-policy and portfolio-queue files,
+copies them to temporary storage, and checks the locked crate archives in
+the local crates.io cache. It uses the stable rustup toolchain with a private
+offline Cargo home and one build job. Missing inputs or changed sources hold
+the comparison. Omit this option on replay.
+
 To continue to local SDK checks in the same observer, use `--dependent-sdk
 SDK_CHECKOUT FULL_COMMIT` with `--verify-tests`. Optionally add
 `--dependent-media CONTROLLER_CHECKOUT FULL_COMMIT` and `--dependent-ozmaos
