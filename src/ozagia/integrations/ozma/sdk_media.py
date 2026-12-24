@@ -492,6 +492,104 @@ def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provide
         return dict(result,status='passed',record=key,reused=reused,parent=parent,sdk=summary['sdk'],**extra)
 
 
+def native_records(output,snapshot,expected):
+    from ozagia.core.bootstrap_review import read_record
+    from ozagia.core.work_generation import StartHistory,prior_selections
+    history=StartHistory(output,snapshot,readonly=True)
+    prior=prior_selections(output,snapshot)
+    require(len(prior)==3 and set(prior.values())=={1})
+    generated=output/('generated-'+snapshot)
+    require(generated.resolve(strict=True)==generated and set(generated.iterdir())=={
+        generated/(key+'.json') for key in prior})
+    require({p.name for p in history.folder.iterdir()}==set(prior))
+    records=[]
+    for key,(project,kind,inputs) in zip(prior,expected,strict=True):
+        row=read_record(generated,key,snapshot)
+        require(history.check(key,row,readonly=True)==row)
+        parents={next(iter(prior)):records[0]['digest']} if records else {}
+        require(row['scope']==dict(snapshot=snapshot,project=project,kind=kind,inputs=inputs,parents=parents))
+        records.append(row)
+    return records
+
+
+def native_reconcile(source,report,first_pin,completed_pin,output,controller,checkout,sdk,merged,checkpoint):
+    """Read the original three records against the exact integrated Ozagia tree."""
+    from ozagia.core.consumer_intake import parse
+    from .sdk_self_check import pinned_report
+    from .sdk_events import owner
+    from . import sdk_os
+    from .merge_dependents import pinned
+    from hashlib import sha256
+
+    report=Path(report).absolute()
+    output=Path(output).absolute()
+    source=Path(source).absolute()
+    require(output==report.parents[2]/'native' and output.resolve(strict=True)==output)
+    require(report.name=='first.json' and report.parent.name=='results')
+    info=output.lstat()
+    def guard():
+        checkpoint()
+        require(os.path.samestat(info,output.lstat()) and output.resolve(strict=True)==output)
+        require(not any(os.path.lexists(d/n) for d in (output,output.parent,report.parent,report.parent.parent)
+                        for n in ('STOP','PAUSE')))
+    guard()
+    with owner(output):
+        raw,recheck=pinned_report(report,first_pin,guard)
+        summary,stable=pinned_report(report.parent/'comparison.json',completed_pin,guard)
+        data=parse(summary)
+        event=parse(raw)
+        proof=merged['overview_transfer']
+        require(proof['status']=='matched' and proof['report_sha256']==first_pin==data['first_pin']
+                and proof['merge']==merged['merge'] and proof['ledger']==data['overview_ledger']
+                and merged['tree']==proof['tree'] and proof['vacant'] is True and data['status']=='matched')
+        media=event['media']
+        ctrl,ctrl_check=pinned((controller,media['controller']))
+        os_root,os_check=pinned((checkout,sdk_os.HANDOFF_REVISION))
+        linked,sdk_check=pinned((sdk,sdk_os.PROVIDER_SDK))
+        require(data['sdk']==sdk_os.PROVIDER_SDK==event['tracking_comparison']['hosted']['revision'])
+        require(git(linked,'rev-parse','HEAD^{tree}').decode().strip()==event['tracking_comparison']['integration']['tree'])
+        revision=event['ozagia']['revision']
+        _,source_check=pinned((source,revision))
+        require(proof['revision']==merged['revision'] and git(source,'rev-parse',merged['revision']+'^').decode().strip()==revision)
+        def profile(path):
+            return digest(git(source,'show',revision+':src/ozagia/'+path+'.py').decode())
+        inputs=[completed_pin,str(ctrl),media['controller'],GATEWAY_REPORT,GATEWAY_PATCH,
+                profile('core/controller_hls'),profile('integrations/ozma/sdk_media')]
+        provider=[str(os_root),str(linked),data['sdk'],sdk_os.HANDOFF_REVISION,sdk_os.PROVIDER_ARCHIVE,
+                  sdk_os.ARCHIVES[sdk_os.HANDOFF_REVISION],profile('integrations/ozma/sdk_os'),profile('core/os_lease_review')]
+        snapshot=digest(inputs)
+        expected=[('ozma-media','verified-sdk-media',digest([completed_pin])),
+                  ('ozmaos','sdk-native-provider',digest(provider)),
+                  ('ozma-controller','gateway-rehearsal',snapshot)]
+        journal=output/'stream-events.jsonl'
+        from ozagia.core.consumer_intake import load
+        saved=load(journal)
+        rows=native_records(output,snapshot,expected)
+        parent,native,gateway=[row['result'] for row in rows]
+        require(parent==dict(sdk=data['sdk'],media=media['record'],tests=151,controller=media['controller']))
+        require(native['tests']==sdk_os.PROVIDER_TESTS and native['sdk_revision']==data['sdk']
+                and native['sdk_archive']==sdk_os.PROVIDER_ARCHIVE and native['revision']==sdk_os.HANDOFF_REVISION
+                and native['os_archive']==sdk_os.ARCHIVES[sdk_os.HANDOFF_REVISION]
+                and native['host_lease'] is None and native['status']=='passed')
+        require(gateway['patch']==GATEWAY_PATCH and gateway['tests']==20 and gateway['revision']==media['controller']
+                and gateway['callback']['pass'] is True and gateway['ownership']['paths_with_one_owner']==963
+                and gateway['ownership']['gate_pass'] is True and not gateway['ownership']['core_owned_paths_with_rpc_to_capability']
+                and gateway['restored']==['tools/controller_migration/capability_map.py','controller/state.py',
+                                          'controller/stream.py','controller/api.py',GATEWAY_TEST]
+                and gateway['integrated'] is False and gateway['publication']=='awaiting_contributor')
+        for result in (native,gateway):
+            require(result['approval'] is result['acceptance'] is None
+                    and result['live_handover'] is result['dispatch_authorized'] is False)
+        for check in (recheck,stable,ctrl_check,os_check,sdk_check,source_check,guard):
+            check()
+        require(native_records(output,snapshot,expected)==rows and load(journal)==saved)
+        guard()
+        return dict(status='matched',merge=merged['merge'],sdk=data['sdk'],snapshot=snapshot,
+                    records=digest(rows),journal=sha256(saved).hexdigest(),provider=native['tests'],
+                    gateway_tests=gateway['tests'],publication=gateway['publication'],host_lease=None,
+                    acceptance=None,approval=None,dispatch_authorized=False,live_handover=False)
+
+
 if __name__=='__main__':
     import argparse
     import json

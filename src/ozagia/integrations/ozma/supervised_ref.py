@@ -35,6 +35,7 @@ def observe(
     sdk_history=None,
     os_runs=(),
     recover_os=False,
+    native_records=None,
     wait_publication=False,
     route_manifest=None,
     native_fixtures=None,
@@ -325,6 +326,20 @@ def observe(
                     )
                 checkpoint()
                 result = dict(result, dependents=dependent)
+                if native_records:
+                    from .sdk_media import native_reconcile
+                    try:
+                        source,_,report,first_pin=overview_evidence
+                        completed_pin,output,linked=native_records
+                        require(dependent['checks']['sdk_integration']['status']=='matched'
+                                and dependent['checks']['sdk_integration']['revision']==sdk_integration)
+                        native=native_reconcile(source,report,first_pin,completed_pin,output,dependents[1][0],
+                                                dependents[2][0],linked,result,checkpoint)
+                        require(native['sdk']==sdk_integration)
+                    except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+                        native=dict(status='held',reason=type(exc).__name__,acceptance=None,dispatch_authorized=False)
+                    checkpoint()
+                    result=dict(result,native_records=native)
         if (
             wait_publication
             and sdk_hosted
@@ -423,7 +438,10 @@ if __name__ == "__main__":
     parser.add_argument('--native-fixtures',nargs=4,metavar=('BRIDGE','SHA256','V74','SDK'),
                         help='stage reviewed native lifecycle and SDK authority fixtures in private storage')
     parser.add_argument('--recover-os',action='store_true',help='allow one replacement for an empty OS test inventory')
+    parser.add_argument('--native-records',nargs=3,metavar=('COMPLETED_PIN','OUTPUT','SDK'))
     args = parser.parse_args()
+    if args.native_records and not (args.dependent_ozmaos and args.dependent_media and args.sdk_integration and args.overview_evidence):
+        parser.error('--native-records requires pinned dependents and overview evidence')
     if args.recover_os and not (args.dependent_ozmaos and args.os_ci and args.sdk_integration and args.overview_evidence):
         parser.error('--recover-os requires OS, CI, SDK integration and overview evidence')
     if args.merge_response and args.merge_notice is not None:
@@ -486,6 +504,7 @@ if __name__ == "__main__":
         sdk_history=args.sdk_history,
         os_runs=args.os_ci,
         recover_os=args.recover_os,
+        native_records=args.native_records,
         wait_publication=args.wait_publication,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
@@ -502,4 +521,6 @@ if __name__ == "__main__":
         passed = result["dependents"]["status"] == "passed"
     if passed and args.overview_evidence:
         passed = result['overview_transfer']['status']=='matched'
+    if passed and args.native_records:
+        passed=result['native_records']['status']=='matched'
     raise SystemExit(0 if passed else 2)

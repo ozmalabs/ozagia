@@ -80,3 +80,42 @@ def test_gateway_checks_each_phase(fault):
     else:
         with pytest.raises(PermissionError):
             media.gateway_phases(proc,expected,2)
+
+
+@pytest.mark.parametrize('fault',['ok','repeat','missing','wrong_scope','wrong_parent','extra','changed','start'])
+def test_native_selection_readback(tmp_path,fault):
+    from ozagia.core.work_generation import Worklist,digest
+    snap='f'*64
+    journal=tmp_path/'stream-events.jsonl'
+    journal.touch()
+    def allocate(tasks,done):
+        row=dict(snapshot=snap,selected=[t['id'] for t in tasks],deferred={},next_ms=None,dispatch_authorized=False)
+        with journal.open('a') as stream:
+            print(json.dumps(row),file=stream)
+        return row
+    work=Worklist(tmp_path,snap,allocate,require_journal=True)
+    keys=[]
+    expected=[]
+    for i in range(3):
+        expected.append(('ozmaos',str(i),digest([i])))
+        parents=keys[:1] if fault!='wrong_parent' or i!=2 else keys[1:]
+        keys.append(work.add('ozmaos',str(i),[i],lambda:dict(status='passed'),parents=parents))
+        work.execute()
+    if fault=='ok':
+        assert len(media.native_records(tmp_path,snap,expected))==3
+        return
+    if fault=='repeat':
+        journal.write_bytes(journal.read_bytes()*2)
+    if fault=='missing':
+        journal.write_bytes(b'')
+    if fault=='wrong_scope':
+        expected.reverse()
+    if fault=='extra':
+        (work.folder/'extra').touch()
+    if fault=='changed':
+        path=work.folder/(keys[-1]+'.json')
+        path.write_text(path.read_text().replace('passed','failed'))
+    if fault=='start':
+        (work.history.folder/keys[1]).unlink()
+    with pytest.raises((PermissionError,ValueError)):
+        media.native_records(tmp_path,snap,expected)
