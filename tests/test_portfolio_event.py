@@ -336,3 +336,45 @@ def test_await_watcher_publication(tmp_path,monkeypatch,mode):
         else:
             with pytest.raises({'unlocked':RuntimeError,'timeout':TimeoutError}.get(mode,PermissionError)):
                 run()
+
+
+@pytest.mark.skipif(not __import__('sys').platform.startswith('linux'),reason='Linux procfs')
+@pytest.mark.parametrize('fault',['valid','command','deadline','renewal','lock','snapshot'])
+def test_real_watcher_process_binding(tmp_path,fault):
+    from hashlib import sha256
+    import subprocess
+    import sys
+    import select
+    from datetime import datetime,timezone
+    controls=tmp_path/'worker/coord/state'
+    controls.mkdir(parents=True)
+    python=controls.parent/'ozagia-round-runtime/.venv/bin/python'
+    python.parent.mkdir(parents=True)
+    python.symlink_to(sys.executable)
+    script=tmp_path/'docs/status/ozagia-events.py'
+    script.parent.mkdir(parents=True)
+    script.write_text('import sys,fcntl\nf=open("event.lock","a")\n'
+                      'fcntl.flock(f,fcntl.LOCK_EX)\nprint(f.fileno(),flush=True)\nsys.stdin.read()\n')
+    renewal=dict(snapshot='snap',dispatch_authorized=False,approval=None,next_event=None,
+                 batches=[dict(expires_at=datetime.fromtimestamp(2000000000,timezone.utc).isoformat())])
+    pin=sha256(json.dumps(renewal,sort_keys=True).encode()).hexdigest()
+    (controls/'renewal.json').write_text(json.dumps(dict(renewal,evaluated_at=0)))
+    with subprocess.Popen([python,'-IB',script,'--other' if fault=='command' else '--watch','3'],
+                          stdin=subprocess.PIPE,stdout=subprocess.PIPE,cwd=controls) as proc:
+        try:
+            assert select.select([proc.stdout],[],[],10)[0]
+            fd=int(proc.stdout.readline())
+            assert fd==3
+            row=dict(pid=proc.pid,owner_fd=fd,next_wake_us=2000000000000000+int(fault=='deadline'),
+                     evidence=dict(renewal='changed' if fault=='renewal' else pin,
+                                   snapshot='other' if fault=='snapshot' else 'snap'))
+            if fault=='lock':
+                (controls/'event.lock').rename(controls/'old')
+                (controls/'event.lock').touch()
+            if fault=='valid':
+                event.confirm_watcher(controls,row)
+            else:
+                with pytest.raises(RuntimeError if fault=='lock' else PermissionError):
+                    event.confirm_watcher(controls,row)
+        finally:
+            proc.terminate()
