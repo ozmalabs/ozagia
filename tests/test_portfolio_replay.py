@@ -470,3 +470,21 @@ def test_native_after_completion(monkeypatch,fault):
     else:
         assert row['status']=='matched' and calls==[result['completed_pin']]
         assert row['native']['status']==('passed' if fault=='ok' else 'held')
+
+
+@pytest.mark.parametrize('fault',['known','missing','duplicate','foreign'])
+def test_listener_failure_only_reports_allowlisted_phase(fault):
+    from ozagia.integrations.ozma import portfolio_handoff as handoff,sdk_events
+    from ozagia.integrations.ozma import sdk_integration
+    from unittest.mock import patch
+    with patch.object(sdk_integration,'storage_product',side_effect=ValueError('private text')):
+        try:
+            sdk_integration.storage_candidate(None,'base')
+        except ValueError as exc:
+            phase=sdk_events.failure_phase(exc)
+    assert phase=='candidate-reconstruction'
+    line=b'SDK handoff phase: '+phase.encode()+b'\n'
+    err={'known':line,'missing':b'','duplicate':line*2,'foreign':b'SDK handoff phase: private text\n'}[fault]
+    row=handoff.listener_failure(2,b'private text',err+b'private text')
+    assert row['phase']==(phase if fault=='known' else 'unknown')
+    assert 'private text' not in str(row) and row['approval'] is row['acceptance'] is None

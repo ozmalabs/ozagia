@@ -19,6 +19,15 @@ from .sdk_events import owner
 from . import sdk_integration, overview_transfer
 
 
+def listener_failure(code,raw,err):
+    from .sdk_events import HANDOFF_PHASES
+    allowed={b'SDK handoff phase: '+phase.encode():phase for phase in HANDOFF_PHASES.values()}
+    phases=[allowed[line] for line in err.splitlines() if line in allowed]
+    return dict(exit_code=code,stdout_bytes=len(raw),stderr_sha256=sha256(err).hexdigest(),
+                phase=phases[0] if len(phases)==1 else 'unknown',
+                waiting=b'waiting for publication' in err,approval=None,acceptance=None)
+
+
 def predecessor_folder(root,base,source,revision):
     """Read only the verifier profile committed at the configured predecessor revision."""
     import re
@@ -582,8 +591,7 @@ def run(args,*,local_key=None):
                         guard()
                         raw,err=first.communicate(b'continue\n',timeout=4200)
                         if first.returncode:
-                            diagnostic=dict(exit_code=first.returncode,stdout_bytes=len(raw),stderr_sha256=sha256(err).hexdigest(),
-                                            waiting=b'waiting for publication' in err,approval=None,acceptance=None)
+                            diagnostic=listener_failure(first.returncode,raw,err)
                             retain(folder,'first-failure.json',json.dumps(diagnostic).encode(),guard)
                             if not raw:
                                 raise RuntimeError('first listener exited without a report; inspect first-failure.json')
@@ -592,7 +600,12 @@ def run(args,*,local_key=None):
                         require(select.select([second.stderr],[],[],30)[0] and second.stderr.readline().strip()==b'SDK checkout claimed')
                         guard()
                         before=snapshot(raw)
-                        replay,_=second.communicate(b'continue\n',timeout=2500)
+                        replay,err=second.communicate(b'continue\n',timeout=2500)
+                        if second.returncode:
+                            diagnostic=listener_failure(second.returncode,replay,err)
+                            retain(folder,'standby-failure.json',json.dumps(diagnostic).encode(),guard)
+                            if not replay:
+                                raise RuntimeError('standby exited without a report; inspect standby-failure.json')
                         again=retain(folder,'replay.json',replay,guard)
                         require(second.returncode==0)
                     finally:
