@@ -774,3 +774,13 @@ is `review_required`; it has no SDK integration revision or candidate CI.
 Use the retained coordinator ref for supervised review. Neither a capture
 nor a replay approves publication. A private run needs its original
 `--prepare-next` flag on completed readback.
+
+
+After supervised publication, add `--reconcile-sdk MERGE_PLAN MERGE_PIN` to
+the completed private readback. Keep the original input plan, pin and
+`--completed-pin`. The second reviewed plan must match the actual successor
+on the portfolio tracking ref. This additional step reads hosted evidence,
+checks the sole changed path, parent, tree, private assessment and coordinator
+ref, then rechecks the original file hashes. It returns a separate comparison
+on stdout. The original `review_required` record remains intact. A held
+comparison supplies no approval and never launches the writer again.

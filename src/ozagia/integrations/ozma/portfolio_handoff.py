@@ -133,6 +133,38 @@ def completed(args, root, controls, folder, pin):
     return dict(summary,reused=True)
 
 
+def reconcile(args,root,controls,folder,summary,guard):
+    """Read a verified successor without re-entering any work selection path."""
+    from . import sdk_events, portfolio_replay
+    from .sdk_self_check import pinned_report
+    from ozagia.core.work_generation import digest
+    require(summary['status']=='review_required' and summary['sdk'] is None and summary['sdk_capture'] is None)
+    raw,check=pinned_report(folder/'first.json',summary['first_pin'],guard)
+    event=parse(raw)
+    plan,pin=args.reconcile_sdk
+    require(pin!=args.pin)
+    guard()
+    result=sdk_events._compare_tracking(root,event,(controls,Path(plan).absolute(),pin),
+                                        portfolio=True,coordinator=Path(args.coordinator))
+    check()
+    tracking=result['tracking_comparison']
+    if tracking.get('verified') is not True or result.get('coordinator_readback',{}).get('status')!='matched':
+        return dict(status='held',reason=tracking.get('reason','coordinator comparison incomplete'),
+                    candidate=summary['candidate'],acceptance=None,approval=None,dispatch_authorized=False)
+    require(digest({k:v for k,v in result.items() if k not in ('tracking_comparison','coordinator_readback')})==digest(event))
+    prepared=event['prepared']
+    portfolio_replay.check_integration(result,event['revision'],prepared,prepared['assessment'],prepared['local'],prepared['coordinator'])
+    hosted=tracking['hosted']
+    require(hosted['review_digest']==pin and hosted['revision']!=event['revision'])
+    require(digest(evidence(root,Path(args.bundle),Path(args.coordinator),event,summary['first_pid'],guard))==summary['evidence_digest'])
+    check()
+    return dict(status='matched',scope='private candidate and verified SDK successor',
+                comparison=args.completed_pin,candidate=summary['candidate'],base=event['revision'],
+                revision=hosted['revision'],tree=prepared['tree'],capture=hosted['capture'],
+                review_digest=pin,coordinator=result['coordinator_readback'],jobs=hosted['jobs'],steps=hosted['steps'],
+                approval=None,acceptance=None,live_handover=False,dispatch_authorized=False)
+
+
 def run(args):
     require(sys.flags.isolated and sys.flags.dont_write_bytecode)
     root,controls,folder=[Path(p).absolute() for p in (args.sdk,args.state,args.output)]
@@ -145,6 +177,7 @@ def run(args):
          '--ozagia',args.source,args.revision,'--integration-base',args.base,
          '--overview-bundle',args.bundle,'--verify-overview-bundle','--overview-transfer',str(controls),
          ]
+    require(not args.reconcile_sdk or (args.prepare_next and args.completed_pin))
     if args.prepare_next:
         require(args.capture_dir and not args.capture_merged)
     else:
@@ -161,7 +194,10 @@ def run(args):
             with owner(root), capacity_slot(lock,folder,controls,True) as info:
                 guard()
                 require(os.path.samestat(lock.lstat(),info))
-                return completed(args,root,controls,folder,args.completed_pin)
+                summary=completed(args,root,controls,folder,args.completed_pin)
+                if args.reconcile_sdk:
+                    return reconcile(args,root,controls,folder,summary,guard)
+                return summary
         require(key and (not args.capture_merged or args.capture_dir))
         guard=reserve(folder,controls,root)
         wake=None
@@ -234,6 +270,7 @@ if __name__=='__main__':
     for name in ('revision','base','pin'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--reconcile-sdk',nargs=2,metavar=('MERGE_PLAN','MERGE_PIN'))
     parser.add_argument('--prepare-next',action='store_true',help='use the captured revision as the base for a new private candidate')
     parser.add_argument('--capture-dir',help='wait for the reviewed SDK run array before starting the handoff')
     parser.add_argument('--capture-merged',nargs=6,metavar=('HISTORY','PR','HEAD','TREE','BRANCH_CAPTURE','BRANCH_PIN'))

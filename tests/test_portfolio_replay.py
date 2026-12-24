@@ -199,3 +199,45 @@ def test_candidate_checks_are_distinct_and_match(fault):
         media['edition']['record']='e'
     with pytest.raises(PermissionError):
         check_dependents(row)
+
+
+@pytest.mark.parametrize('fault',['none','held','input_pin','already_integrated','candidate','coordinator','evidence','mutation'])
+def test_private_successor_comparison(tmp_path,monkeypatch,fault):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import portfolio_handoff as h, sdk_events
+    from ozagia.core.work_generation import digest
+    assessment=dict(tests=['case'])
+    prepared=dict(candidate='commit',tree='tree',assessment=assessment,local={},coordinator={})
+    event=dict(revision='base',prepared=prepared,portfolio_readers=dict(snapshot='snapshot'))
+    raw=json.dumps(event).encode()
+    (tmp_path/'first.json').write_bytes(raw)
+    args=SimpleNamespace(pin='prior',coordinator=tmp_path,bundle=tmp_path,completed_pin='summary',
+                         reconcile_sdk=('plan','prior' if fault=='input_pin' else 'next'))
+    summary=dict(first_pin=sha256(raw).hexdigest(),first_pid=1,status='review_required',sdk_capture=None,
+                 sdk='merged' if fault=='already_integrated' else None,candidate='commit',evidence_digest=digest({}))
+    def read(root,row,hosted,**kw):
+        assert kw['portfolio'] and hosted[2]=='next'
+        if fault=='held':
+            return dict(row,tracking_comparison=dict(verified=False,reason='missing'))
+        if fault=='mutation':
+            row=dict(row,unexpected=True)
+        candidate=dict(commit='other' if fault=='candidate' else 'commit',tests=1,assessment_digest=digest(assessment))
+        actual=dict(revision='merged',tree='tree',status='matched')
+        integrated=dict(actual,base='base',private_candidate=candidate)
+        checked=dict(actual,verified=True,snapshot='snapshot',capture='capture',review_digest='next',
+                     private_commit='commit',jobs=7,steps=69)
+        returned=dict(actual,assessment_digest=digest(assessment),commit='commit',
+                      hosted_capture='other' if fault=='coordinator' else 'capture')
+        return dict(row,tracking_comparison=dict(verified=True,integration=integrated,hosted=checked),
+                    coordinator_readback=returned)
+    monkeypatch.setattr(sdk_events,'_compare_tracking',read)
+    monkeypatch.setattr(h,'evidence',lambda *args:{'changed':1} if fault=='evidence' else {})
+    def run():
+        return h.reconcile(args,tmp_path,tmp_path,tmp_path,summary,lambda:None)
+    if fault in ('none','held'):
+        row=run()
+        assert row['status']==('matched' if fault=='none' else 'held') and row['acceptance'] is None
+        assert (tmp_path/'first.json').read_bytes()==raw
+    else:
+        with pytest.raises(PermissionError):
+            run()
