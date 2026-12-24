@@ -278,3 +278,61 @@ def test_reviewed_delivery(tmp_path,monkeypatch,mode):
         with pytest.raises(PermissionError):
             event.reviewed_delivery(args,tmp_path)
         assert not hasattr(args,'pin')
+
+
+@pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
+@pytest.mark.parametrize('mode',['idle','transition','paused','expired','unlocked','wrong_tip','changed','busy','timeout'])
+def test_await_watcher_publication(tmp_path,monkeypatch,mode):
+    import fcntl
+    import os
+    import time
+    from ozagia.core import bootstrap_review, sdk_tip
+    from ozagia.integrations.ozma import sdk_events
+    controls=tmp_path/'controls'
+    reserve=tmp_path/'reservation'
+    for d in (controls,reserve):
+        d.mkdir(mode=0o700)
+    runtime='a'*40
+    tip=tmp_path/'tip'
+    tip.write_text('b'*40+'\n')
+    monkeypatch.setattr(sdk_tip,'tracking',lambda _:tip)
+    status=controls/'event-status.json'
+    def pair(path):
+        if mode=='changed':
+            status.write_text('{}')
+        return dict(pins=dict(runtime=runtime),snapshot='s',sdk_tip=dict(tracking=('c' if mode=='wrong_tip' else 'b')*40)),{}
+    from ozagia.core.round_owner import check_lock
+    monkeypatch.setattr(event,'confirm_watcher',lambda path,row:check_lock(
+        path/'event.lock',row['owner_fd'],pid=row['pid']))
+    monkeypatch.setattr(bootstrap_review,'read_pair',pair)
+    with (controls/'event.lock').open('w') as lock:
+        if mode!='unlocked':
+            fcntl.flock(lock,fcntl.LOCK_EX)
+        row=dict(pid=os.getpid(),owner_fd=lock.fileno(),phase='idle',updated_at=time.time(),
+                 next_wake_us=0 if mode=='expired' else time.time_ns()//1000+10000000,
+                 evidence=dict(snapshot='s',runtime=runtime,dispatch_authorized=False,approval=None))
+        status.write_text(json.dumps(row))
+        if mode=='paused':
+            (controls/'PAUSE').touch()
+        if mode in ('transition','timeout'):
+            status.write_text(json.dumps(dict(phase='running')))
+            old=event.load
+            def load(path):
+                raw=old(path)
+                if mode=='transition' and b'running' in raw:
+                    status.write_text(json.dumps(row))
+                    (controls/'wakeup').touch()
+                return raw
+            monkeypatch.setattr(event,'load',load)
+        def run():
+            return event.await_publication(controls,reserve,runtime,timeout=.3 if mode=='timeout' else 5)
+        if mode in ('idle','transition'):
+            result=run()
+            assert result['watcher']==os.getpid() and result['revision']=='b'*40
+            assert not result['dispatch_authorized'] and not list(reserve.iterdir())
+        elif mode=='busy':
+            with sdk_events.owner(reserve),pytest.raises(ValueError):
+                run()
+        else:
+            with pytest.raises(RuntimeError if mode=='unlocked' else PermissionError):
+                run()

@@ -216,10 +216,18 @@ def run(args):
     require(root!=folder and root not in folder.parents and folder not in root.parents)
     require(args.os_ci[1]=='push')
     key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
+    if getattr(args,'on_publication',None):
+        from . import portfolio_event
+        require(args.initialize and args.reviewed_history and not args.completed_pin and key)
+        publication=portfolio_event.await_publication(controls,Path(args.review).absolute(),args.on_publication)
+    else:
+        publication=None
     if getattr(args,'reviewed_history',None):
         from . import portfolio_event
         require(args.capture_dir and not (args.plan or args.pin or args.capture_merged))
         portfolio_event.reviewed_delivery(args,controls)
+        if publication:
+            require(parse(load(Path(args.plan)))['revision']==publication['revision'])
     cmd=[sys.executable,'-IB','-m','ozagia.check','--sdk-roles','--watch','--once','--heavy-lock',args.lock,
          '--prepare-storage','--local-review','--review-dir',args.review,'--coordinator-checkout',args.coordinator,
          '--portfolio-readers',str(controls.parent),'--schema-readers',args.packages,
@@ -300,6 +308,9 @@ def run(args):
             if args.capture_dir:
                 from . import portfolio_event
                 wake=portfolio_event.wait(args,root,controls,folder,guard)
+                if publication:
+                    require(wake['snapshot']==publication['snapshot'] and wake['revision']==publication['revision'])
+                    wake['publication']=publication
                 retain(folder,'wake.json',json.dumps(wake,sort_keys=True).encode(),guard)
         def snapshot(raw):
             return evidence(root,Path(args.bundle),Path(args.coordinator),
@@ -369,6 +380,7 @@ if __name__=='__main__':
     for name in ('revision','base'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--on-publication',metavar='RUNTIME',help='wait for the pinned watcher to publish an idle portfolio')
     parser.add_argument('--initialize',action='store_true',help='populate an empty private review directory from the pinned portfolio SDK')
     parser.add_argument('--follow-review',help='wait up to one hour for a separately supplied successor review')
     parser.add_argument('--reconcile-sdk',nargs=2,metavar=('MERGE_PLAN','MERGE_PIN'))
