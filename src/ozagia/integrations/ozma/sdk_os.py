@@ -239,7 +239,7 @@ def missing_inventory(row,revision):
             and re.fullmatch('[0-9a-f]{64}',diagnostic['output_sha256']))
 
 
-def recover_inventory(checkout,sdk,folder,controls,report,pin,lock,coordinates):
+def recover_inventory(checkout,sdk,folder,controls,report,pin,lock,coordinates,*,checkpoint=None):
     """Reconcile a separately journaled OS test attempt without entering the SDK writer."""
     import json
     from ozagia.core.bootstrap_review import read_record
@@ -257,6 +257,8 @@ def recover_inventory(checkout,sdk,folder,controls,report,pin,lock,coordinates):
     require(re.fullmatch('[0-9a-f]{64}',snapshot) and folder.is_relative_to(sdk/'.ozagia/sdk-events'))
     from .sdk_self_check import pinned_report
     def active():
+        if checkpoint is not None:
+            checkpoint()
         require(not any(os.path.lexists(d/n) for d in (controls,controls.parent,report.parent) for n in ('STOP','PAUSE')))
     raw,stable=pinned_report(report,pin,active)
     data=parse(raw)
@@ -269,8 +271,10 @@ def recover_inventory(checkout,sdk,folder,controls,report,pin,lock,coordinates):
     require(row['interrupted']==[] and checks['sdk_integration']['status']=='matched')
     missing_inventory(row,revision)
     state=folder.parent
-    require(state.parent==sdk/'.ozagia/sdk-events' and re.fullmatch('[0-9a-f]{64}',state.name))
-    dirs=(folder,state,controls,controls.parent,report.parent,checkout,sdk)
+    require(state.parent==sdk/'.ozagia/sdk-events' and state.name==digest(str(sdk)))
+    require(snapshot==digest([str(sdk),revision,checks['files']]))
+    require(set(c[1] for c in coordinates)==set(checks['os_runs']) and len(coordinates)==len(checks['os_runs']))
+    dirs=(folder,state,controls,controls.parent,report.parent,checkout,sdk,sdk.parent)
     ids={d:d.lstat() for d in dirs}
     def guard():
         for d,identity in ids.items():
@@ -367,7 +371,8 @@ def reconcile_inventory(merged,receipt):
             and local['revision']==prior['revision'] and local['sdk_revision']==checks['revision']
             and local['archive']==prior['archive'] and local['host_lease'] is None
             and local['tests']==sorted(TESTS+HANDOFF_TESTS) and not local['interrupted']
-            and local['dispatch_authorized'] is False and local['acceptance'] is None)
+            and local['dispatch_authorized'] is False and local['acceptance'] is None
+            and local.get('approval') is None and local['live_handover'] is False)
     holds=dict(dependent['holds'])
     require(holds.pop('ozmaos')['status']=='held')
     runs=dict(checks['os_runs'])
@@ -384,6 +389,62 @@ def reconcile_inventory(merged,receipt):
     return dict(merged,dependents=dict(dependent,status='held' if holds else 'passed',holds=holds,
                 checks=dict(checks,ozmaos=local,os_runs=runs),os_recovery=dict(
                     source=receipt['source'],original=prior,replacement=local['record'])))
+
+
+def resume_inventory(merged,targets,coordinates,controls,lock,checkpoint):
+    """Retain a failed observation before any disposable replacement is admitted."""
+    import json
+    import subprocess
+    from .portfolio_handoff import retain
+    from .sdk_self_check import pinned_report
+    from .merge_dependents import pinned
+    from ozagia.core.consumer_intake import parse,load
+
+    try:
+        sdk,check_sdk=pinned(targets[0])
+        checkout,check_os=pinned(targets[2])
+        checks=merged['dependents']['checks']
+        prior=checks['ozmaos']
+        missing_inventory(prior,checks['revision'])
+        require(merged['integration']=='matched' and merged['local_tests']['status']=='matched'
+                and merged['overview_transfer']['vacant'] is True and not prior['interrupted']
+                and checks['sdk_integration']['status']=='matched')
+        require(targets[0][1]==checks['revision'] and targets[2][1]==HANDOFF_REVISION)
+        base=sdk.parent
+        identity=base.lstat()
+        def guard():
+            checkpoint()
+            check_sdk()
+            check_os()
+            require(base.resolve(strict=True)==base and os.path.samestat(base.lstat(),identity)
+                    and base.stat().st_uid==os.geteuid() and not base.stat().st_mode&0o077)
+            require(not any(os.path.lexists(base/n) for n in ('STOP','PAUSE')))
+        guard()
+        key=prior['record']
+        require(re.fullmatch('[0-9a-f]{64}',key))
+        snapshot=digest([str(sdk),checks['revision'],checks['files']])
+        folder=sdk/'.ozagia/sdk-events'/digest(str(sdk))/('generated-'+snapshot)
+        source=base/('held-os-'+key+'.json')
+        if not os.path.lexists(source):
+            pin=retain(base,source.name,json.dumps(merged,sort_keys=True).encode(),guard)
+        else:
+            record=base/('os-recovery-'+key)/'source.json'
+            require(record.resolve(strict=True)==record)
+            pin=parse(load(record))['pin']
+        guard()
+        raw,stable=pinned_report(source,pin,guard)
+        saved=parse(raw)
+        previous=saved['dependents']['checks']
+        require(saved['merge']==merged['merge'] and saved['tree']==merged['tree']
+                and previous['record']==checks['record'] and previous['sdk_integration']==checks['sdk_integration']
+                and dict(previous['ozmaos'],reused=prior['reused'])==prior)
+        stable()
+        receipt=recover_inventory(checkout,sdk,folder,controls,source,pin,lock,coordinates,checkpoint=guard)
+        stable()
+        return reconcile_inventory(merged,receipt)
+    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError) as exc:
+        checkpoint()
+        return dict(merged,os_recovery_hold=type(exc).__name__)
 
 
 if __name__=='__main__':

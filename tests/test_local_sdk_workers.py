@@ -1900,3 +1900,54 @@ def test_reconciled_os_keeps_other_holds(fault):
     else:
         with pytest.raises(PermissionError):
             m.reconcile_inventory(merged,receipt)
+
+
+@pytest.mark.parametrize('mode',['first','restart','mismatch','pause','partial','reported'])
+def test_os_recovery_pins_original_before_replacement(tmp_path,monkeypatch,mode):
+    from ozagia.integrations.ozma import sdk_os as m,merge_dependents
+    from types import SimpleNamespace
+    from hashlib import sha256
+    import json
+    tmp_path.chmod(0o700)
+    sdk=tmp_path/'sdk'
+    sdk.mkdir()
+    os_root=tmp_path/'os'
+    os_root.mkdir()
+    diagnostic=m.failure_summary(SimpleNamespace(stdout=b'no inventory',returncode=101),handoff=True)
+    prior=dict(status='held',reason='OS test inventory incomplete',record='a'*64,revision=m.HANDOFF_REVISION,
+               sdk_revision='sdk',archive=m.ARCHIVES[m.HANDOFF_REVISION],host_lease=None,acceptance=None,
+               dispatch_authorized=False,live_handover=False,diagnostic=diagnostic,reused=False,interrupted=[])
+    checks=dict(ozmaos=prior,revision='sdk',record='b'*64,files={},sdk_integration=dict(status='matched'))
+    merged=dict(integration='matched',merge='rev',tree='tree',dependents=dict(checks=checks),
+                local_tests=dict(status='matched'),overview_transfer=dict(vacant=True))
+    targets=((sdk,'sdk'),None,(os_root,m.HANDOFF_REVISION))
+    monkeypatch.setattr(merge_dependents,'pinned',lambda target:(target[0],lambda:None))
+    calls=[]
+    def recover(checkout,root,folder,controls,source,pin,lock,coordinates,*,checkpoint):
+        checkpoint()
+        assert sha256(source.read_bytes()).hexdigest()==pin
+        calls.append(pin)
+        if len(calls)==1 and mode!='partial':
+            output=tmp_path/('os-recovery-'+prior['record'])
+            output.mkdir()
+            (output/'source.json').write_text(json.dumps(dict(pin=pin)))
+        return dict(pin=pin)
+    monkeypatch.setattr(m,'recover_inventory',recover)
+    monkeypatch.setattr(m,'reconcile_inventory',lambda row,receipt:receipt)
+    def run():return m.resume_inventory(merged,targets,[],tmp_path,tmp_path/'lock',lambda:None)
+    if mode=='pause':
+        (tmp_path/'PAUSE').touch()
+    if mode=='reported':
+        diagnostic['passed_count']=1
+    if mode in ('pause','reported'):
+        assert 'os_recovery_hold' in run() and not calls
+        return
+    original=run()
+    assert len(calls)==1
+    prior['reused']=True
+    if mode=='mismatch':
+        merged['merge']='different'
+    if mode in ('partial','mismatch'):
+        assert 'os_recovery_hold' in run() and len(calls)==1
+    elif mode=='restart':
+        assert run()==original and calls==[original['pin']]*2

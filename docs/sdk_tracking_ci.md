@@ -922,3 +922,11 @@ keeps a separate recovery journal beside the SDK checkout and prints the
 reconciled report. Original evidence and all unrelated holds are retained.
 A missing result after replacement requires inspection. A recorded test
 failure is ineligible. No hosted workflow is retried.
+
+
+`supervised_ref --recover-os` opts into the same bounded recovery after a
+matched merge, local tests and vacant overview transfer. It retains the
+original report in the dedicated observer directory, releases the initial
+capacity slot and checks out no new SDK work. A subsequent replay compares
+the original and replacement journals; a conflicting or incomplete source
+stays held. Inspect `dependents.os_recovery` for both record identities.
