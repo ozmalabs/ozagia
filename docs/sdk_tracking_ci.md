@@ -203,12 +203,16 @@ does not exercise runtime consumers or supply G07 observations.
 Use `--portfolio-readers PORTFOLIO` with SDK watch or events to select
 offline comparisons from a confirmed portfolio publication. The listener
 checks graph and queue bindings, traces outstanding prerequisites and ranks
-the supported C0–C3 and G08 candidates by affected task count, breaking
+the supported C0–C3, D0.1, Q1 and G08 candidates by affected task count, breaking
 ties by task ID. It reads pinned Git objects at the graph revision. Queue
 descriptions never become commands. G07 and Studio are outside this scope.
 
-Supply `--schema-readers PACKAGES` for C0–C3. Without the pinned packages
-the listener holds these comparisons and can still run both G08 checks.
+Supply `--schema-readers PACKAGES` for C0–C3 and D0.1. Without the pinned
+packages the listener can still run both G08 checks and the 18 Q1 matrix
+validator tests. Q1 does not establish provider or native qualification.
+D0.1 runs 20 storage and OzmaFS tests. Its expiry validation depends on
+the pinned `rfc3339-validator` and `six` modules. Missing or changed format
+dependencies hold only D0.1.
 C2 requires the host Gio bindings and two pinned example files in its
 read-only sandbox. A skipped test holds that suite. Inspect
 `portfolio_readers.ranked`, `checks` and `held`; a changed or unconfirmed
