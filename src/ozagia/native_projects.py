@@ -21,6 +21,9 @@ from ozagia.project_backlog import _safe
 from ozagia.project_work_owner import approve_project_work_change, preview_project_work_change
 
 
+from . import native_journeys as journeys
+
+
 def project_view(root: Path, project_id: str) -> dict:
     """Inspect one active registration at the trusted local registry root."""
     return planning_view(root, project_id, group_by="state")
@@ -416,6 +419,7 @@ class _Board:
         self._origin = "board"
         self._demo = False
         self._bulk = None
+        self._journey = self._node = None
         self._acceptance = None
 
     def _read(self):
@@ -530,6 +534,11 @@ class _Board:
         if self._selected not in cards:
             raise ValueError("Work is no longer visible; return to the board")
         card = cards[self._selected]
+        if self._page == 'journey':
+            graph = journeys.requirements(state, self._selected)[self._journey[0]]
+            if graph.revision != self._journey[1]:
+                raise ValueError('Journey revision changed')
+            return journeys.page(graph, self._node, _row)
         row = next(r for r in board["rows"] if r["id"] == self._selected)
         title = f"{mode} · {row['label']} · {self._selected}"
         if self._page == "history":
@@ -677,6 +686,9 @@ class _Board:
                 for task in targets:
                     if task in cards:
                         rows.append(_row(f'inspect:{task}', f'Inspect {relation}: {task}', cards[task]['title']))
+            for graph in journeys.requirements(state, self._selected).values():
+                rows.append(_row(f'journey:{graph.id}:{graph.revision}', 'User journey · ' + graph.title,
+                                 f'{len(graph.actors)} actors · {len(graph.nodes)} states · {len(graph.edges)} transitions'))
         return {"title": title, "rows": rows, "show_details": True}
 
     def submit(self, value):
@@ -762,8 +774,21 @@ class _Board:
                 self._page = row_id
             else:
                 self._settings, self._page = replace(self._settings, group=row_id), 'board'
+        elif self._page == 'journey':
+            if row_id == 'overview':
+                self._node = None
+            elif row_id.startswith('node:'):
+                self._node = row_id[5:]
+            else:
+                graph = journeys.requirements(self._read()[2], self._selected)[self._journey[0]]
+                if graph.revision != self._journey[1]:
+                    raise ValueError('Journey revision changed')
+                self._node = graph.edges[row_id[5:]]['target']
         elif self._page == "card":
-            if row_id == 'reopen' and self._demo:
+            if row_id.startswith('journey:'):
+                self._journey = row_id.split(':')[1:]
+                self._node, self._page = None, 'journey'
+            elif row_id == 'reopen' and self._demo:
                 self._acceptance = self._acceptance.reopen()
                 self._page = 'done'
             elif row_id in ("history", "done"):
@@ -882,7 +907,12 @@ class _Board:
         if self._page == "board":
             return None
         self._preview = None
-        if self._page == 'bulk':
+        if self._page == 'journey':
+            if self._node is not None:
+                self._node = None
+            else:
+                self._page = 'card'
+        elif self._page == 'bulk':
             self._bulk = None
             self._page = 'board'
         elif self._page == 'views':
@@ -927,6 +957,7 @@ def demo_controller(stack: contextlib.ExitStack, *, preferences: Path | None = N
     board = _Board(_seed(stack), "launch", "state", "", None)
     access.grant(board._root, *_APPROVER, "launch", "approver", actor="local-operator")
     board._acceptance = _demo_acceptance(board._root, seed=True)
+    journeys.define(board._acceptance, 'release', journeys.example())
     board._demo = True
     board._views = views
     return board

@@ -44,6 +44,10 @@ The [cycle 17 suite](../results/native-workspace-seventeenth.md) took 28m29s loc
 
 ## Proposed operating model
 
+### Requirements can describe machine users
+
+A [user journey](../results/native-journey-requirements.md) is a directed graph of expected behavior with explicit actors on transitions. Agents, devices, services and people can participate together or independently. Keep it distinct from the execution DAG: model loops and adverse outcomes as bounded scenarios. Pin test observations to the journey revision and candidate. Display unobserved branches and unmet expectations separately. A participant usability study measures human interaction; machine journeys need protocol, identity, state, timing and side-effect checks. Neither form of evidence substitutes for the other.
+
 ### One plan for each immutable candidate
 
 1. Accept a manual request, push, change proposal, scheduled run, dependency update or merge candidate. Deduplicate provider deliveries. Resolve an authorized immutable source snapshot before scheduling. For local dirty work, retain a private snapshot digest and label it ineligible for protected publication.
