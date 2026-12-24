@@ -81,16 +81,18 @@ def follow(source, revision, base, sdk, manifest, report, pin, folder, controls,
 
             work = Worklist(state, snapshot, allocate, require_journal=True, check_owner=current)
             parent = work.add('ozma-sdk', 'reconciled-catalog', [pin], lambda: row)
-            work.execute()
+            previous = load(state / 'result.json')
+            if parent not in work.results:
+                require(previous is None)
+                work.execute()
             require(work.results[parent] == row)
             local = sdk_self_check.follow(work, parent, merged, current, (source, revision, base),
-                                          bundle_dir=bundle)
+                                          bundle_dir=bundle, replay_only=previous is not None)
             require(local['counts']['failed'] == local['counts']['error'] == 0)
             if local['overview']['status'] == 'current':
                 require(local['status'] == 'passed' and not local['skipped'])
                 return dict(status='current', local=local, dispatch_authorized=False, approval=None)
             require(local['overview_bundle']['status'] == 'review_required')
-            previous = load(state / 'result.json')
             saved = parse(previous) if previous is not None else None
             if saved is not None:
                 require(local['reused'] and local == dict(saved['ozagia'], reused=True,
