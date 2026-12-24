@@ -161,3 +161,41 @@ def test_replay_metadata_is_checked_before_comparison(fault):
         event['prepared']['local']['reused']=1
     with pytest.raises(PermissionError):
         normalized(event,fault!='false_replay')
+
+
+@pytest.mark.parametrize('fault',['none','base','record','lease','controller','os','held','same'])
+def test_candidate_checks_are_distinct_and_match(fault):
+    import copy
+    from ozagia.integrations.ozma.portfolio_replay import check_dependents
+    def passed(record):
+        return dict(status='passed',record=record)
+    consumer=dict(revision='candidate',audit=dict(vacant=True),phases={'finish':'release'})
+    row=dict(revision='base',media=dict(passed('m'),revision='base',controller='one',
+             delivery=passed('d'),edition=passed('e')),ozmaos=dict(passed('os'),sdk_revision='base',tests=['case']),
+             consumer=consumer,prepared=dict(candidate='candidate',local=dict(record='parent',consumer=consumer)))
+    downstream=row['candidate_checks']=dict(revision='candidate',record='parent',acceptance=None,
+        dispatch_authorized=False,media=copy.deepcopy(row['media']),ozmaos=copy.deepcopy(row['ozmaos']))
+    media,system=downstream['media'],downstream['ozmaos']
+    media['revision']=system['sdk_revision']='candidate'
+    for part in (media,media['delivery'],media['edition'],system):
+        part['record']+='2'
+    if fault=='none':
+        check_dependents(row)
+        assert media['record']=='m2'
+        return
+    if fault=='base':
+        system['sdk_revision']='base'
+    elif fault=='record':
+        downstream['record']='other'
+    elif fault=='lease':
+        consumer['audit']['vacant']=False
+    elif fault=='controller':
+        media['controller']='other'
+    elif fault=='os':
+        system['tests']=[]
+    elif fault=='held':
+        media['delivery']['status']='held'
+    else:
+        media['edition']['record']='e'
+    with pytest.raises(PermissionError):
+        check_dependents(row)
