@@ -38,7 +38,10 @@ def compare(root, manifest, pin):
         return inputs.parse(raw)
 
     data = load(manifest)
-    require(digest(data) == pin and data["schema"] == "org.ozagia.sdk-storage-history/1")
+    require(digest(data) == pin and data["schema"] in (
+        "org.ozagia.sdk-storage-history/1", "org.ozagia.sdk-storage-history/2"
+    ))
+    paired = data["schema"] == "org.ozagia.sdk-storage-history/2"
     rows = data["rows"]
     require(type(rows) is list and 0 < len(rows) <= 32)
     previous = None
@@ -88,11 +91,23 @@ def compare(root, manifest, pin):
         evidence = ci.inspect(capture, tracking=rev, plan=plan, pin=row["review_pin"])
         require(evidence["verified"] is True and runs.isdisjoint(evidence["runs"]))
         runs.update(evidence["runs"])
+        extra = {}
+        if paired:
+            from .sdk_branch_inventory import inventory
+
+            require(git(root, 'show', '-s', '--format=%H %P %T', row['headRefOid']).decode().split()
+                    == [row['headRefOid'], base, row['headTree']])
+            capture = load(folder / f"sdk{number}-premerge.json")
+            require(digest(capture) == row['branch_pin'])
+            checks = inventory(capture, row['headRefOid'], row['headRefName'])
+            require(runs.isdisjoint(checks['runs']))
+            runs.update(checks['runs'])
+            extra['branch_checks'] = checks
         numbers.add(number)
         previous = rev
         results.append(
             dict(
-                number=number, base=base, head=row["headRefOid"], tree=row["headTree"], ci=evidence
+                number=number, base=base, head=row["headRefOid"], tree=row["headTree"], ci=evidence, **extra
             )
         )
     for path, raw in saved.items():
@@ -103,8 +118,8 @@ def compare(root, manifest, pin):
         manifest=pin,
         deliveries=results,
         runs=len(runs),
-        jobs=sum(x["ci"]["jobs"] for x in results),
-        steps=sum(x["ci"]["steps"] for x in results),
+        jobs=sum(x["ci"]["jobs"] + x.get('branch_checks', {}).get('jobs', 0) for x in results),
+        steps=sum(x["ci"]["steps"] + x.get('branch_checks', {}).get('steps', 0) for x in results),
         approval=None,
         acceptance=None,
         live_handover=False,

@@ -4,7 +4,8 @@ from ozagia.integrations.ozma import sdk_history_check as history
 
 
 @pytest.mark.parametrize(
-    "fault", ["ok", "tree", "extra", "pin", "branch", "gap", "repeat", "drift", "pause", "partial"]
+    "fault", ["ok", "tree", "extra", "pin", "branch", "gap", "repeat", "drift", "pause", "partial",
+              "paired", "paired_tree", "paired_pin", "paired_repeat"]
 )
 def test_history(tmp_path, monkeypatch, fault):
     rows = []
@@ -35,10 +36,23 @@ def test_history(tmp_path, monkeypatch, fault):
     if fault == "pause":
         (tmp_path / "STOP").touch()
     data = dict(schema="org.ozagia.sdk-storage-history/1", rows=rows)
+    if fault.startswith('paired'):
+        from ozagia.integrations.ozma import sdk_branch_inventory as branch
+        data['schema'] = 'org.ozagia.sdk-storage-history/2'
+        for row in rows:
+            n = row['number']
+            row.update(headRefName='dev/example',headRefOid=str(n+3)*40,
+                       branch_pin='wrong' if fault=='paired_pin' else history.digest([n]))
+            (tmp_path/f'sdk{n}-premerge.json').write_text(json.dumps([n]))
+        monkeypatch.setattr(branch, 'inventory', lambda capture, *args: dict(
+            runs=[1 if fault=='paired_repeat' else 100+capture[0]], jobs=12, steps=122))
     manifest.write_text(json.dumps(data))
 
     def git(root, command, *args):
         if command == "show":
+            if args[-2] == '--format=%H %P %T':
+                item = rows[int(args[-1][0])-4]
+                return ' '.join([args[-1], item['baseRefOid'], 'bad' if fault=='paired_tree' else item['headTree']]).encode()
             return (
                 rows[int(args[-1][0]) - 1]["baseRefOid"]
                 + " "
@@ -62,7 +76,10 @@ def test_history(tmp_path, monkeypatch, fault):
             tmp_path, manifest, "wrong" if fault == "pin" else history.digest(data)
         )
 
-    if fault == "ok":
+    if fault == 'paired':
+        result = compare()
+        assert result['steps']==382 and result['jobs']==38 and not result['live_handover']
+    elif fault == "ok":
         result = compare()
         assert result["steps"] == 138 and result["approval"] is None and not result["live_handover"]
     else:
