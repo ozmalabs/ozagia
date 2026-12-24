@@ -13,12 +13,15 @@ import tempfile
 
 from ozagia.core.consumer_intake import unique
 from ozagia.core.migration_delivery import original
-from . import merge_tests, overview_bundle, overview_verifier, sdk_events
+from . import merge_route, merge_tests, overview_bundle, overview_verifier, sdk_events
 from .local_authority import require
 from .sdk_self_check import pinned_report
 
 
-def verify(root, report, pin, folder, checkpoint, *, replay=None):
+ROUTE = 'tests/test_harness_native.py::test_bootstrap_b4_mr1_cli'
+
+
+def verify(root, report, pin, folder, checkpoint, *, replay=None, route_manifest=None):
     root, report, folder = [Path(p).absolute() for p in (root, report, folder)]
     require(root.name == 'ozagia' and folder not in root.parents and root not in folder.parents
             and root != folder and all(p.resolve(strict=True) == p for p in (root, folder, report)))
@@ -42,13 +45,16 @@ def verify(root, report, pin, folder, checkpoint, *, replay=None):
         require(all(re.fullmatch('[0-9a-f]{40}', v) for v in (base, head, commit)) and base != head)
         require(re.fullmatch('[0-9a-f]{64}', repair['product']))
         name = head + '-' + repair['product'] + '.bundle'
+        skipped = row['skipped']
+        require(skipped == [] or (skipped == [ROUTE] and (route_manifest or replay)))
+        require(route_manifest is None or (skipped == [ROUTE] and replay is None))
         require(repair['bundle'] == name and repair['ref'] == overview_bundle.REF
                 and repair['status'] == 'review_required' and repair['base'] == head
                 and repair['published'] is False and repair['approval'] is None
                 and repair['rehearsal'] == row['overview_verification']
                 and repair['tree'] == repair['rehearsal']['candidate_tree']
-                and row['counts'] == dict(passed=row['total'], failed=0, error=0, skipped=0)
-                and not row['unreported'] and not row['skipped'])
+                and row['counts'] == dict(passed=row['total']-len(skipped), failed=0, error=0, skipped=len(skipped))
+                and not row['unreported'])
         bundle, check_bundle = pinned_report(folder / name, repair['sha256'], guard)
         require(len(bundle) <= 1048576)
 
@@ -83,14 +89,21 @@ def verify(root, report, pin, folder, checkpoint, *, replay=None):
             require(compare['product'] == repair['product'] and compare['tree'] == repair['tree'])
             git('checkout', '-q', '--detach', commit)
             if replay is None:
+                if route_manifest is not None:
+                    extra, check_route = merge_route.prepare(route_manifest, work, current)
+                    env.update(extra)
                 output = subprocess.check_output([sys.executable, '-IB', '-m', 'ozagia.check', '--root', str(repo),
                     '--integrated', '--integration-base', base, '--json', '--python', sys.executable],
                     cwd=work, env=env, timeout=350, stderr=subprocess.PIPE)
+                if route_manifest is not None:
+                    check_route()
             else:
                 output, recheck = pinned_report(*replay, current)
                 recheck()
             require(git('rev-parse', 'HEAD').decode().strip() == commit and not git('status', '--porcelain'))
-            suite = merge_tests.inventory(json.loads(output, object_pairs_hook=unique), base, commit)
+            document = json.loads(output, object_pairs_hook=unique)
+            suite = merge_tests.inventory(document, base, commit)
+            require(not skipped or ROUTE in {t['nodeid'] for t in document['tests']})
             require(all(suite[k] == row[k] for k in ('inventory', 'total', 'selected', 'reported')))
             if replay is not None:
                 recheck()
@@ -101,7 +114,7 @@ def verify(root, report, pin, folder, checkpoint, *, replay=None):
                         published=False, live_handover=False)
 
 
-def follow(root, event, folder, checkpoint):
+def follow(root, event, folder, checkpoint, *, route_manifest=None):
     """Run once per reviewed source and repair pair, then replay the pinned inventory."""
     from ozagia.core.consumer_intake import load
     from ozagia.core.work_generation import digest
@@ -110,8 +123,9 @@ def follow(root, event, folder, checkpoint):
     row = event['ozagia']
     repair = row['overview_bundle']
     require(repair['status'] == 'review_required')
+    require(row['skipped'] == ([ROUTE] if route_manifest else []))
     key = digest([row['base'], row['revision'], row['inventory'], repair['sha256'],
-                  sha256(Path(__file__).read_bytes()).hexdigest()])
+                  sha256(Path(__file__).read_bytes()).hexdigest(), merge_route.PIN if route_manifest else None])
     marker = folder / (key + '.integration.json')
     checkpoint()
     with sdk_events.owner(folder):
@@ -132,7 +146,8 @@ def follow(root, event, folder, checkpoint):
             pin = saved.decode()
             require(re.fullmatch('[a-f0-9]{64}', pin))
             replay = folder / (pin + '-tests.json'), pin
-    result = verify(root, folder / filename, sha256(raw).hexdigest(), folder, checkpoint, replay=replay)
+    options = dict(route_manifest=route_manifest) if route_manifest and replay is None else {}
+    result = verify(root, folder / filename, sha256(raw).hexdigest(), folder, checkpoint, replay=replay, **options)
     checkpoint()
     with sdk_events.owner(folder):
         require(not any(os.path.lexists(folder / n) for n in ('STOP', 'PAUSE')))
@@ -155,6 +170,7 @@ if __name__ == '__main__':
     for key in ('root', 'report', 'pin', 'folder', 'lock', 'controls'):
         parser.add_argument(key, type=str)
     parser.add_argument('--replay', nargs=2)
+    parser.add_argument('--route-manifest')
     args = parser.parse_args()
     controls = Path(args.controls).absolute()
     with Path(args.lock).open('rb') as lock:
@@ -167,4 +183,5 @@ if __name__ == '__main__':
                     and os.path.samestat(identity, controls.lstat())
                     and not any(os.path.lexists(controls / k) for k in ('STOP', 'PAUSE')))
 
-        print(json.dumps(verify(args.root, args.report, args.pin, args.folder, check, replay=args.replay)))
+        print(json.dumps(verify(args.root, args.report, args.pin, args.folder, check, replay=args.replay,
+                                route_manifest=args.route_manifest)))

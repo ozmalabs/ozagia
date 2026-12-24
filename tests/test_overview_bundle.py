@@ -126,11 +126,11 @@ def verify_integration(root, dest, ancestor, preview, repair, monkeypatch):
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize('fault', ['none', 'interrupted', 'changed', 'paused'])
+@pytest.mark.parametrize('fault', ['none', 'interrupted', 'changed', 'paused', 'route', 'skip'])
 def test_watched_overview_reservation(tmp_path, monkeypatch, fault):
     folder = tmp_path / 'bundle'
     folder.mkdir(mode=0o700)
-    event = dict(ozagia=dict(base='a'*40, revision='b'*40, inventory='c'*64,
+    event = dict(ozagia=dict(base='a'*40, revision='b'*40, inventory='c'*64, skipped=[],
                             overview_bundle=dict(status='review_required', sha256='d'*64)))
     calls = []
     pin = 'e' * 64
@@ -145,6 +145,12 @@ def test_watched_overview_reservation(tmp_path, monkeypatch, fault):
 
     monkeypatch.setattr(integration, 'verify', verify)
     args = (tmp_path / 'ozagia', event, folder, lambda: None)
+    if fault in ('route', 'skip'):
+        event['ozagia']['skipped'] = [integration.ROUTE if fault == 'route' else 'other']
+        with pytest.raises(PermissionError):
+            integration.follow(*args)
+        assert not calls and not list(folder.iterdir())
+        return
     if fault == 'interrupted':
         with pytest.raises(TimeoutError):
             integration.follow(*args)

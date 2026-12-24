@@ -189,6 +189,10 @@ source range, test inventory, bundle and verifier. A completed reservation
 replays the saved test report; an interrupted reservation stays held for
 inspection. The original checkout still has drift, so its self-check remains
 held even when `overview_integration.status` is `matched`.
+If the original range skipped only `test_bootstrap_b4_mr1_cli`, supply
+`--overview-route-manifest PATH` on watch or `--route-manifest PATH` on
+the standalone verifier. The repaired run must pass the entire original
+inventory, including B4, using the reviewed offline inputs described above.
 
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a

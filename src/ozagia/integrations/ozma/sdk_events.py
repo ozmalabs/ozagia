@@ -59,6 +59,8 @@ def _listener_sources():
             sdk_self_check.overview_verifier,
             sdk_self_check.overview_bundle,
             overview_integration,
+            overview_integration.merge_route,
+            overview_integration.merge_tests,
             sdk_lease_comparison,
             sdk_aperture,
             sdk_schema_readers,
@@ -1184,6 +1186,7 @@ def _watch(
     repair_revision=None,
     bundle_dir=None,
     verify_bundle=False,
+    overview_route=None,
     lease_comparison=False,
     g08=False,
     schema_packages=None,
@@ -1197,6 +1200,7 @@ def _watch(
     require(not portfolio_tracking or compare_tracking)
     require(not wait_publication or (once and discover and hosted))
     require(not verify_bundle or (bundle_dir and ozagia and heavy_lock))
+    require(overview_route is None or verify_bundle)
     binding = None
     if heavy_lock is not None:
         path = Path(heavy_lock).absolute()
@@ -1372,7 +1376,7 @@ def _watch(
 
                                     try:
                                         result['overview_integration'] = overview_integration.follow(
-                                            ozagia[0], result, bundle_dir, current_bundle)
+                                            ozagia[0], result, bundle_dir, current_bundle, route_manifest=overview_route)
                                     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                                         result['overview_integration'] = dict(status='held', reason=type(exc).__name__,
                                                                               acceptance=None, published=False)
