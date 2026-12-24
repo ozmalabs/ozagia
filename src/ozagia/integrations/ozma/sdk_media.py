@@ -397,7 +397,7 @@ def gateway_product(name,text,patch):
     return result
 
 
-def gateway_follow(controller,packet,output,controls,lock,comparison,pin):
+def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provider=None):
     """Run once after a completed SDK comparison, keeping controller publication held."""
     from ozagia.core.consumer_intake import parse,load
     from ozagia.core.controller_hls import __file__ as runner
@@ -468,6 +468,14 @@ def gateway_follow(controller,packet,output,controls,lock,comparison,pin):
         if parent not in work.results:
             work.execute()
         require(parent in work.results and work.results[parent]['sdk']==summary['sdk'])
+        extra={}
+        if provider:
+            from . import sdk_os
+            try:
+                current()
+                extra['provider']=sdk_os.provider_follow(work,parent,event,summary,*provider,current)
+            except (OSError,ValueError,subprocess.SubprocessError):
+                extra['provider']=dict(status='held',reason='native provider unavailable',host_lease=None)
         key=_selection(work,'ozma-controller','gateway-rehearsal',inputs,
                        lambda:gateway(controller,packet,output,current),parent,current)
         reused=key in work.results
@@ -479,7 +487,7 @@ def gateway_follow(controller,packet,output,controls,lock,comparison,pin):
         require(result['patch']==GATEWAY_PATCH and result['tests']==20 and result['integrated'] is False
                 and result['ownership']['paths_with_one_owner']==963 and result['callback']['pass'] is True
                 and result['publication']=='awaiting_contributor' and not result['dispatch_authorized'])
-        return dict(result,record=key,reused=reused,parent=parent,sdk=summary['sdk'])
+        return dict(result,record=key,reused=reused,parent=parent,sdk=summary['sdk'],**extra)
 
 
 if __name__=='__main__':
@@ -488,5 +496,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=gateway_follow.__doc__)
     for field in ('controller','packet','output','controls','lock','comparison','pin'):
         parser.add_argument(field)
+    parser.add_argument('--provider',nargs=2,metavar=('OS','SDK'))
     require(sys.flags.isolated and sys.flags.dont_write_bytecode)
     print(json.dumps(gateway_follow(**vars(parser.parse_args())),sort_keys=True))

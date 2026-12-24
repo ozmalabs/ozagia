@@ -144,3 +144,81 @@ def follow(work, parent, revision, current, checkout, *, expected=None):
     )
     require(result["revision"] == tip)
     return dict(result, record=key, reused=not executed, interrupted=interrupted)
+
+
+PROVIDER_SDK='c7c514af70a17c8a1e96d73f945abc1022a2d6ee'
+PROVIDER_ARCHIVE='b8d0694e1f2422331f9d23c328f53ebbca50ccd1abe72b20d3ca5b51598e731f'
+
+
+def provider_check(checkout,sdk,revision,scratch,guard):
+    from .sdk_events import dependent_owner
+    require(revision==PROVIDER_SDK)
+    git=leases.delivery.original
+    with dependent_owner(checkout) as check,dependent_owner(sdk) as check_sdk:
+        def current():
+            check(guard)
+            check_sdk(guard)
+            require(git(checkout,'rev-parse','HEAD').decode().strip()==HANDOFF_REVISION)
+            require(git(sdk,'rev-parse','HEAD').decode().strip()==revision)
+        current()
+        with tempfile.TemporaryDirectory(dir=scratch) as folder:
+            tmp=Path(folder)
+            for root,ref,paths,expected,dest in [
+                (checkout,HANDOFF_REVISION,leases.PATHS,ARCHIVES[HANDOFF_REVISION],'src'),
+                (sdk,revision,['rust/Cargo.toml','rust/crates/ozmapack-boot','python/ozma_sdk'],PROVIDER_ARCHIVE,'sdk')]:
+                current()
+                raw=git(root,'archive',ref,'--',*paths)
+                require(leases.sha256(raw).hexdigest()==expected)
+                with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+                    require(all(m.isfile() or m.isdir() for m in archive))
+                    archive.extractall(tmp/dest,filter='data')
+            current()
+            result=leases.execute(tmp,provider=True)
+            current()
+            return result
+
+
+PROVIDER_TESTS=['tests::rejects_untrusted_or_unreadable_header','session_bound_range']
+
+
+def provider_result(proc):
+    text=proc.stdout.decode()
+    require(proc.returncode==0 and re.findall(r'^test (\S+) \.\.\. ok$',text,re.M)==PROVIDER_TESTS)
+    require(re.findall(r'^running (\d+) tests?$',text,re.M)==['1','1'])
+    require(re.findall(r'^test result: (.*?); finished in ',text,re.M)==[
+        'ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out']*2)
+    return dict(status='passed',tests=PROVIDER_TESTS,revision=HANDOFF_REVISION,sdk_revision=PROVIDER_SDK,
+                sdk_archive=PROVIDER_ARCHIVE,os_archive=ARCHIVES[HANDOFF_REVISION],host_lease=None,
+                approval=None,acceptance=None,dispatch_authorized=False,live_handover=False)
+
+
+def provider_follow(work,parent,event,summary,checkout,sdk,guard):
+    checkout,sdk=Path(checkout).absolute(),Path(sdk).absolute()
+    revision=summary['sdk']
+    require(revision==PROVIDER_SDK and event['ozmaos']['revision']==HANDOFF_REVISION
+            and event['os_ci']['verified'] is True and event['os_ci']['event']=='push'
+            and event['tracking_comparison']['integration']['revision']==revision)
+    def current():
+        guard()
+        for path,ref in [(checkout,HANDOFF_REVISION),(sdk,revision)]:
+            require(path.resolve(strict=True)==path)
+            require(not any(os.path.lexists(d/n) for d in (path,path/'.ozagia') for n in ('STOP','PAUSE')))
+            require(leases.delivery.original(path,'rev-parse','HEAD').decode().strip()==ref)
+    def run():
+        current()
+        result=provider_result(provider_check(checkout,sdk,revision,work.state,current))
+        current()
+        return result
+    current()
+    inputs=[str(checkout),str(sdk),revision,HANDOFF_REVISION,PROVIDER_ARCHIVE,ARCHIVES[HANDOFF_REVISION],
+            digest(Path(__file__).read_text()),digest(Path(leases.__file__).read_text())]
+    key=work.add('ozmaos','sdk-native-provider',inputs,run,heavy=True,parents=[parent])
+    reused=key in work.results
+    if not reused:
+        work.execute()
+    current()
+    require(key in work.results)
+    row=work.results[key]
+    require(row['tests']==PROVIDER_TESTS and row['sdk_revision']==revision and row['revision']==HANDOFF_REVISION
+            and row['host_lease'] is None and row['status']=='passed')
+    return dict(row,record=key,reused=reused)

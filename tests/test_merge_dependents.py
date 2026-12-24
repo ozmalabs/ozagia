@@ -541,3 +541,32 @@ def test_paired_history_is_separate_from_tracking(monkeypatch,fault):
     else:
         with pytest.raises((PermissionError,ValueError)):
             run()
+
+
+@pytest.mark.parametrize('fault',['ok','extra','duplicate','exit','filtered','renamed','missing','ignored'])
+def test_provider_native_inventory(fault):
+    from ozagia.integrations.ozma import sdk_os
+    from subprocess import CompletedProcess
+    lines=[]
+    for name in sdk_os.PROVIDER_TESTS:
+        lines.extend(['running 1 test','test '+name+' ... ok',
+                      'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1s'])
+    if fault=='extra':
+        lines.append('test extra ... ok')
+    if fault=='duplicate':
+        lines[4]=lines[1]
+    if fault=='filtered':
+        lines[2]=lines[2].replace('0 filtered','1 filtered')
+    if fault=='renamed':
+        lines[1]='test other ... ok'
+    if fault=='missing':
+        lines.pop()
+    if fault=='ignored':
+        lines[5]=lines[5].replace('0 ignored','1 ignored')
+    proc=CompletedProcess([],int(fault=='exit'),stdout='\n'.join(lines).encode())
+    if fault=='ok':
+        result=sdk_os.provider_result(proc)
+        assert result['host_lease'] is None and result['tests']==sdk_os.PROVIDER_TESTS
+    else:
+        with pytest.raises(PermissionError):
+            sdk_os.provider_result(proc)

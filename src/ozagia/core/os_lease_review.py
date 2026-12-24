@@ -34,7 +34,7 @@ TESTS = [
 ]
 
 
-def execute(tmp, *, selectors=None, scratch_cwd=False):
+def execute(tmp, *, selectors=None, scratch_cwd=False, provider=False):
     cargo = Path(subprocess.check_output(['rustup', 'which', '--toolchain', 'stable', 'cargo'], text=True).strip())
     registry = Path.home() / '.cargo/registry'
     cmd = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr',
@@ -48,6 +48,10 @@ def execute(tmp, *, selectors=None, scratch_cwd=False):
     for name in ('cargo', 'target', 'tmp'):
         (tmp / name).mkdir(exist_ok=True)
         cmd.extend(['--bind', tmp / name, '/' + name])
+    if provider:
+        if selectors is not None or scratch_cwd:
+            raise ValueError('provider uses a fixed test inventory')
+        cmd.extend(['--ro-bind',tmp/'sdk','/ozma-sdk','--setenv','PYTHONDONTWRITEBYTECODE','1'])
     if scratch_cwd:
         # Cargo normally launches tests in the read-only crate root. The
         # handoff tests store journals under cwd, so move only the test process.
@@ -57,8 +61,11 @@ def execute(tmp, *, selectors=None, scratch_cwd=False):
                     '/usr/bin/env --chdir=/tmp'])
     cmd.extend(['--ro-bind', registry / 'index', '/cargo/registry/index',
                 '--ro-bind', registry / 'cache', '/cargo/registry/cache', '--chdir', '/src',
-                'cargo', 'test', '--offline', '--locked', '-p', 'ozmad', '--lib', '--', '--exact',
-                '--test-threads=1', *(TESTS if selectors is None else selectors)])
+                'cargo', 'test', '--offline', '--locked'])
+    if provider:
+        cmd.extend(['--manifest-path','sdk/ozmaro01/Cargo.toml','--lib','--test','session','--','--test-threads=1'])
+    else:
+        cmd.extend(['-p','ozmad','--lib','--','--exact','--test-threads=1',*(TESTS if selectors is None else selectors)])
     return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=240)
 
 
