@@ -178,6 +178,26 @@ def retry_control(model, revision_field=False):
 EFFECT_BLOB = "bae48b78021afe81f18a5b92aed1a4ef7356aa29"
 REVOCATION_BLOB = "1eba08e12ac0cbd02b75e776c95b475459d211cb"
 HEAD_BLOB = "382e0babf56c455783b11e898141dc32fa08817c"
+QUOTA_BLOB = '54a3fc7315fc8e76973c16e32c02c7328e1f0505'
+QUOTA_TEST = MODULE + '.StorageSupplement.test_quota_retry_has_no_write'
+QUOTA_CASE = """
+    def test_quota_retry_has_no_write(self):
+        self.seed()
+        args = ('a', 'limited', 'item', '1', b'y')
+        self.assertEqual(self.store.commit(*args, quota=True), ('quota', None))
+        try:
+            self.assertEqual(self.store.commit(*args), ('quota', None))
+        except Refused as exc:
+            self.fail(f'quota replay refused: {exc}')
+        self.assertEqual(self.store.page('a', None), ((('item', '1'),), None))
+        self.assertEqual(self.store.commit('a', 'next', 'item', '1', b'z'), ('committed', '2'))
+"""
+
+def quota_write(model):
+    anchor = b'            return outcome\n'
+    require(model.count(anchor) == 1)
+    return model.replace(anchor, b"            if outcome[0] == 'quota':\n                self.heads[item] = 'unexpected'\n" + anchor)
+
 HEAD_TEST = MODULE + ".StorageSupplement.test_retry_preserves_newer_head"
 HEAD_CASE = """
     def test_retry_preserves_newer_head(self):
@@ -282,7 +302,10 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
     extending = storage["files"][TARGET] == ITEM_BLOB
-    if storage["files"][TARGET] == REVOCATION_BLOB:
+    if storage["files"][TARGET] == HEAD_BLOB:
+        test, addition, kind = QUOTA_TEST, QUOTA_CASE, 'quota-retry-no-write'
+        changed = quota_write(model)
+    elif storage["files"][TARGET] == REVOCATION_BLOB:
         test, addition, kind = HEAD_TEST, HEAD_CASE, "retry-preserves-head"
         changed = restore_old_head(model)
     elif storage["files"][TARGET] == EFFECT_BLOB:
@@ -399,6 +422,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         EFFECT_BLOB: ("effect_check", ITEM_TEST),
         REVOCATION_BLOB: ("revocation_check", REVOCATION_TEST),
         HEAD_BLOB: ("head_check", HEAD_TEST),
+        QUOTA_BLOB: ('quota_check', QUOTA_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -540,6 +564,7 @@ def propose(root, revision, current, storage):
             EFFECT_BLOB,
             REVOCATION_BLOB,
             HEAD_BLOB,
+            QUOTA_BLOB,
         ):
             require(
                 control["failed_tests"] == [TEST]
@@ -554,6 +579,7 @@ def propose(root, revision, current, storage):
                 EFFECT_BLOB,
                 REVOCATION_BLOB,
                 HEAD_BLOB,
+                QUOTA_BLOB,
             ):
                 changed = retry_control(model)
                 result = run(True)
@@ -571,6 +597,7 @@ def propose(root, revision, current, storage):
                     EFFECT_BLOB,
                     REVOCATION_BLOB,
                     HEAD_BLOB,
+                    QUOTA_BLOB,
                 ):
                     changed = retry_control(model, True)
                     result = run(True)
@@ -583,19 +610,20 @@ def propose(root, revision, current, storage):
                         EFFECT_BLOB,
                         REVOCATION_BLOB,
                         HEAD_BLOB,
+                        QUOTA_BLOB,
                     ):
                         require(
                             scan["status"] == "observed" and scan["detected"]["item"] == [ITEM_TEST]
                         )
                         extra["item_check"] = dict(followup, detected=[ITEM_TEST])
-                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB, HEAD_BLOB):
+                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB):
                             changed = effect_control(model)
                             result = run(True)
                             require(
                                 result["failed_tests"] == [ITEM_TEST] and result["failures"] == 1
                             )
                             extra["effect_check"] = dict(followup, detected=[ITEM_TEST])
-                            if storage["files"][TARGET] in (REVOCATION_BLOB, HEAD_BLOB):
+                            if storage["files"][TARGET] in (REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB):
                                 changed = revoked_retry(model)
                                 result = run(True)
                                 require(
@@ -605,7 +633,7 @@ def propose(root, revision, current, storage):
                                 extra["revocation_check"] = dict(
                                     followup, detected=[REVOCATION_TEST]
                                 )
-                                if storage["files"][TARGET] == HEAD_BLOB:
+                                if storage["files"][TARGET] in (HEAD_BLOB, QUOTA_BLOB):
                                     changed = restore_old_head(model)
                                     result = run(True)
                                     require(
@@ -613,6 +641,15 @@ def propose(root, revision, current, storage):
                                         and result["failures"] == 1
                                     )
                                     extra["head_check"] = dict(followup, detected=[HEAD_TEST])
+                                    if storage['files'][TARGET] == QUOTA_BLOB:
+                                        changed = quota_write(model)
+                                        result = run(True)
+                                        require(result['failed_tests'] == [QUOTA_TEST] and result['failures'] == 1)
+                                        extra['quota_check'] = dict(followup, detected=[QUOTA_TEST])
+                                    else:
+                                        extra['quota_check'] = retry_proposal(
+                                            root, revision, current, storage, folder, original, model
+                                        )
                                 else:
                                     extra["head_check"] = retry_proposal(
                                         root, revision, current, storage, folder, original, model
