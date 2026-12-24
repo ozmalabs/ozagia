@@ -44,6 +44,33 @@ class ForgeController(_Controller):
             f"Delta: {item['point']}\nCheck: {assurance}\n{d['description']}"
         )
 
+    def _readiness(self, key):
+        item = self._item(key)
+        check = self.state['checks'].get(key)
+        if item['status'] == 'rejected':
+            outcome = f"Changes requested by {item['actor']} · a new round needs fresh checks and votes"
+        elif key in self.state['receipts']:
+            outcome = 'Integrated · receipt verified'
+        elif item['status'] == 'accepted':
+            outcome = 'Accepted · integration rechecks permissions and evidence'
+        elif item['status'] == 'superseded':
+            outcome = 'Replaced by a newer proposal'
+        else:
+            outcome = 'Open · two independent approvals required'
+        self._row('status', 'Review outcome', outcome)
+        status = ('Missing' if not check else 'Invalidated' if check['invalidated'] else
+                  'Passed' if check['passed'] else 'Failed')
+        self._row('checks', 'Fixture check · ' + status, check['evidence'] if check else 'No result yet')
+        for index, actor in enumerate(self.state['reviewers']):
+            vote = ('Approved' if actor in item['votes'] else
+                    'Requested changes' if item['status'] == 'rejected' and item['actor'] == actor else 'No vote')
+            self._row(f'vote:{index}', actor, vote)
+        threads = [t for t in self.state['threads'] if t['proposal'] == key]
+        unresolved = sum(not t['resolved'] for t in threads)
+        self._row('discussions', f'{unresolved} unresolved discussions',
+                  f'{len(threads)} total · advisory only. Return to the review to read threads.')
+        return 'Review status · ' + item['value']['title'], None
+
     def _inbox(self):
         for item in reversed(self.state["items"]):
             self._row(
@@ -126,6 +153,8 @@ class ForgeController(_Controller):
                 "Verify approval and record integration.",
                 action=partial(self.client.integrate, point),
             )
+        self._row('readiness', 'Review status', 'Inspect votes, checks and open discussions',
+                  partial(self._readiness, key))
         return item["value"]["title"], None
 
     def _compose(self, key, resource, text):

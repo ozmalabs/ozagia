@@ -30,6 +30,28 @@ class Assignment:
 class Activity:
     scope: str
     samples: tuple[Assignment, ...]
+    frames: tuple[tuple[int, bytes], ...]  # revision and graph digest, even without assignments
+
+    @property
+    def revision(self):
+        return self.frames[-1][0]
+
+    def conflict(self, fresh: Activity) -> str:
+        if fresh.scope != self.scope:
+            return 'project, generation or source mismatch'
+        if fresh.revision < self.revision:
+            return 'revision rollback'
+        known = dict(self.frames)
+        cursor = self.revision
+        for rev, digest in fresh.frames:
+            if rev <= self.revision:
+                if known.get(rev) != digest:
+                    return 'conflicting history'
+            elif rev != cursor + 1:
+                return 'revision gap'
+            else:
+                cursor = rev
+        return ''
 
 
 def _require(ok):
@@ -51,6 +73,23 @@ def _number(n):
 def _edge(edge):
     _require(set(edge) == {"source", "target", "kind"})
     return edge["source"], edge["target"], edge["kind"]
+
+
+def _graph_digest(graph, cache):
+    # Deltas reuse unchanged objects. Hash large labels/details only once per object.
+    current = {}
+    digest = sha256()
+    for field in ('nodes', 'edges'):
+        digest.update(field.encode())
+        for item in graph[field]:
+            key = id(item)
+            if key in cache:
+                _, fingerprint = cache[key]
+            else:
+                fingerprint = sha256(json.dumps(item, sort_keys=True, allow_nan=False).encode()).digest()
+            current[key] = (item, fingerprint)  # keep object alive while its id is in use
+            digest.update(fingerprint)
+    return digest.digest(), current
 
 
 def _patch(previous, delta):
@@ -174,6 +213,8 @@ def _samples(graph, project, revision, web):
 def read_activity(text: str) -> Activity:
     """Validate the entire capture before exposing any assignment. Never project labels/details."""
     samples = []
+    frames = []
+    cache = {}
     previous = None
     expanded = 0
     last_at = -1
@@ -202,8 +243,10 @@ def read_activity(text: str) -> Activity:
             expanded += len(graph["nodes"]) + len(graph["edges"])
             _require(expanded <= 500_000)
             samples.extend(_samples(graph, project[8:], rev, web))
+            digest, cache = _graph_digest(graph, cache)
+            frames.append((rev, digest))
             previous = snapshot
         _require(previous is not None)
-        return Activity(f"{project} · generation {generation} · {snapshot['source']}", tuple(samples))
+        return Activity(f"{project} · generation {generation} · {snapshot['source']}", tuple(samples), tuple(frames))
     except (KeyError, TypeError, AttributeError, ValueError, RecursionError):
         raise ValueError("invalid or unsupported scoped Studio capture") from None

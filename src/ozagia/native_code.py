@@ -366,7 +366,7 @@ def _read_selected(path, limit=MAX_TEXT):
 
 
 def local_controller(paths, symbol=None, direction="impact", *, baseline=None, recording=None):
-    """Capture only selected files relative to cwd. No discovery or later disk access."""
+    """Pin source and baseline; only explicit refresh can reread the recording."""
     if (isinstance(paths, (str, bytes)) or direction not in _DIRECTIONS
             or symbol is not None and (not isinstance(symbol, str) or "\x00" in symbol)):
         raise ValueError("invalid selection or direction")
@@ -381,10 +381,19 @@ def local_controller(paths, symbol=None, direction="impact", *, baseline=None, r
             snapshots["base"] = Snapshot(
                 {name: {"sha256": sha256(text.encode()).hexdigest()} for name, text in before.items()},
                 before.get)
-        activity = read_activity(_read_selected(recording, MAX_CAPTURE)[1]) if recording is not None else None
+        load_activity = None
+        if recording is not None:
+            filename = Path(recording)
+            directory = os.stat('.')
+
+            def load_activity():
+                if not os.path.samestat(directory, os.stat('.')):
+                    raise ValueError('selection directory changed')
+                return read_activity(_read_selected(filename, MAX_CAPTURE)[1])
+
+        return _Controller(snapshots, "selected", symbol, direction, load_activity)
     except (OSError, UnicodeError) as exc:
         raise ValueError("expected readable relative UTF-8 regular files") from exc
-    return _Controller(snapshots, "selected", symbol, direction, activity)
 
 
 def demo_controller(stack):
@@ -416,9 +425,11 @@ def _clip(text, limit):
 class _Controller:
     """Disposable single-snapshot UI. Only current handles can select a new View."""
 
-    def __init__(self, snapshots, revision, symbol, direction, activity=None):
+    def __init__(self, snapshots, revision, symbol, direction, load_activity=None):
         self.snapshots = snapshots
-        self.activity = activity
+        self.load_activity = load_activity
+        self.activity = load_activity() if load_activity else None
+        self.activity_notice = 'Offline'
         self.index = _index(snapshots[revision])
         self.files, self.graph, self.partial = self.index
         self.nodes = self.graph["nodes"]
@@ -449,11 +460,26 @@ class _Controller:
             return self.current
         if not paging:
             self.history.append((self.request, index))
+        if target.page == 'refresh-activity':
+            self._refresh_activity()
+            target = View(target.revision, 'activity')
         if target.page == "save":
             if len(self.saved) < 32 and self.request not in self.saved:
                 self.saved.append(self.request)
             target = View(target.revision, "saved")
         return self._show(target)
+
+    def _refresh_activity(self):
+        try:
+            fresh = self.load_activity()
+            reason = self.activity.conflict(fresh)
+        except (ValueError, OSError):
+            reason = 'invalid or unavailable recording'
+        if reason:
+            self.activity_notice = f'Refresh refused: {reason} · cached'
+            return
+        self.activity_notice = 'Unchanged' if fresh == self.activity else 'Refreshed'
+        self.activity = fresh
 
     def back(self):
         if not self.history:
@@ -498,8 +524,11 @@ class _Controller:
 
     def _menu(self, v):
         if self.activity is not None:
-            self._add("Worker timeline", f"{self.activity.scope} · project only, no symbol attribution",
+            self._add("Worker timeline", f"{self.activity_notice} · r{self.activity.revision} · {self.activity.scope}"
+                      " · project only, no symbol attribution",
                       View(v.revision, "activity"))
+            self._add('Refresh worker timeline', 'Reread only the selected recording · source stays pinned',
+                      View(v.revision, 'refresh-activity'))
         if "base" in self.snapshots and v.page != "changes":
             self._add("Changed files", "Compare selected files with base", View(v.revision, "changes"))
         for page in ("files", "symbols", "saved"):
@@ -523,7 +552,8 @@ class _Controller:
                           f"Assigned to {sample.attempt} · {sample.state} · journal sequence {sample.seq}",
                           View(rev, "assignment", str(i)))
             self._pages(len(samples) > v.offset + _PAGE)
-            return f"Offline worker samples · {self.activity.scope} · project only · causation unknown"
+            return (f"{self.activity_notice} worker samples through r{self.activity.revision} · "
+                    f"{len(samples)} observed assignments · {self.activity.scope} · project only · causation unknown")
         if v.page == "assignment":
             sample = self.activity.samples[int(v.key)]
             self._add("Assigned", f"{sample.worker} → {sample.attempt} · {sample.state}")

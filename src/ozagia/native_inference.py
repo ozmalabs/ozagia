@@ -1,4 +1,4 @@
-"""Operator inference inspection and an isolated, model-free routing exercise."""
+"""Operator inference inspection and isolated routing and loopback exercises."""
 
 import contextlib
 import json
@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from types import SimpleNamespace
 
+from ozagia import native_inference_read as loopback
 from ozagia.config import state_dir
 from ozagia.core import intent_settings, settings
 from ozagia.core.access import Grants, LOCAL_OPERATOR
@@ -435,8 +436,12 @@ class _Demo(_Navigation):
         self.notice = ''
         self.receipt_path = root / 'fixture-receipt.json'
         self.drill = None
+        self.read_review = None
+        self.drop_reply = False
+        self.read_notice = ''
 
     def back(self):
+        self.read_review = None
         if self.section == 'service':
             self.drill.plan = None
         return super().back()
@@ -466,6 +471,56 @@ class _Demo(_Navigation):
                               pin=self.pin or (self._saved_pin() if self.task == 'question' else None),
                               evidence={'fresh': self.fresh, 'sufficient': self.fresh})['rows']
 
+    def _read_page(self, route, charges):
+        totals = _budget(charges)
+        rows = [route, _row('cap', 'Atlas · revision 7 · cap 1',
+                            'Held %s · actual %s · booked %s' % totals if totals else 'Accounting unavailable')]
+        charge = next((c for c in charges if c['task'] == loopback.TASK), None)
+        eligible = (not charge and route['label'] == 'inference_candidate'
+                    and route['detail'].startswith(loopback.MODEL + ' '))
+        if not eligible or self.read_review != (totals, self.drop_reply):
+            self.read_review = None
+        if charge:
+            if charge['budget_state'] == 'completed':
+                receipt = charge['receipt']
+                usage = receipt['usage']
+                rows.append(_row('answer', 'Synthetic answer · ' + receipt['outcome'],
+                                 f"{usage['prompt_tokens']} input · {usage['completion_tokens']} output tokens · "
+                                 f"actual {receipt['actual_spend']} · no replay"))
+            else:
+                rows.append(_row('lookup', 'Check endpoint receipt', 'Reply uncertain · keep hold until verified · no retry'))
+        elif eligible:
+            rows.append(_row('prompt', 'One synthetic question · edge/code', loopback.PROMPT))
+            mode = 'Drop reply' if self.drop_reply else 'Return reply'
+            if self.read_review:
+                rows.extend([_row('confirm', 'Confirm one loopback read',
+                                  f'{mode} · 127.0.0.1 · reserve 0.60 · max 4 output tokens · 2 s HTTP timeout'),
+                             _row('cancel', 'Cancel review', 'No request or reservation')])
+            else:
+                rows.extend([_row('reply', mode, 'Toggle lost reply after endpoint completion'),
+                             _row('review', 'Review loopback read', 'Read only · synthetic usage at 0.02 per token')])
+        else:
+            rows.append(_row('blocked', 'Read unavailable', 'Requires a current automatic question route to edge/code'))
+        if self.read_notice:
+            rows.append(_row('status', 'Owner response', self.read_notice))
+        return _page('Loopback read · disposable synthetic endpoint', *rows)
+
+    def _read_action(self, action):
+        if action == 'reply':
+            self.drop_reply = not self.drop_reply
+        elif action == 'review':
+            self.read_review = (_budget(self._owner().recover()), self.drop_reply)
+        elif action == 'cancel':
+            self.read_review = None
+        elif action == 'confirm':
+            self.read_review = None
+            result = loopback.run(self.root, self.policy, _CATALOG, drop=self.drop_reply)
+            self.read_notice = result.reason or result.status
+        elif action == 'lookup':
+            charge, = [c for c in self._owner().recover() if c['task'] == loopback.TASK]
+            result = loopback.reconcile(self.root, charge['id'])
+            self.read_notice = result.reason or result.status
+
     def view(self) -> dict:
         if self.section == 'service':
             return self.drill.view()
@@ -478,6 +533,8 @@ class _Demo(_Navigation):
                     for row in scenario.rows(self.policy, budget, self.stale)]
             return dict(_page('Routing what-if · host only · cap 1 · simulation only', *rows), layout='board')
         route, *facts = self._simulation(charges)
+        if self.section == 'read':
+            return self._read_page(route, charges)
         if self.section == 'catalog':
             return _page('Catalog · simulate an exact pin', route,
                          _row('automatic', 'Clear simulation pin', 'Use repository rules'), *facts[2:])
@@ -497,14 +554,14 @@ class _Demo(_Navigation):
             for charge in charges:
                 rows.append(_row('charge:' + charge['id'], charge['task'],
                                  f"{charge['budget_state']} · {charge['budget_amount']}"))
-                if charge['budget_state'] == 'unknown':
+                if charge['task'] == 'sample' and charge['budget_state'] == 'unknown':
                     rows.extend([_row('missing', 'Check without a receipt', 'Keep uncertain spend held'),
                                  _row('recover', 'Reconcile fixture receipt', 'Validate identity and spend · no retry')])
             if not charges and route['label'] == 'inference_candidate':
                 rows.append(_row('reserve', 'Run one local fixture read', 'Reserve 0.60 · simulate lost acknowledgement'))
             if self.notice:
                 rows.append(_row('result', 'Owner response', self.notice))
-            return _page('Disposable budget · no model calls', route, *rows)
+            return _page('Disposable budget · fixture units', route, *rows)
         return _page('Inference · disposable simulation', route,
                      _row('task', f'Task · {self.task}', 'Cycle question, change and review'),
                      _row('evidence', 'Evidence · ' + ('fresh' if self.fresh else 'absent'), 'Toggle question evidence'),
@@ -513,7 +570,8 @@ class _Demo(_Navigation):
                      _row('settings', 'Repository settings', 'Review, apply or restore a question pin'),
                      _row('budget', 'Budget and recovery', 'Atlas · cap 1 · local fixture only'),
                      _row('service', 'Service profiles', 'Drain, review, restart, recover and inspect fixture usage'),
-                     _row('compare', 'Compare routing scenarios', 'Cycle task, pin and evidence side by side'))
+                     _row('compare', 'Compare routing scenarios', 'Cycle task, pin and evidence side by side'),
+                     _row('read', 'Loopback inference read', 'Review one synthetic question · shared demo budget'))
 
     def _settings_action(self, action):
         if not state_dir(self.root).is_relative_to(self.root):
@@ -559,7 +617,9 @@ class _Demo(_Navigation):
         current = self.view()
         if row_id not in [r['id'] for r in current['rows']]:
             return current
-        if self.section == 'service':
+        if self.section == 'read':
+            self._read_action(row_id)
+        elif self.section == 'service':
             self.drill.act(row_id)
         elif row_id == 'service':
             if self.drill is None:
@@ -584,7 +644,7 @@ class _Demo(_Navigation):
             baseline = _Scenario(self.task, pin, self.fresh)
             self.scenarios = {'A': baseline, 'B': replace(baseline, pin=None if pin else 'cloud/fast')}
             self.section = row_id
-        elif row_id in ('catalog', 'settings', 'budget'):
+        elif row_id in ('catalog', 'settings', 'budget', 'read'):
             self.section = row_id
         elif row_id == 'task':
             self.task = _TASKS[(_TASKS.index(self.task) + 1) % len(_TASKS)]

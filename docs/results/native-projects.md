@@ -39,7 +39,11 @@ Choose **Group by… / Timeline** → **Priority**, then **Saved views and filte
 
 Controller actions: `/views` follows `/create`. Choose `query` then `submit(text)` (up to 256 characters, empty clears text), `blocked`, `unblocked`, `all` (both blocker statuses) or `clear` (reset both filters). Text matches title or description case-insensitively. Blocked includes unfinished dependencies. `/group` changes grouping. `/views` → `save` → `submit(name)` stores those three settings. Use the displayed `restore:<id>` or `delete:<id>` → `confirm`. Back or `cancel` discards a draft or pending deletion. Names are unique ignoring case, 1–64 printable characters without outer spaces.
 
-Each disposable project controller holds up to 32 named views in memory. Restoring reads the live backlog; it saves no cards, selection, timeline, workspace quick search or journal events. Closing the session discards the views. Local inspection has no saved-view controls.
+By default each disposable controller holds up to 32 named views in memory and discards them on exit. Local inspection has no saved-view controls.
+
+For cross-launch views, pass `demo_controller(stack, preferences=directory)` with an absolute `Path` to an existing, dedicated `0700` directory owned by the current user. Every launch starts with the unfiltered state board. Choose **Restore** to apply a saved view to the newly seeded backlog. Only explicit saves and confirmed deletions update `demo-projects-views.json` (`0600`). It contains the demo project ID, format version, view IDs and counter, names, grouping, text and blocker filters. Names and queries are plaintext. Cards, selection, timeline, workspace quick search and journal events stay out of preferences.
+
+The controller refuses symlink paths, unsafe file types, multiple hard links, incorrect ownership or modes, and malformed or out-of-scope preferences. Writers lock the directory, compare the original file contents and directory identity, and atomically replace and sync the file. Reopen the demo after a competing update; an open menu keeps its launch snapshot plus its own successful changes. This assumes trusted local POSIX storage with directory `flock`, trusted ancestors and cooperating writers. It provides no cross-host coordination or protection against owner rollback. `tests/test_native_projects_preferences.py` covers interpreter restart, explicit restore, deletion, stale owners and unsafe storage.
 
 ### Planning changes and timeline
 

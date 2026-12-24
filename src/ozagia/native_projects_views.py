@@ -1,6 +1,13 @@
-"""Session-only board preferences for one disposable project."""
+"""Named board settings for one disposable project."""
 
 from dataclasses import dataclass, replace
+
+GROUPS = ('state', 'assignee', 'priority', 'blocked', 'kind', 'milestone', 'due_date')
+
+
+def valid_text(value, *, saving):
+    return (isinstance(value, str) and value.isprintable() and value == value.strip()
+            and int(saving) <= len(value) <= (64 if saving else 256))
 
 
 @dataclass(frozen=True)
@@ -18,11 +25,22 @@ class Settings:
 class SavedViews:
     limit = 32
 
-    def __init__(self, project):
+    def __init__(self, project, *, preferences=None):
         self.project = project
         self.saved = {}
         self.serial = 0
         self.pending = None
+        self.store = None
+        if preferences is not None:
+            from ozagia.native_projects_preferences import Preferences
+
+            self.store = Preferences(preferences, project)
+            self.serial, self.saved = self.store.load(self.limit)
+
+    def _commit(self, serial, saved):
+        if self.store:
+            self.store.write(serial, saved)
+        self.serial, self.saved = serial, saved
 
     def page(self, current):
         if self.pending:
@@ -58,7 +76,9 @@ class SavedViews:
         elif key == 'cancel':
             self.pending = None
         elif key == 'confirm':
-            del self.saved[self.pending]
+            saved = self.saved.copy()
+            del saved[self.pending]
+            self._commit(self.serial, saved)
             self.pending = None
         elif key.startswith('delete:'):
             self.pending = key.split(':')[1]
@@ -72,15 +92,14 @@ class SavedViews:
     def submit(self, value, current):
         saving = self.pending == 'save'
         maximum = 64 if saving else 256
-        if (not isinstance(value, str) or not value.isprintable() or value != value.strip()
-                or len(value) > maximum or (saving and not value)):
+        if not valid_text(value, saving=saving):
             return f'Use {int(saving)}–{maximum} printable characters without outer spaces'
         if saving:
             if any(name.casefold() == value.casefold() for name, _ in self.saved.values()):
                 return 'View name already exists; choose another name'
             if len(self.saved) >= self.limit:
                 return 'Saved views full; cancel and delete a view first'
-            self.serial += 1
-            self.saved[str(self.serial)] = value, current
+            serial = self.serial + 1
+            self._commit(serial, {**self.saved, str(serial): (value, current)})
         self.pending = None
         return current if saving else replace(current, query=value)

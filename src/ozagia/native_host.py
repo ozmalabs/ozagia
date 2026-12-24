@@ -201,7 +201,7 @@ def _frame(
     add(
         "status",
         "label",
-        "Rehearsal · temporary data only" if rehearsal else "Read-only · local snapshot",
+        "Rehearsal · temporary workspace" if rehearsal else "Read-only · local snapshot",
     )
     add("heading", "label", title)
     initial = None

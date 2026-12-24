@@ -14,6 +14,7 @@ class ReviewWorkspace:
         self.root = None
         self.client_view = None
         self.clients = False
+        self.revision = None
 
     def _initialize(self):
         tmp = Path(self.stack.enter_context(TemporaryDirectory()))
@@ -46,14 +47,54 @@ class ReviewWorkspace:
             return self.client_view.view()
         if not self.clients:
             return self._home(self.rounds.view())
-        return dict(title='Choose a rehearsal identity', show_details=True, rows=[
+        state = self._client('ada').view()
+        current = state['items'][-1]
+        if self.revision is not None:
+            point, text = self.revision
+            if current['point'] != point or current['status'] != 'rejected':
+                raise ValueError('proposal changed')
+            detail = f"Replace rejected round {point} · base {state['base']} · previous votes and checks do not carry over"
+            return dict(title='Ada · Revise harvest instructions', show_details=True,
+                        input=dict(label='New instruction after Harvest', value=text),
+                        rows=[dict(id='resubmit', label='Propose revised instructions', detail=detail + '\nHarvest\n' + text)],
+                        reviews={'resubmit': detail})
+        page = dict(title='Choose a rehearsal identity', show_details=True, rows=[
             dict(id=key, label=label, detail='Reopen the same temporary ledger with this identity.')
             for key, label in [('bea', 'Bea · Reviewer'), ('cy', 'Cy · Reviewer'), ('host', 'Local integrator')]])
+        if current['status'] == 'rejected':
+            page['rows'].append(dict(id='revise', label='Revise as Ada',
+                                     detail=f"Changes requested by {current['actor']} · edit the README instruction"))
+        if current['status'] == 'open' and current['id'] not in state['checks']:
+            detail = f"Synthetic check · verify Pack and record fixture pass · {current['point']}"
+            check_key = 'check:' + current['point']
+            page['rows'].append(dict(id=check_key, label='Run fixture check', detail=detail))
+            page['reviews'] = {check_key: detail}
+        return page
 
     def open(self, key):
         if self.client_view:
             return self.client_view.open(key)
         if self.clients:
+            if self.revision and key == 'discard':
+                return self.back()
+            if self.revision and key != 'resubmit':
+                raise ValueError('finish or discard the draft')
+            if key in ('revise', 'resubmit') or key.startswith('check:'):
+                if key not in {r['id'] for r in self.view()['rows']}:
+                    raise ValueError('unavailable operation')
+                state = self._client('ada').view()
+                item = state['items'][-1]
+                if key == 'revise':
+                    self.revision = item['point'], 'Collect ripe apples.'
+                elif key == 'resubmit':
+                    point, text = self.revision
+                    self._client('ada').propose({'file:README.md': f'Harvest\n{text}\n'.encode()},
+                                                base=state['base'], title='Revise harvest instructions',
+                                                issue='issue:7', session='session:3', replaces=point)
+                    self.revision = None
+                else:
+                    self._client('ci').check(key.removeprefix('check:'), passed=True, evidence='fixture:readme-check')
+                return self.view()
             if key not in ('bea', 'cy', 'host'):
                 raise ValueError('unknown rehearsal identity')
             self.client_stack = self.stack.enter_context(ExitStack())
@@ -67,9 +108,19 @@ class ReviewWorkspace:
         return self._home(self.rounds.open(key))
 
     def submit(self, value):
+        if self.revision is not None:
+            if not value.isprintable() or not 1 <= len(value) <= 240 or value != value.strip():
+                return dict(title='Enter 1–240 visible characters without outer spaces',
+                            input=dict(label='New instruction after Harvest', value=''), rows=[
+                                dict(id='discard', label='Discard revision', detail='Return to the review')])
+            self.revision = self.revision[0], value
+            return self.view()
         return (self.client_view or self.rounds).submit(value)
 
     def back(self):
+        if self.revision is not None:
+            self.revision = None
+            return self.view()
         if self.client_view:
             page = self.client_view.back()
             if page is not None:

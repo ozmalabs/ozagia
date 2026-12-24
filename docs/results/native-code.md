@@ -71,7 +71,8 @@ The local reader requires POSIX descriptor-relative opens and `O_NOFOLLOW` at
 every component. It rejects absolute paths, traversal, symlinks, nonregular files,
 NUL bytes, invalid UTF-8 and files over 128 KiB. It accepts 1–512 inputs. It
 captures text once without project discovery, target imports, cache refresh or
-writes. Recreate the controller to see edits. No baseline or worker data is
+writes. Recreate the controller or use **Reload selected files** in the workspace
+to see source edits. No baseline or worker data is
 inferred from local files. Use these disposable controllers only for inputs
 authorized for the session; use the owner API for revocable grants.
 
@@ -132,6 +133,27 @@ context only. A sampled revision can skip mutations. The caller must authorize
 retention and pair the files and capture with the intended project. The reader
 cannot authenticate an export, check current registration, infer a code revision,
 revoke a downloaded copy, operate a worker or refresh a live feed.
+
+### Refreshing a selected recording
+
+With `--source calc.py --recording project.json`, **Worker timeline** opens the
+cached observations. Choose **Refresh worker timeline** beside it to reread only
+`project.json` and open the resulting timeline. Back returns to the refresh action.
+Browsing, paging and Back never poll the file. Source, baseline, graph, saved views
+and navigation stay pinned. The title reports the result, last accepted revision
+and total observed assignments across frames, including zero for an empty graph.
+
+Refresh repeats the bounded regular-file checks in the original working directory
+and validates the whole export. Project, source and generation must match. The
+latest revision cannot move backwards. Overlapping revisions must match previously
+accepted graphs (including node and edge order); new revisions must be consecutive
+from the last accepted one. An accepted document replaces the timeline, so use a
+history export to retain earlier observations. A failed refresh marks the previous
+samples **cached**, exposes no replacement rows and allows retry. For a gap, supply
+the missing frames and retry. To intentionally start over with a sampled jump or
+new generation, verify the project pairing and use **Reload selected files** at the
+workspace root. That separate action reloads all inputs and resets navigation and
+saved views. Revision continuity cannot establish that every mutation was sampled.
 
 ## Lower-level example
 
@@ -199,10 +221,11 @@ views. Discard the navigator on principal/project switch.
 
 ## Checks and remaining integration
 
-`.venv/bin/python -m pytest -q tests/test_native_code*.py` — **26 passed**, including
+`.venv/bin/python -m pytest -q tests/test_native_code*.py` — **37 passed**, including
 the vendored Studio validator and both export encoders under Node, a disposable
 registered OutcomeStore project and its actual publisher output, a 311-node graph,
-and diff-to-reference focus restoration. `.venv/bin/ruff check src/ozagia/native_code*.py
+diff-to-reference focus restoration, explicit recording refresh, refusal and retry
+with pinned source and baseline. `.venv/bin/ruff check src/ozagia/native_code*.py
 tests/test_native_code*.py` passed. Coverage includes scoped draft search, controller navigation, local
 file restrictions, pagination, saved filters, focus, cycle and budget handling,
 ambiguous and repeated references, stale reads, scope reduction, denial, a feed gap

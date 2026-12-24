@@ -12,7 +12,7 @@ from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_backlog import project_backlog
 from ozagia.core.project_registry import active_registrations, add_project
 from ozagia.human_acceptance import HumanAcceptance
-from ozagia.native_projects_views import SavedViews, Settings
+from ozagia.native_projects_views import GROUPS, SavedViews, Settings
 from ozagia.project_backlog import _safe
 from ozagia.project_work_owner import approve_project_work_change, preview_project_work_change
 
@@ -422,15 +422,7 @@ class _Board:
                 "focus": self._settings.group,
                 "rows": [
                     _row(key, key.capitalize(), "Keep filters and work IDs")
-                    for key in (
-                        "state",
-                        "assignee",
-                        "priority",
-                        "blocked",
-                        "kind",
-                        "milestone",
-                        "due_date",
-                    )
+                    for key in GROUPS
                 ]
                 + [_row("timeline", "Timeline", "Due dates in order, then unscheduled tasks"),
                    _row('summary', 'Milestone summary', 'Progress across the visible work items')],
@@ -799,10 +791,11 @@ def _demo_acceptance(root, *, seed=False):
     )
 
 
-def demo_controller(stack: contextlib.ExitStack):
+def demo_controller(stack: contextlib.ExitStack, *, preferences: Path | None = None):
+    views = SavedViews('launch', preferences=preferences)
     board = _Board(_seed(stack), "launch", "state", "", None)
     access.grant(board._root, *_APPROVER, "launch", "approver", actor="local-operator")
     board._acceptance = _demo_acceptance(board._root, seed=True)
     board._demo = True
-    board._views = SavedViews(board._project)
+    board._views = views
     return board

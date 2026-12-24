@@ -4,7 +4,7 @@
 
 Screens captured under Xvfb using synthetic data: [Home](../ui/preview/native-home.png) · [Board](../ui/preview/native-projects.png) · [Sessions](../ui/preview/native-sessions.png) · [Code graph](../ui/preview/native-code.png) · [Discussion](../ui/preview/native-changes.png) · [Inference](../ui/preview/native-inference.png) · [Settings](../ui/preview/native-settings.png).
 
-**Current:** [Sixth integration run](native-workspace-sixth.md) · [Search, routing comparison and comments](native-workspace-fifth.md) · [Linked delivery and release gates](native-workspace-fourth.md). [Third integration run](native-workspace-third.md) covers the individual sections. The delivery table below is historical.
+**Current:** [Seventh integration run](native-workspace-seventh.md) · [Session forks and local releases](native-workspace-sixth.md) · [Search, routing comparison and comments](native-workspace-fifth.md) · [Linked delivery and release gates](native-workspace-fourth.md). The delivery table below is historical.
 
 ## Run
 
@@ -28,7 +28,7 @@ The wheel includes the host build sources. After installation run `ozagia-build-
 * **Inference → Budget and recovery.** Run a local fixture read with no acknowledgement. Inspect the hold, try missing evidence and recover with the fixture receipt. Try catalog pins and a reviewed temporary settings change separately.
 * **Settings → Project members.** Review a change in the temporary member registry. For repository settings, open a value, preview a change, confirm and inspect readback. Rollback requires a second review.
 
-Each demo section uses an independent fixture. Closing the process disposes of the demo. No model access or Git remote required.
+Each demo section uses an independent fixture. Closing the process disposes of the demo. Explicit `--view-preferences DIR` keeps named board views only. No model access or Git remote required.
 
 Local inspection examples (replace capitalized arguments). Append `--json` for the initial page without Qt. Use only as the trusted local operator on data you can fully read. Local access is separate from signed-in console membership. Never serve the CLI as a remote endpoint or expose a socket, package or transcript to an untrusted principal.
 

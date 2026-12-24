@@ -136,14 +136,20 @@ def _controller(section, mode, *args, **kwargs):
     return getattr(module, mode + '_controller')(*args, **kwargs)
 
 
-def demo_workspace(stack):
+def demo_workspace(stack, *, preferences=None):
     from .native_review_workspace import ReviewWorkspace
     if os.environ.get('OZAGIA_STATE_DIR'):
         raise ValueError('demo requires isolated state directories')
     factories = {name: partial(_controller, name, 'demo', stack) for name in VIEWS if name != 'registry'}
     factories['decisions'] = partial(Rehearsal, stack)
     factories['changes'] = partial(ReviewWorkspace, stack)
-    return Workspace({}, 'Demo', factories=factories, demo=True)
+    if preferences is not None:
+        if not preferences.is_absolute():
+            raise ValueError('preferences require an absolute private directory')
+        board = _controller('projects', 'demo', stack, preferences=preferences)
+        factories['projects'] = lambda: board
+    scope = 'Demo · Board views persist' if preferences is not None else 'Demo'
+    return Workspace({}, scope, factories=factories, demo=True)
 
 
 class Registry:
@@ -303,6 +309,8 @@ def run_terminal(ws, *, read=input, write=print):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--demo', action='store_true', help='independent disposable examples')
+    parser.add_argument('--view-preferences', type=Path, metavar='DIR',
+                        help='persist demo Projects view names, filters and grouping in an existing absolute private directory (0700)')
     parser.add_argument('--root', type=Path, help='trusted local operator registry')
     parser.add_argument('--pack', type=Path, help='trusted local .ozma file with full read access')
     parser.add_argument('--source', type=Path, nargs='+', help='selected relative UTF-8 source files')
@@ -326,6 +334,8 @@ def main(argv=None):
     output.add_argument('--intent', action='store_true', help='print authored SDK records only and exit')
     output.add_argument('--terminal', action='store_true', help='interactive linear text presentation')
     args = parser.parse_args(argv)
+    if args.view_preferences is not None and not args.demo:
+        parser.error('--view-preferences requires --demo')
     if args.demo == bool(args.root or args.source or args.pack):
         parser.error('choose --demo or one or more local data sources')
     if args.demo and os.environ.get('OZAGIA_STATE_DIR'):
@@ -344,8 +354,10 @@ def main(argv=None):
         parser.error('baseline and recording require --source')
     with ExitStack() as stack:
         try:
-            ws = demo_workspace(stack) if args.demo else local_workspace(stack, args)
+            ws = demo_workspace(stack, preferences=args.view_preferences) if args.demo else local_workspace(stack, args)
         except (ValueError, OSError):
+            if args.view_preferences is not None:
+                parser.error('cannot load demo board views; check the absolute private directory and saved data')
             parser.error('cannot open local workspace')
         section = args.section
         if args.root and not args.project:

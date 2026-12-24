@@ -90,9 +90,12 @@ async function run() {
     const act = async fn => {
       const old = state.application.revision;
       await fn();
-      await page.waitForFunction(rev => document.body.dataset.revision !== rev,old);
+      await page.waitForFunction(rev => document.body.dataset.revision !== rev,old,{timeout:20000});
     };
-    const select = name => act(() => page.getByRole('button',{name,exact:true}).click());
+    const select = async name => {
+      try { await act(() => page.getByRole('button',{name,exact:true}).click()); }
+      catch (error) { throw new Error(`Failed to activate ${name} on ${state.view.title}`, {cause:error}); }
+    };
     const audit = async () => {
       for (const width of [1024, 320]) {
         await page.setViewportSize({width,height:720});
@@ -169,10 +172,36 @@ async function run() {
         assert.equal(state.view.input.value,'price');
         await select('Back');
       }
+      if (name === 'Changes') {
+        await select('Shared review rehearsal');
+        for (const [actor, action] of [['Bea','Approve'],['Cy','Request changes']]) {
+          await select(actor+' · Reviewer'); await select('Add harvest instructions · open');
+          await select(action); await select('Confirm · '+action);
+          if (actor === 'Cy') {
+            await select('Review status'); await audit();
+            assert(state.view.rows[0].detail.includes('Changes requested by cy'));
+            await select('Back');
+          }
+          await select('Back'); await select('Back');
+        }
+        await select('Revise as Ada');
+        await page.getByRole('textbox').fill('Check fruit before picking.');
+        await select('Submit draft'); await select('Propose revised instructions');
+        await select('Confirm · Propose revised instructions');
+        await select('Run fixture check'); await select('Confirm · Run fixture check');
+        await select('Back');
+      }
       if (name === 'Inference') {
         await select('Compare routing scenarios'); await audit();
         await select('Pin · cloud/fast');
         assert(state.view.rows.some(r => r.group === 'Scenario B' && r.label === 'blocked'));
+        await select('Back');
+        await select('Loopback inference read'); await select('Return reply');
+        await select('Review loopback read'); await audit();
+        await select('Confirm one loopback read');
+        assert(state.view.rows.some(r => r.detail.includes('Held 0.6')));
+        await select('Check endpoint receipt');
+        assert(state.view.rows.some(r => r.detail.includes('Held 0 · actual 0.20')));
         await select('Back');
       }
       if (name === 'Linked delivery') {

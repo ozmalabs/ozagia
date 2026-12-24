@@ -31,6 +31,36 @@ local operator registry and an existing agent service. Both expose `view()`,
    task, principal, revision and spend. The actual becomes 0.20 and the route
     is eligible again. No read is replayed. Amounts are illustrative budget units.
 
+## One confirmed loopback read
+
+Run `.venv/bin/python -m ozagia.native_workspace --demo --section inference --terminal`
+or omit `--terminal` for the native window. **Loopback inference read** follows
+**Compare routing scenarios**. Start each sequence in a fresh demo:
+
+* Normal reply: **Loopback inference read → Review loopback read → Confirm one
+  loopback read** (`read → review → confirm`, terminal `10 → 5 → 4`). The answer
+  is Atlas. The endpoint reports 9 input and 1 output tokens, settling 0.20
+  fixture units at 0.02 per token and releasing the remaining 0.40.
+* Lost reply: **Loopback inference read → Return reply** (changes to **Drop
+  reply**) **→ Review loopback read → Confirm one loopback read → Check endpoint
+  receipt** (`read → reply → review → confirm → lookup`, terminal `10 → 4 → 5 →
+  4 → 3`). The endpoint saves its receipt and closes without an HTTP reply.
+  The 0.60 hold blocks another candidate until receipt validation succeeds.
+  Missing or mismatched evidence leaves the hold intact. Lookup never resends.
+
+Only an automatic, current `edge/code` question with sufficient shared Atlas
+budget and no reusable evidence can enter review. Cancel or Back discards it.
+On confirmation `LocalAssignmentOwner.assign` routes the question and commits
+the reservation before the driver opens a single-request `127.0.0.1` listener
+on an ephemeral port. It sends one fixed `POST /v1/chat/completions` with a
+four-token output limit and two-second client socket timeout. The transport
+uses no provider settings, credentials, proxy or redirects. The answer and
+token counts are synthetic. No model weights run. The driver leaves the charge
+uncertain because the owner's direct completion path books the maximum. A
+validated HTTP response triggers immediate `LocalAssignmentOwner.reconcile`
+using the endpoint receipt; a lost response requires manual lookup. The ledger
+and receipt survive controller recreation only within the temporary demo.
+
 ## Compare routing scenarios
 
 Open `compare` on the disposable demo screen. The board shows two columns on
