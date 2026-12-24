@@ -15,9 +15,9 @@ GATES = {
 EVIDENCE = {
     'F': 'Loopback OIDC · expired assurance, changed policy and revoked access blocked decisions',
     'P': 'Isolated Linux · signed runtime opened Qt under a separate UID · downgrade refused',
-    'S': 'Local journal to draining readers · p95 186 ms across 180 rounds · excludes Qt',
-    'M': 'Atlas CI · loopback Git recovery from disk · disposable release attestations',
-    'L': 'Local Ollama · two Qt turns across reopen · 81 tokens · isolated load and unload verified',
+    'S': 'Local journal through Qt · 100 updates · p95 721 ms including write',
+    'M': 'Seven loopback clients · competing revisions · one replacement and one integration',
+    'L': 'Isolated Ollama · lost reply after generation · 2,176 units held · no replay',
     'W': 'Sandbox ledger · replacement application and worker resumed with fresh consent',
     'H': 'Automated checks and trial scoring only · no participant results',
     'U4': 'Production controls remain gated. No release approval is available here.',

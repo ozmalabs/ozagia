@@ -43,6 +43,10 @@ Each node starts from the [eleventh run](../results/native-workspace-eleventh.md
 
 The [worker host test](../results/native-session-host.md) also exercises application replacement and fresh permission to resume an unchanged sandbox checkpoint (W).
 
+## Cycle 18 · local inference, concurrent reviews and worker visibility
+
+[Eighteenth integration results](../results/native-workspace-eighteenth.md) cover live local inference recovery and a combined native console (L), concurrent mTLS revisions and retry identifiers (M), 100 observed journal updates through Qt (S), and aggregate comparison inspection (H). The remaining requirements below depend on qualified deployments, operators and participants.
+
 ## Subsequent waves · open
 
 | Node | Requires | Owner and evidence to close |

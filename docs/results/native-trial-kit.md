@@ -2,6 +2,16 @@
 
 **Preparation only.** No participant observations or comparative results have been collected here. [H remains open](../plans/native-remaining.md#trial-protocol-for-t-and-h). Wait for M, W, P and S qualification and passing scripted correctness and effect-count checks before running the candidate. An unavailable product leaves that comparison open.
 
+## Inspect aggregate results in native Qt
+
+Run `.venv/bin/python scripts/native_trial_kit.py inspect /absolute/path/to/kit`
+after completing the observations. Add `--journey triage` to inspect only that
+journey or `--terminal` for linear navigation. The command validates the same
+assignments and scores as `validate`. It displays only aggregate counts, medians,
+ratios and incidents. No participant IDs appear in the native presentation.
+Exit codes 0 and 1 reflect numeric thresholds; 2 indicates invalid input.
+The view cannot authorize release. UI tests use synthetic rows only.
+
 ## Freeze the study
 
 1. Archive the candidate and script revisions, product versions, tiers, enabled features, role grants, hardware, region, cache state, training script, action-count rules, assistive technology and acceptance thresholds. Obtain consent separately. Recruit at least six representative users per journey with matched roles and training. Include keyboard-only and screen-reader sessions and an independent accessibility review. Record focus order, focus restoration, labels, announcements and blockers separately.

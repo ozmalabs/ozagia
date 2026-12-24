@@ -66,6 +66,32 @@ def post(root, actor, point):
     return client(root, actor).comment(point, "a", 0, 2, actor)["id"]
 
 
+def test_retry_reopens_exact_comment_and_check(store):
+    root, point = store
+    request = 'a' * 32
+    def comment(body, actor='bea'):
+        return client(root, actor).comment(point, 'a', 0, 2, body, request_id=request)
+
+    def check(evidence):
+        return client(root, 'ci').check(point, passed=True, evidence=evidence, request_id=request)
+
+    first = comment('Why?')
+    assert comment('Why?') == first
+    assert comment('Why?', 'cy')['id'] != first['id']
+    with pytest.raises(ValueError, match='reused'):
+        comment('Changed')
+    assert len(client(root, 'bea').view()['threads']) == 2
+    original = check('one')
+    assert check('one') == original
+    with pytest.raises(ValueError, match='reused'):
+        check('two')
+    green(root, point)
+    with pytest.raises(ValueError, match='superseded'):
+        check('one')
+    with pytest.raises(ValueError, match='invalid request'):
+        client(root, 'bea').comment(point, 'a', 0, 2, 'Why?', request_id='invalid')
+
+
 def test_process_restart_concurrent_discussion_and_ballots(store):
     root, point = store
     green(root, point)

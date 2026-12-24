@@ -76,6 +76,10 @@ def _dispatch(client, request):
             type(start) is int and type(end) is int
         ):
             return client.comment(point, key, start, end, body)
+        case ['comment', str(point), str(key), start, end, str(body), str(request_id)] if (
+            type(start) is int and type(end) is int
+        ):
+            return client.comment(point, key, start, end, body, request_id=request_id)
         case ["reply", str(point), str(key), tid, str(body)] if type(tid) is int:
             return client.reply(point, key, tid, body)
         case ["resolve", str(point), str(key), tid, bool(value)] if type(tid) is int:
@@ -155,7 +159,9 @@ class _ReviewClient:
     def review(self, expected, *, approve, check=None):
         return self._call("review", expected, approve, check)
 
-    def comment(self, expected, key, start, end, body):
+    def comment(self, expected, key, start, end, body, *, request_id=None):
+        if request_id is not None:
+            return self._call('comment', expected, key, start, end, body, request_id)
         return self._call("comment", expected, key, start, end, body)
 
     def reply(self, expected, key, thread, body):

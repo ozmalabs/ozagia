@@ -1,13 +1,14 @@
 from collections import Counter
 from itertools import permutations
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 
 import pytest
 
-from scripts.native_trial_kit import OUTCOMES, REFERENCES, generate, template, validate
+from scripts.native_trial_kit import OUTCOMES, REFERENCES, Results, generate, template, validate
 from scripts.native_trials import PRODUCTS, score
 
 
@@ -42,6 +43,39 @@ def write_rows(path, rows):
 def synthetic_rows(journey):
     return [dict(row, elapsed_ms=100, actions=1, verified=True, assisted=False, incident=False)
             for row in template(journey, 17, 7)]
+
+
+def test_aggregate_navigation(tmp_path):
+    directory = tmp_path / 'kit'
+    generate(directory, 17, 7)
+    for name in REFERENCES:
+        rows = synthetic_rows(name)
+        for row in rows:
+            if row['product'] == 'native':
+                row['verified'] = False
+        write_rows(directory / f'{name}.jsonl', rows)
+    data = Results(validate(directory))
+    assert 'Needs review' in str(data.view())
+    page = str(data.open('triage'))
+    assert 'No successful unassisted runs' in page and '0/7 unassisted' in page
+    assert 'Native / GitHub Projects' in page and 'triage-001' not in page
+    assert data.back()['focus'] == 'triage'
+    script = Path(__file__).parents[1] / 'scripts/native_trial_kit.py'
+    result = subprocess.run([sys.executable, script, 'inspect', directory, '--terminal'],
+                            input='1\nq\n', text=True, capture_output=True)
+    assert result.returncode == 1 and 'Paired time ratios' in result.stdout
+    assert 'triage-001' not in result.stdout
+
+
+@pytest.mark.skipif(os.getenv('OZAGIA_NATIVE_TEST') != '1', reason='requires Qt')
+def test_results_qt():
+    from ozagia.native_navigation import Workspace
+    from ozagia.native_workspace import run_native
+    data = Results({name: score(synthetic_rows(name)) for name in REFERENCES})
+    ws = Workspace({}, 'Independent QA', factories={'settings': lambda: data})
+    ws.browse('settings')
+    run_native(ws, keys=iter(['space', 'render']))
+    assert 'Native / GitHub Projects' in str(ws.current)
 
 
 def test_cli_scores_independently(tmp_path):

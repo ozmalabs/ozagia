@@ -490,7 +490,9 @@ class _Controller:
             return self.current
         if target.page == 'toggle-watch':
             self.watching = not self.watching
-            return self._show(self.request, index)
+            page = self._show(self.request)
+            page['focus'] = page['rows'][-1]['id']
+            return page
         if not paging:
             self.history.append((self.request, index))
         if target.page == 'refresh-activity':
@@ -601,6 +603,13 @@ class _Controller:
         rev = v.revision
         if v.page == "activity":
             samples = self.activity.samples
+            # The Qt host subpages long lists. Keep the latest sample in the
+            # first group without changing the operator's chronological page.
+            if self.watching and len(samples) > v.offset + 12:
+                latest = samples[-1]
+                self._add(f"Latest assignment · r{latest.revision} · {latest.worker} · {latest.worker_state}",
+                          f"Assigned to {latest.attempt} · {latest.state} · journal sequence {latest.seq}",
+                          View(rev, 'assignment', str(len(samples) - 1)))
             for i, sample in enumerate(samples[v.offset:v.offset + _PAGE], v.offset):
                 self._add(f"r{sample.revision} · {sample.worker} · {sample.worker_state} · work {sample.work_state}",
                           f"Assigned to {sample.attempt} · {sample.state} · journal sequence {sample.seq}",

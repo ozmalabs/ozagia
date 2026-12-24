@@ -168,6 +168,7 @@ def _frame(
     local_evaluation=False,
     local_chat=False,
     local_models=False,
+    local_inference=False,
     view_detail=False,
     layout="list",
     groups=None,
@@ -209,6 +210,7 @@ def _frame(
     add(
         "status",
         "label",
+        'Live local inference · saved chat and shared model memory' if local_inference else
         'Live model lifecycle · changes local memory use' if local_models else
         'Live local chat · history saved privately' if local_chat else
         'Live local evaluation · one reviewed question' if local_evaluation else
@@ -338,6 +340,7 @@ def _run(
                 local_evaluation=view.get('local_evaluation') is True,
                 local_chat=view.get('local_chat') is True,
                 local_models=view.get('local_models') is True,
+                local_inference=view.get('local_inference') is True,
                 view_detail=details,
                 layout=layout,
                 groups={row["id"]: row.get("group", "") for row in view["rows"]},

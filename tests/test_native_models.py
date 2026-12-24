@@ -4,6 +4,7 @@ import os
 import pytest
 
 from ozagia import native_models as models, native_ollama
+from ozagia import native_local_inference as hub, native_chat_owner as ledger
 
 
 class Endpoint:
@@ -73,6 +74,86 @@ def choose(ws, label):
     handle, = [row['id'] for row in ws.current['rows'] if row['label'] == label]
     ws.open(handle)
     return handle
+
+
+@pytest.fixture
+def unified(endpoint, monkeypatch, tmp_path):
+    endpoint.tag.update(details={}, size_vram=1)
+    monkeypatch.setattr(ledger.local, 'installed', lambda _: 'a' * 64)
+    monkeypatch.setattr(ledger.local, '_local_completion', lambda *_: True)
+    monkeypatch.setattr(ledger, '_chat', lambda _: dict(model='atlas:4b', done=True, done_reason='stop',
+                        prompt_eval_count=5, eval_count=1, message=dict(role='assistant', content='37')))
+    with models.ThreadPoolExecutor(max_workers=1) as pool:
+        controller = hub.Inference(hub.ChatOwner(tmp_path, 'atlas:4b'), pool)
+        yield hub.InferenceWorkspace(controller), controller
+
+
+def test_inference_review_and_return(unified, endpoint):
+    ws, controller = unified
+    assert ws.current['local_inference']
+    choose(ws, 'Compare installed models')
+    choose(ws, 'atlas:4b')
+    choose(ws, 'Pin for comparison')
+    ws.back()
+    choose(ws, 'Manage model memory')
+    choose(ws, 'Load for 5 minutes')
+    choose(ws, 'Cancel')
+    choose(ws, 'Return to inventory')
+    assert not endpoint.requests
+    choose(ws, 'Manage model memory')
+    choose(ws, 'Load for 5 minutes')
+    choose(ws, 'Confirm · Load for 5 minutes')
+    assert controller.models.job.result(timeout=3) == 'Verified loaded'
+    ws.back()
+    assert 'Manage model memory' not in str(ws.current)
+    choose(ws, 'Conversation')
+    choose(ws, 'New message')
+    ws.submit('Remember 37')
+    choose(ws, 'Send message')
+    choose(ws, 'Confirm · Send message')
+    controller.chat.job.result(timeout=3)
+    ws.tick()
+    ws.back()
+    assert '16,378 of 16,384' in str(ws.current)
+    choose(ws, 'Inspect residency result')
+    ws.back()
+    choose(ws, 'Conversation')
+    choose(ws, 'Turn 1 · completed')
+    assert 'Input 5' in str(ws.current) and len(endpoint.requests) == 1
+
+
+def test_inference_uncertain_change_blocks_chat(unified, endpoint):
+    ws, controller = unified
+    endpoint.timeout_after_send = True
+    choose(ws, 'Manage model memory')
+    choose(ws, 'Load for 5 minutes')
+    choose(ws, 'Confirm · Load for 5 minutes')
+    assert 'Unknown' in controller.models.job.result(timeout=3)
+    ws.back()
+    choose(ws, 'Conversation')
+    assert 'uncertain' in ws.current['title'] and len(endpoint.requests) == 1
+    assert not controller.owner.history()
+
+
+def test_inference_changed_deployment(unified, endpoint):
+    ws, _ = unified
+    endpoint.tag['digest'] = 'b' * 64
+    choose(ws, 'Manage model memory')
+    assert 'unavailable' in ws.current['title'] and not endpoint.requests
+
+
+@pytest.mark.skipif(os.getenv('OZAGIA_NATIVE_TEST') != '1', reason='requires Qt')
+def test_inference_native_chat(unified, endpoint):
+    ws, controller = unified
+    hub.run_native(ws, keys=iter(['space', 'space', 'submit:Remember 37', 'space', 'tab-space', 'wait-refresh', 'render']))
+    assert controller.owner.history()[0]['answer'] == '37' and not endpoint.requests
+
+
+def test_inference_opt_in(monkeypatch, tmp_path):
+    monkeypatch.delenv('OZAGIA_EVAL_LIVE', raising=False)
+    with pytest.raises(SystemExit):
+        hub.main(['--live', '--model', 'atlas:4b', '--state-dir', str(tmp_path / 'new')])
+    assert not (tmp_path / 'new').exists()
 
 
 @pytest.mark.parametrize('loaded', [False, True])

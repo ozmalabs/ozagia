@@ -28,7 +28,10 @@ choose an installed model and submit one disposable question. Code timelines
 can [observe a trusted Unix socket](docs/results/native-feed.md) from the
 [project worker feed](docs/results/native-feed-server.md).
 
-For a [persistent local conversation](docs/results/native-chat-owner.md), run
+For a [combined native inference workspace](docs/results/native-workspace-eighteenth.md), run
+`OZAGIA_EVAL_LIVE=1 ozagia-inference --live --model gemma3:4b --state-dir "$HOME/.ozagia-example-chat"`.
+It includes model comparison, conversation history, remaining token units and reviewed memory controls.
+For a [persistent local conversation](docs/results/native-chat-owner.md) alone, run
 `OZAGIA_EVAL_LIVE=1 ozagia-chat --live --model gemma3:4b --state-dir "$HOME/.ozagia-example-chat"`.
 Messages are saved in plaintext in a private directory. The separate
 [model controls](docs/results/native-models.md) use

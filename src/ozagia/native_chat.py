@@ -27,6 +27,11 @@ class Conversation:
         self.composing = self.blocked = False
         self.notice = ''
 
+    @property
+    def remaining(self):
+        return CAP - sum((r['input'] + r['output']) if r['status'] == 'completed' else RESERVE
+                         for r in self.history)
+
     def view(self):
         if self.selected is not None:
             turn = self.history[self.selected]
@@ -54,8 +59,7 @@ class Conversation:
                 reviews={'send': 'New message: ' + self.draft + '\n127.0.0.1:11434 · saves this conversation locally'
                          + '\nIncluded history: ' + (included or 'None')})
         rows = []
-        remaining = CAP - sum((r['input'] + r['output']) if r['status'] == 'completed' else RESERVE
-                              for r in self.history)
+        remaining = self.remaining
         if self.job is not None:
             rows.append(row('progress', 'Check progress', 'One request in flight · closing waits for completion'))
         elif self.history and self.history[-1]['status'] == 'unknown':

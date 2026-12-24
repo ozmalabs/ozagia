@@ -84,6 +84,56 @@ def validate(directory, journey=None):
     return reports
 
 
+class Results:
+    """Present only the validated aggregates. Never project observation rows."""
+
+    def __init__(self, reports):
+        self.reports = reports
+        self.selected = None
+
+    def view(self):
+        if self.selected is None:
+            rows = []
+            for name, report in self.reports.items():
+                status = 'Thresholds met' if report['trial_thresholds_met'] else 'Needs review'
+                rows.append(dict(id=name, label=f'{name.title()} · {REFERENCES[name]}',
+                                 detail=f"{status} · {report['participants']} participants · {report['incidents']} incidents"))
+            return dict(title='Comparison results · no release approval', rows=rows, show_details=True)
+        report = self.reports[self.selected]
+        rows = [dict(id='return', label='Return to comparisons',
+                     detail=f"{report['incidents']} incidents · check accessibility and raw evidence separately")]
+        labels = dict(native='Native', console='Console', reference=REFERENCES[self.selected])
+        for key, label in labels.items():
+            elapsed = report['successful_ms'][key]
+            timing = f'{elapsed / 1000:.3f} s median' if elapsed is not None else 'No successful unassisted runs'
+            rows.append(dict(id=key, label=label,
+                             detail=f"{report['unassisted'][key]}/{report['participants']} unassisted · {timing}"))
+        for metric, ratios in report['median_paired_ratios'].items():
+            rows.append(dict(id=metric, label='Paired time ratios' if metric == 'elapsed_ms' else 'Paired action ratios',
+                             detail='\n'.join(f'Native / {labels[k]}: {v:.3f} · limit 1.20' for k, v in ratios.items())))
+        return dict(title=self.selected.title() + ' · aggregate results', rows=rows, show_details=True)
+
+    def open(self, key):
+        if key == 'return':
+            return self.back()
+        if self.selected is None:
+            self.selected = key
+        return self.view()
+
+    def back(self):
+        if self.selected is not None:
+            prior, self.selected = self.selected, None
+            return dict(self.view(), focus=prior)
+
+
+def inspect_results(reports, terminal):
+    from ozagia.native_navigation import Workspace
+    from ozagia.native_workspace import run_native, run_terminal
+    shell = Workspace({}, 'Independent QA', factories={'settings': lambda: Results(reports)})
+    shell.browse('settings')
+    (run_terminal if terminal else run_native)(shell)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -94,6 +144,10 @@ def main():
     check = commands.add_parser('validate')
     check.add_argument('directory', type=Path)
     check.add_argument('--journey', choices=REFERENCES)
+    inspect = commands.add_parser('inspect', help='open validated aggregate results in native Qt')
+    inspect.add_argument('directory', type=Path)
+    inspect.add_argument('--journey', choices=REFERENCES)
+    inspect.add_argument('--terminal', action='store_true')
     args = parser.parse_args()
     try:
         if args.command == 'generate':
@@ -104,7 +158,10 @@ def main():
         if args.command == 'generate':
             parser.error('use a new directory under a writable parent and at least six participants')
         parser.error('check plan, assignments and complete observations; see docs/results/native-trial-kit.md')
-    print(json.dumps(reports, indent=2))
+    if args.command == 'inspect':
+        inspect_results(reports, args.terminal)
+    else:
+        print(json.dumps(reports, indent=2))
     return 0 if all(r['trial_thresholds_met'] for r in reports.values()) else 1
 
 

@@ -7,6 +7,22 @@ from .native_changes import Package, demo_controller, forge_controller
 from .native_forge import Client, initialize
 
 
+def valid_instruction(text):
+    return text.isprintable() and 1 <= len(text) <= 240 and text == text.strip()
+
+
+def revise(client, base, point, text):
+    if not valid_instruction(text):
+        raise ValueError('invalid instruction')
+    current = client.view()['items'][-1]
+    if current['point'] != point or current['status'] != 'rejected':
+        raise ValueError('expected latest author revision')
+    # propose rechecks the base and replacement point under the ledger lock.
+    return client.propose({'file:README.md': f'Harvest\n{text}\n'.encode()},
+                          base=base, title='Revise harvest instructions',
+                          issue='issue:7', session='session:3', replaces=point)
+
+
 class ReviewWorkspace:
     def __init__(self, stack):
         self.stack = stack
@@ -88,9 +104,7 @@ class ReviewWorkspace:
                     self.revision = item['point'], 'Collect ripe apples.'
                 elif key == 'resubmit':
                     point, text = self.revision
-                    self._client('ada').propose({'file:README.md': f'Harvest\n{text}\n'.encode()},
-                                                base=state['base'], title='Revise harvest instructions',
-                                                issue='issue:7', session='session:3', replaces=point)
+                    revise(self._client('ada'), state['base'], point, text)
                     self.revision = None
                 else:
                     self._client('ci').check(key.removeprefix('check:'), passed=True, evidence='fixture:readme-check')
@@ -116,7 +130,7 @@ class ReviewWorkspace:
 
     def submit(self, value):
         if self.revision is not None:
-            if not value.isprintable() or not 1 <= len(value) <= 240 or value != value.strip():
+            if not valid_instruction(value):
                 return dict(title='Enter 1–240 visible characters without outer spaces',
                             input=dict(label='New instruction after Harvest', value=''), rows=[
                                 dict(id='discard', label='Discard revision', detail='Return to the review')])

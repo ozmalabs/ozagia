@@ -91,7 +91,13 @@ def test_watch_preserves_page_and_clamps_shorter_export(controller):
     select(ui, 'Worker timeline')
     select(ui, 'Watch worker timeline')
     Path('feed').write_text('\n'.join(snapshot(i) for i in range(3, 44)))
-    ui.tick()
+    latest = ui.tick()['rows'][0]
+    assert latest['label'].startswith('Latest assignment · r43')
+    assert 'revision 43' in str(ui.open(latest['id']))
+    ui.back()
+    stopped = select(ui, 'Stop watching')
+    assert stopped['focus'] == stopped['rows'][-1]['id']
+    select(ui, 'Watch worker timeline')
     assert select(ui, 'Next page')['watching'] is True
     Path('feed').write_text('\n'.join(snapshot(i) for i in range(4, 45)))
     assert 'Page 2' in ui.tick()['title']

@@ -1,6 +1,9 @@
 """Host-authorized local review. One protected target per private directory."""
 
 import os
+import json
+import re
+from hashlib import sha256
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -136,7 +139,7 @@ class Client:
                 )
             return s.delta.propose(self.actor, key, "target", s.target["point"], title, desired)
 
-    def check(self, expected, *, passed, evidence):
+    def check(self, expected, *, passed, evidence, request_id=None):
         with self._session("check") as s:
             item = s.current(expected)
             if type(passed) is not bool or type(evidence) is not str or not evidence.strip():
@@ -144,8 +147,13 @@ class Client:
             if self.actor in item["authors"]:
                 raise PermissionError("independent check required")
             s.verify(item)
+            previous, fields = s.request(request_id, 'check', expected, passed, evidence)
+            if previous:
+                if previous != s.checks[item['id']]:
+                    raise ValueError('superseded check')
+                return previous
             return s.record(
-                "check", item, passed=passed, evidence=evidence, invalidated=bool(item["votes"])
+                "check", item, passed=passed, evidence=evidence, invalidated=bool(item["votes"]), **fields
             )
 
     def review(self, expected, *, approve, check=None):
@@ -158,7 +166,7 @@ class Client:
                     raise ValueError("stale check")
             return s.delta.review(self.actor, item["id"], expected, approve)
 
-    def comment(self, expected, key, start, end, body):
+    def comment(self, expected, key, start, end, body, *, request_id=None):
         with self._session("comment") as s:
             item = s.current(expected)
             desired = item["value"]["desired"]
@@ -175,9 +183,12 @@ class Client:
             ):
                 raise ValueError("expected changed text")
             state = s.states.get((item["id"], key), dict(text=preview["text"], threads=[]))
+            previous, fields = s.request(request_id, 'comment', expected, key, start, end, body)
+            if previous:
+                return previous['state']['threads'][-1]
             thread = discussion.comment(state, self.actor, start, end, body)
             thread.update(revision=preview["revision"], point=expected)
-            s.record("discussion", item, key=key, state=state)
+            s.record("discussion", item, key=key, state=state, **fields)
             return thread
 
     def reply(self, expected, key, thread, body):
@@ -253,6 +264,7 @@ class _Store:
         self.target = self.delta.read(self.actor, "target")
         ledger.impact(self.target["point"])  # verifies all canonical point identities and parents
         self.items, self.states, self.checks, self.receipts = [], {}, {}, {}
+        self.requests = {}
         self.source = self.root / "source.ozma"
         self.last = None
         cursor = None
@@ -281,6 +293,11 @@ class _Store:
                 ):
                     raise ValueError("invalid evidence chain")
                 self.last = cursor
+                if 'request_id' in ref:
+                    identity = ref['actor'], ref['request_id']
+                    if identity in self.requests:
+                        raise ValueError('duplicate request')
+                    self.requests[identity] = dict(ref, point=cursor)
                 proposal = ref["proposal"]
                 if event["kind"] == "discussion":
                     self.states[proposal, ref["key"]] = ref["state"]
@@ -402,6 +419,17 @@ class _Store:
         if self.client._authorize(check["actor"], "check") is not True:
             raise PermissionError("revoked check")
         return check["point"]
+
+    def request(self, request_id, *args):
+        if request_id is None:
+            return None, {}
+        if not isinstance(request_id, str) or not re.fullmatch('[0-9a-f]{32}', request_id):
+            raise ValueError('invalid request identifier')
+        digest = sha256(json.dumps(args, separators=(',', ':')).encode()).hexdigest()
+        previous = self.requests.get((self.actor, request_id))
+        if previous and previous['request_digest'] != digest:
+            raise ValueError('request identifier reused')
+        return previous, dict(request_id=request_id, request_digest=digest)
 
     def record(self, kind, item, *, parents=(), **fields):
         ref = dict(
