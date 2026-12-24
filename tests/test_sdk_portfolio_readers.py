@@ -50,6 +50,8 @@ def test_listener_rearms_for_new_directory_and_publication_record(tmp_path):
     root = tmp_path/'portfolio'
     wave = root/'wave-1'
     wave.mkdir(parents=True)
+    packages = tmp_path/'packages'
+    packages.mkdir()
     (root/'portfolio-v79').mkdir()
     subprocess.run(['git','init','-q',checkout],check=True)
     subprocess.run(['git','-c','user.name=Test','-c','user.email=test@example.invalid',
@@ -64,10 +66,10 @@ def observe(root, *, portfolio_readers, **kwargs):
     return dict(status='passed',latest=max(p.name for p in folder.glob('portfolio-v*')),
                 published=(folder/'wave-1/status.md').exists())
 events.wake=observe
-raise SystemExit(events.watch(Path.cwd(), portfolio_readers=sys.argv[1]))
+raise SystemExit(events.watch(Path.cwd(), portfolio_readers=sys.argv[1], schema_packages=sys.argv[3]))
 '''
     src = Path(__file__).resolve().parents[1]/'src'
-    with subprocess.Popen([sys.executable,'-IB','-c',script,str(root),str(src)],cwd=checkout,stdout=subprocess.PIPE) as proc:
+    with subprocess.Popen([sys.executable,'-IB','-c',script,str(root),str(src),str(packages)],cwd=checkout,stdout=subprocess.PIPE) as proc:
         def receive():
             assert select.select([proc.stdout],[],[],12)[0]
             return json.loads(proc.stdout.readline())
@@ -77,6 +79,13 @@ raise SystemExit(events.watch(Path.cwd(), portfolio_readers=sys.argv[1]))
             assert receive()==dict(status='passed',latest='portfolio-v80',published=False)
             (wave/'status.md').touch()
             assert receive()['published']
+            for name in readers.FORMATS:
+                pending = tmp_path/'pending'
+                pending.write_bytes(b'new')
+                pending.rename(packages/name)
+                assert receive()['published']
+                (packages/name).write_bytes(b'changed')
+                assert receive()['published']
             (checkout/'STOP').touch()
             assert proc.wait(timeout=12)==0
         finally:

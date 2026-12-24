@@ -1208,7 +1208,7 @@ def _watch(
         binding = (path, path.lstat())
 
     if portfolio_readers is not None:
-        from .sdk_portfolio_readers import publication_root
+        from .sdk_portfolio_readers import FORMATS, publication_root
         publication = publication_root(portfolio_readers)
 
     def reader_inputs():
@@ -1216,6 +1216,8 @@ def _watch(
         if schema_packages is not None:
             folder = Path(schema_packages).absolute()
             paths.extend((folder,folder/'STOP',folder/'PAUSE'))
+            if portfolio_readers is not None:
+                paths.extend(folder / name for name in FORMATS)
         if portfolio_readers is not None:
             versions = [p for p in publication.glob('portfolio-v*') if p.name[11:].isdigit()]
             paths.extend(versions)
