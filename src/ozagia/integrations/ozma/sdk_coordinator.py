@@ -9,30 +9,48 @@ from .local_authority import require
 from . import sdk_review_packet
 
 
-def reconcile(checkout, destination, event):
+def reconcile(checkout, destination, event, *, successor=None, checkpoint=None):
     """Compare an integrated private candidate with the actual coordinator ref."""
     from .sdk_events import owner, git_inputs
 
+    tracking = event.get("tracking_comparison") or {}
     readback = (event.get("proposal") or {}).get("readback") or {}
+    if successor is not None:
+        readback = tracking.get("integration") or {}
     candidate = readback.get("private_candidate")
     if not candidate:
         return event
     try:
         base = readback["base"]
-        revision = event["revision"]
-        tree = readback["integrated_tree"]
+        revision = readback["revision"]
+        tree = readback["tree"] if successor is not None else readback["integrated_tree"]
         commit = candidate["commit"]
         ref = "refs/ozagia/review/" + base
-        require(
-            event["status"] == "passed"
-            and readback["revision"] == revision
-            and readback["candidate_tree_match"] is True
-            and readback["exact_single_file"] is True
-        )
+        require(event["status"] == "passed")
+        if successor is None:
+            require(
+                revision == event["revision"]
+                and readback["candidate_tree_match"] is True
+                and readback["exact_single_file"] is True
+            )
+        else:
+            staged = event["prepared"]["coordinator"]
+            require(
+                callable(checkpoint)
+                and readback["status"] == "matched"
+                and event["revision"] == base
+                and staged["status"] == "staged"
+                and staged["base"] == base
+                and staged["commit"] == commit == event["prepared"]["candidate"]
+                and staged["tree"] == tree
+                and staged["ref"] == ref
+            )
         with owner(destination) as root:
             identity = root.stat()
 
             def check():
+                if successor is not None:
+                    checkpoint()
                 now = root.stat(follow_symlinks=False)
                 require(
                     os.path.samestat(identity, now)
@@ -53,7 +71,7 @@ def reconcile(checkout, destination, event):
                         if p.name in ("STOP", "PAUSE")
                     )
                 )
-                require(git(checkout, "rev-parse", "HEAD").decode().strip() == revision)
+                require(git(checkout, "rev-parse", "HEAD").decode().strip() == event["revision"])
                 require(
                     git(root, "for-each-ref", "--format=%(objectname) %(refname)%(symref)", ref)
                     .decode()
@@ -69,14 +87,26 @@ def reconcile(checkout, destination, event):
                 and not os.path.lexists(root / ".git/objects/info/alternates")
                 and not git(root, "remote")
             )
-            for repo, tip in ((root, commit), (checkout, revision)):
+            for repo, tip in (
+                (root, commit),
+                (checkout if successor is None else successor, revision),
+            ):
                 require(
                     git(repo, "rev-list", "--parents", "-n", "1", tip).decode().split()
                     == [tip, base]
                 )
                 require(git(repo, "rev-parse", tip + "^{tree}").decode().strip() == tree)
             check()
-        ci = event.get("hosted_ci") or {}
+        ci = (event.get("hosted_ci") if successor is None else tracking.get("hosted")) or {}
+        if successor is not None:
+            require(
+                tracking["verified"] is True
+                and ci.get("verified") is True
+                and ci["revision"] == revision
+                and ci["capture"]
+                and ci["tree"] == tree
+                and ci["private_commit"] == commit
+            )
         result = dict(
             status="matched",
             commit=commit,

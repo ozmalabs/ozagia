@@ -497,6 +497,12 @@ worker clone. Both checkouts remain at their original HEAD. A missing,
 changed or paused portfolio source holds the comparison. The coordinator
 still supplies the portfolio fetch and a separately reviewed CI plan.
 
+When `--coordinator-checkout` is also configured, a verified tracking
+comparison reopens the private review ref for the worker base. The
+listener compares its commit, parent and tree with the staged candidate and
+the successor, and reports `coordinator_readback` with the hosted capture.
+The review ref stays private. A changed ref holds coordinator readback.
+
 Run the listener from a stable checkout. A change to the monitored Python
 sources during a watch invalidates the process on its next check. It releases
 ownership so a fresh process can load the new version. Earlier evidence is

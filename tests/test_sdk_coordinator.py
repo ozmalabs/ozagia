@@ -117,5 +117,53 @@ def test_reconcile_coordinator_ref(tmp_path, monkeypatch):
     assert read()["hosted_capture"] is None
     event["hosted_ci"]["revision"] = revision
     assert read()["hosted_capture"] == "f" * 64
+    successor = tmp_path / "portfolio"
+    staged = dict(status="staged", base=base, commit=commit, tree=tree, ref=ref)
+    hosted = dict(event["hosted_ci"], private_commit=commit, tree=tree)
+    tracked = dict(
+        event,
+        revision=base,
+        prepared=dict(candidate=commit, coordinator=staged),
+        tracking_comparison=dict(
+            verified=True, integration=dict(match, status="matched", tree=tree), hosted=hosted
+        ),
+    )
+
+    def tracked_git(root, command, *args):
+        if command == "rev-parse" and args[0] == "HEAD":
+            return base.encode()
+        if command == "rev-list" and args[-1] == revision:
+            assert root == successor
+        return git(root, command, *args)
+
+    monkeypatch.setattr(intake, "git", tracked_git)
+
+    def compare():
+        return intake.reconcile(
+            source, dest, tracked, successor=successor, checkpoint=lambda: None
+        )["coordinator_readback"]
+
+    assert compare()["hosted_capture"] == "f" * 64
+    tracked["tracking_comparison"]["hosted"] = {}
+    assert compare()["status"] == "held"
+    tracked["tracking_comparison"]["hosted"] = hosted
+    for key, value in [("verified", False), ("revision", base), ("capture", None)]:
+        original = hosted[key]
+        hosted[key] = value
+        assert compare()["status"] == "held"
+        hosted[key] = original
+    for obj, key in [
+        (staged, "ref"),
+        (staged, "tree"),
+        (staged, "base"),
+        (staged, "commit"),
+        (hosted, "private_commit"),
+        (hosted, "tree"),
+    ]:
+        old = obj[key]
+        obj[key] = "changed"
+        assert compare()["status"] == "held"
+        obj[key] = old
+    monkeypatch.setattr(intake, "git", git)
     candidate["commit"] = "0" * 40
     assert read()["status"] == "held"
