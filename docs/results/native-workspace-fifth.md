@@ -12,6 +12,10 @@
 
 ## Verification
 
+The combined native selection passed **248 tests** in 121.14 seconds with all opt-ins enabled. After committing, the seven task comment tests and pinned downgrade drill passed again. The offline wheel rendered all eight Qt sections. Ruff passed across `src`, `tests` and `scripts`.
+
+Separate regression selections: **1,123 passed, 11 skipped** for gates, projects, OIDC and outcomes (four multiprocessing `fork` warnings); **146 passed, 3 skipped** for JavaScript and tag languages. The latter skips concern C, C++ and Swift upstream tag queries lacking reference captures. These are targeted runs, not the full repository suite.
+
 The offline Firefox 146.0.1 adapter exercised 63 events and 28 automated accessibility and reflow checks at 320 and 1024 px, including task comment readback, scoped symbol navigation and routing comparison. The decision trace retained one decision, zero attempts and rejected a stale activation. Reproduce with `node scripts/native_browser_trace.cjs` under the conditions in the [earlier run](native-workspace-third.md).
 
 The [rollback drill](native-rollback.md) now pins the original pre-workspace commit, so checking out the new code still tests a downgrade. Use the [combined test command](native-workspace-fourth.md) with that history available.
