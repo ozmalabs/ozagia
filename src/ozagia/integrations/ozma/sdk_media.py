@@ -41,8 +41,72 @@ def head(controller):
     return git(controller, "rev-parse", "--verify", "HEAD").decode().strip()
 
 
-def delivery(work, parent, controller, tip, guard):
+EDITION = "test_offer_selection_api_respects_requested_edition"
+
+
+def inspect_edition(proc, control):
+    import json
     from ozagia.core import controller_hls as hls
+
+    phases = [
+        [EDITION, step, "failed" if control and step == "call" else "passed"]
+        for step in ("setup", "call", "teardown")
+    ]
+    require(proc.returncode == int(control) and proc.stdout.strip())
+    require(json.loads(proc.stdout.splitlines()[-1]) == dict(hls.VERSIONS, phases=phases))
+    if control:
+        require(
+            (hls.TEST + ":1269: in " + EDITION).encode() in proc.stdout
+            and b"AssertionError: assert 'offer-theatrical' == 'offer-director-cut'" in proc.stdout
+        )
+    return phases
+
+
+def compare_edition(controller, tmp, packages, guard):
+    import io
+    import tarfile
+    from hashlib import sha256
+    from ozagia.core import controller_hls as hls
+    from ozagia.edit import txn
+
+    guard()
+    raw = git(
+        controller,
+        "archive",
+        hls.media.impact.inventory.PIN,
+        "--",
+        "controller",
+        "tests/conftest.py",
+        "tests/unit/conftest.py",
+        hls.TEST,
+    )
+    require(sha256(raw).hexdigest() == hls.ARCHIVE)
+    with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+        require(all(m.isfile() or m.isdir() for m in archive))
+        archive.extractall(tmp, filter="data")
+    guard()
+    baseline = inspect_edition(hls.execute(tmp, packages, case=EDITION), False)
+    guard()
+    path = "controller/api.py"
+    original = txn.read_source(tmp, path, suffixes=(".py",), max_bytes=889825, error_cls=ValueError)
+    txn.check_base(original, hls.media.impact.SOURCES[path], ValueError)
+    before = (tmp / path).read_text()
+    require(before.count("edition_id=edition_id,") == 1)
+    txn.write_source(
+        tmp,
+        original,
+        before.replace("edition_id=edition_id,", "edition_id=None,"),
+        error_cls=ValueError,
+    )
+    guard()
+    control = inspect_edition(hls.execute(tmp, packages, case=EDITION), True)
+    guard()
+    return dict(baseline=baseline, control=control, archive=hls.ARCHIVE)
+
+
+def delivery(work, parent, controller, tip, guard, *, edition=False):
+    from ozagia.core import controller_hls as hls
+    from ozagia.edit import txn
 
     env = controller / ".venv/lib/python3.13/site-packages"
     if sys.version_info[:2] != (3, 13) or not env.is_dir():
@@ -60,12 +124,13 @@ def delivery(work, parent, controller, tip, guard):
         "--",
         *paths,
     ):
-        return dict(status="held", reason="controller HLS projection changed")
+        return dict(status="held", reason="controller media projection changed")
 
     def run():
         guard()
         with tempfile.TemporaryDirectory() as tmp:
-            report = hls.compare(controller, Path(tmp), env, guard=guard)
+            compare = compare_edition if edition else hls.compare
+            report = compare(controller, Path(tmp), env, guard=guard)
         guard()
         return dict(
             status="passed",
@@ -79,11 +144,12 @@ def delivery(work, parent, controller, tip, guard):
     key = _selection(
         work,
         "ozma-controller",
-        "media-hls-comparison",
+        "media-edition-comparison" if edition else "media-hls-comparison",
         [
             tip,
             str(env.resolve()),
             digest(Path(hls.__file__).read_text()),
+            *([digest(Path(txn.__file__).read_text())] if edition else []),
             digest(Path(__file__).read_text()),
         ],
         run,
@@ -187,10 +253,14 @@ def follow(work, parent, root, revision, current, controller, *, expected=None):
         require(row["revision"] == revision and row["controller"] == tip)
         result = dict(row, record=key, reused=not executed)
         if row["status"] == "passed":
-            try:
-                result["delivery"] = delivery(work, key, controller, tip, guard)
-            except (OSError, subprocess.SubprocessError):
-                result["delivery"] = dict(status="held", reason="delivery inputs unavailable")
+            for name in ("delivery", "edition"):
+                try:
+                    guard()
+                    result[name] = delivery(
+                        work, key, controller, tip, guard, edition=name == "edition"
+                    )
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    result[name] = dict(status="held", reason=name + " comparison incomplete")
         return result
     except (PermissionError, subprocess.SubprocessError):
         return dict(

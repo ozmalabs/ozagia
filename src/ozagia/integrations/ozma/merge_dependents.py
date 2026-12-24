@@ -399,6 +399,8 @@ def run(
                 require(row["status"] == "passed")
                 if key == "media":
                     require(row["controller"] == media[1] and row["delivery"]["status"] == "passed")
+                    if (row.get('edition') or {}).get('status') != 'passed':
+                        holds['controller_edition'] = dict(held, reason='controller edition comparison incomplete')
                 else:
                     require(row["revision"] == os_target[1])
             except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
