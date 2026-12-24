@@ -106,6 +106,8 @@ def completed(args, root, controls, folder, pin):
     require(summary['first_pid']!=summary['standby_pid'])
     require(event['ozagia']['revision']==args.revision and event['ozagia']['base']==args.base
             and event['tracking_comparison']['hosted']['review_digest']==args.pin)
+    require(args.os_ci[1:]==['push',str(event['os_ci']['run']),str(event['os_ci']['attempt'])])
+    require(Path(event['prepared']['review_checkout']['path']).parent==Path(args.review))
     require(overview_transfer.digest(parse(load(Path(args.plan))))==args.pin)
     require(git(root,'rev-parse','HEAD').decode().strip()==event['revision'])
     if args.capture_dir:
@@ -114,11 +116,17 @@ def completed(args, root, controls, folder, pin):
         expected['wake_sha256']=summary['wake_sha256']
         check_wake()
     hashes=evidence(root,Path(args.bundle),Path(args.coordinator),event,summary['first_pid'],guard)
+    proof=event['overview_integration']
+    require(proof['report_file']==proof['report_sha256']+'-tests.json')
+    _,check_suite=pinned_report(Path(args.bundle)/proof['report_file'],proof['report_sha256'],guard)
     expected.update(unchanged_files=len(hashes),evidence_digest=overview_transfer.digest(hashes),
                     **{k:summary[k] for k in ('first_pin','replay_pin','first_pid','standby_pid')})
     require(overview_transfer.digest(expected)==overview_transfer.digest(summary))
     check_first()
     check_replay()
+    check_suite()
+    if args.capture_dir:
+        check_wake()
     check()
     return dict(summary,reused=True)
 
