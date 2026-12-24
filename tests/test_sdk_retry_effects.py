@@ -214,3 +214,16 @@ def test_caller_alias_detection_is_revision_specific(hits):
         else:
             with pytest.raises(PermissionError):
                 iso.caller_hits(blob,row)
+
+
+def test_collection_faults_share_only_with_a_common_authorizer():
+    product,count,name=verifier.CASES[iso.REUSE_BLOB]
+    assert product==iso.COLLECTION_BLOB and count==25 and iso.COLLECTION_TEST.endswith('.'+name)
+    anchor=b"        self.receipts = {}\n        self.handles = {}\n"
+    assert b'setdefault' in iso.collection_control(anchor)
+    assert b'_peer' in verifier.control(anchor,count,name)
+    for source in (b'',anchor*2):
+        with pytest.raises(PermissionError):
+            iso.collection_control(source)
+        with pytest.raises(PermissionError):
+            verifier.control(source,count,name)
