@@ -113,6 +113,23 @@ def retain(folder, name, raw, guard):
     return sha256(raw).hexdigest()
 
 
+STORAGE_BASELINE='3dc662d36f2c5c8f0b716042bd6c4f043f2378e3f7e88ff2857e02a37dd88b15'
+
+
+def detached_evidence(prepared,row):
+    from ozagia.core.work_generation import digest
+    require(row['candidate']==prepared['candidate'] and row['tree']==prepared['tree']
+            and row['base']==prepared['base'] and row['approval'] is row['acceptance'] is None
+            and row['dispatch_authorized'] is False and row['contract']==prepared['review_packet']['contract'])
+    tests=row['tests']
+    selected=[t for t in prepared['assessment']['tests'] if t.startswith('test_storage_supplement.')]
+    require(digest(tests[:13])==STORAGE_BASELINE)
+    require(row['inventory']==digest(tests) and row['passed']==len(tests)==len(set(tests))==len(selected)+13
+            and tests[13:]==selected and all(t.startswith(('test_storage_reference.','test_storage_query.'))
+                                            for t in tests[:13]))
+    return row
+
+
 def completed(args, root, controls, folder, pin):
     """Read back a completed operation. Never enter the listener on restart."""
     from .sdk_self_check import pinned_report
@@ -149,6 +166,8 @@ def completed(args, root, controls, folder, pin):
     _,check_suite=pinned_report(Path(args.bundle)/proof['report_file'],proof['report_sha256'],guard)
     expected.update(unchanged_files=len(hashes),evidence_digest=overview_transfer.digest(hashes),
                     **{k:summary[k] for k in ('first_pin','replay_pin','first_pid','standby_pid')})
+    if getattr(args,'detached_storage',False):
+        expected['detached_storage']=detached_evidence(event['prepared'],summary['detached_storage'])
     require(overview_transfer.digest(expected)==overview_transfer.digest(summary))
     check_first()
     check_replay()
@@ -624,6 +643,23 @@ def run(args,*,local_key=None):
                 result['wake_sha256']=sha256(expected).hexdigest()
             result.update(first_pid=first.pid,standby_pid=second.pid,first_pin=pin,replay_pin=again,
                           unchanged_files=len(before),evidence_digest=overview_transfer.digest(before))
+            if getattr(args,'detached_storage',False):
+                from .sdk_review_packet import detached_suite
+                from .sdk_premerge import capacity_slot
+                lock=Path(args.lock).absolute()
+                with capacity_slot(lock,folder,controls,True) as capacity:
+                    from .sdk_self_check import pinned_report
+                    _,check_first=pinned_report(folder/'first.json',pin,guard)
+                    _,check_replay=pinned_report(folder/'replay.json',again,guard)
+                    def stable():
+                        check_first()
+                        check_replay()
+                        require(os.path.samestat(lock.lstat(),capacity))
+                    prepared=parse(raw)['prepared']
+                    suite=detached_suite(prepared,Path(args.packages),Path(args.review),stable)
+                    stable()
+                    require(before==snapshot(raw))
+                    result['detached_storage']=detached_evidence(prepared,suite)
             completed_pin=retain(folder,'comparison.json',json.dumps(result,sort_keys=True).encode(),guard)
             if args.follow_review:
                 return follow(result,completed_pin,guard)
@@ -640,6 +676,7 @@ if __name__=='__main__':
     for name in ('revision','base'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--detached-storage',action='store_true',help='run the complete exported storage test projection before announcing completion')
     parser.add_argument('--stage-review',help='private sibling directory for the detached review checkout')
     parser.add_argument('--media-patch')
     parser.add_argument('--native-follow',nargs=3,metavar=('GATEWAY_PACKET','OUTPUT','SDK'))

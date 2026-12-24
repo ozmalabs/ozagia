@@ -488,3 +488,29 @@ def test_listener_failure_only_reports_allowlisted_phase(fault):
     row=handoff.listener_failure(2,b'private text',err+b'private text')
     assert row['phase']==(phase if fault=='known' else 'unknown')
     assert 'private text' not in str(row) and row['approval'] is row['acceptance'] is None
+
+
+@pytest.mark.parametrize('fault',['none','approval','candidate','contract','inventory','duplicate','other','lost'])
+def test_detached_storage_readback(fault,monkeypatch):
+    from ozagia.integrations.ozma.portfolio_handoff import detached_evidence
+    from ozagia.core.work_generation import digest
+    selected=['test_storage_supplement.StorageSupplement.test_cursor_is_local_to_collection']
+    prepared=dict(candidate='head',base='base',tree='tree',review_packet=dict(contract='catalog'),
+                  assessment=dict(tests=['test_receipt_recovery.example',*selected]))
+    tests=['test_storage_reference.example'+str(i) for i in range(13)]+selected
+    monkeypatch.setattr('ozagia.integrations.ozma.portfolio_handoff.STORAGE_BASELINE',digest(tests[:13]))
+    if fault=='duplicate':
+        tests[1]=tests[0]
+    if fault=='other':
+        tests[0]='other.test'
+    if fault=='lost':
+        tests.pop()
+    row=dict(candidate='head',base='base',tree='tree',contract='catalog',approval=None,acceptance=None,
+             dispatch_authorized=False,passed=len(tests),inventory=digest(tests),tests=tests)
+    if fault in row:
+        row[fault]='bad'
+    if fault=='none':
+        assert detached_evidence(prepared,row)==row
+    else:
+        with pytest.raises(PermissionError):
+            detached_evidence(prepared,row)

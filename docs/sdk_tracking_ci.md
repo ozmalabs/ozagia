@@ -965,3 +965,13 @@ pinned transfer report, detached checkout, source parent, tree, PR base and
 unchanged workflow files. A single first attempt can produce a create-only
 plan using the template job inventory. Review the proposed pin separately;
 discovery neither evaluates job results nor authorizes integration.
+
+
+`portfolio_handoff --detached-storage` checks the exported SDK commit after
+standby replay and before announcing completion. It projects the pinned query,
+reference and supplement modules, the model and two pinned RFC 8785 Python
+sources into an offline sandbox. The 13 query and reference identifiers and
+the supplement identifiers from the separate assessment must match exactly.
+The completion digest covers the ordered inventory. Replay reopens it without
+executing tests. For the catalog cursor addition the advisory packet includes
+the item-catalog search guarantee. Publication and acceptance remain separate.
