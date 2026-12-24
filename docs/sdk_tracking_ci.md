@@ -527,6 +527,16 @@ or staged receipt directory cannot select the active portfolio.
 
 ## Historical storage deliveries
 
+Use `python -IB -m ozagia.integrations.ozma.sdk_premerge SDK NUMBER BASE HEAD TREE CONTROLS`
+under the shared capacity lock to collect a clean open SDK PR's four checks.
+The local SDK object store must contain the exact single-parent storage test
+change. Retain the `rows` array privately and independently pin its `capture`.
+After integration, pass `--merged REVISION BRANCH_CAPTURE BRANCH_PIN` with
+the retained array and digest. The checkout must also contain the squash
+commit with the same parent and tree. The resulting main-push plan and pin
+are proposals; obtain an independent readback before supplying a reviewed
+plan to the listener. Neither mode publishes a change or grants approval.
+
 Run `python -IB -m ozagia.integrations.ozma.sdk_history_check SDK MANIFEST PIN`
 to reopen up to 32 contiguous single-parent storage changes without moving
 HEAD or contacting a provider. Independently check the GitHub PR metadata,
