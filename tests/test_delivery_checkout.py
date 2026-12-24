@@ -2,6 +2,32 @@ import pytest
 from ozagia.integrations.ozma.delivery_checkout import references
 
 
+@pytest.mark.parametrize('fault', ['none', 'overlap', 'renew', 'old_release', 'stale', 'vacant', 'missing'])
+def test_consumer_ownership_evidence(tmp_path, fault):
+    from ozagia.integrations.ozma.delivery_checkout import verify_consumer
+    from hashlib import sha256
+    import json
+    phases = dict(start=[1, 1], overlap='excluded', release='release', takeover=[2, 1],
+                  old_write='fenced', old_release='fenced', renew=None, recover=[2, 2], stale='fenced',
+                  finish='release', repeat_release='release')
+    if fault in phases:
+        phases[fault] = 'changed'
+    if fault == 'missing':
+        del phases['repeat_release']
+    audit = dict(transitions=5, last_generation=2, last_revision=2, vacant=fault != 'vacant', renewal='a'*64)
+    consumer = dict(revision='sdk', audit=audit, phases=phases, provider='local-mock')
+    raw = json.dumps(dict(consumer=consumer, revision='sdk', status='passed', dispatch_authorized=False,
+                          acceptance=None, independent_review=False)).encode()
+    (tmp_path / 'operation').mkdir()
+    (tmp_path / 'operation/event.json').write_bytes(raw)
+    result = dict(event=sha256(raw).hexdigest(), delivery='sdk')
+    if fault == 'none':
+        assert verify_consumer(tmp_path, result)['phases'] == 11
+    else:
+        with pytest.raises(PermissionError):
+            verify_consumer(tmp_path, result)
+
+
 @pytest.mark.parametrize('fault', ['none', 'rollback', 'processes', 'vacant', 'effects', 'ledger', 'approval', 'pin'])
 def test_bound_repair(tmp_path, fault):
     import json
