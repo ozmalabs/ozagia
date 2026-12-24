@@ -98,9 +98,12 @@ def reconcile(checkout, destination, event, *, successor=None, checkpoint=None):
                 require(git(repo, "rev-parse", tip + "^{tree}").decode().strip() == tree)
             check()
         ci = (event.get("hosted_ci") if successor is None else tracking.get("hosted")) or {}
-        if successor is not None and ci:
+        if successor is not None:
             require(
                 tracking["verified"] is True
+                and ci.get("verified") is True
+                and ci["revision"] == revision
+                and ci["capture"]
                 and ci["tree"] == tree
                 and ci["private_commit"] == commit
             )

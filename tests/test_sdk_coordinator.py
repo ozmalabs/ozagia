@@ -144,6 +144,14 @@ def test_reconcile_coordinator_ref(tmp_path, monkeypatch):
         )["coordinator_readback"]
 
     assert compare()["hosted_capture"] == "f" * 64
+    tracked["tracking_comparison"]["hosted"] = {}
+    assert compare()["status"] == "held"
+    tracked["tracking_comparison"]["hosted"] = hosted
+    for key, value in [("verified", False), ("revision", base), ("capture", None)]:
+        original = hosted[key]
+        hosted[key] = value
+        assert compare()["status"] == "held"
+        hosted[key] = original
     for obj, key in [
         (staged, "ref"),
         (staged, "tree"),
