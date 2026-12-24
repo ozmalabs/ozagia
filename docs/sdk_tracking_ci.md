@@ -1011,3 +1011,11 @@ verifier profile before running the merged suite. On identical restart the
 observer verifies the stored results without executing the suite. A partial
 start, changed inputs or extra files hold the check. Use this option with
 `--verify-tests` in place of `--save-tests` or `--replay-tests`.
+
+
+With `--portfolio-operation`, supply `--staged-tests-pin SHA256` in place of
+`--verify-tests` to select a reviewed report from the operation's `suite`
+directory. The observer reads the committed staging verifier as data, compares
+the start marker, report and inventory with the original overview check, and
+checks that the evidence stays unchanged while observing the merge. This mode
+requires the standard `stage` and `suite` sibling directories.

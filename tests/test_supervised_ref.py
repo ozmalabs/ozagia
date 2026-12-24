@@ -225,3 +225,63 @@ def test_bind_completed_operation(tmp_path,fault):
     else:
         with pytest.raises(PermissionError):
             read()
+
+
+@pytest.mark.parametrize('fault',['ok','wrong','files','extra','changed','pause','late','approval'])
+def test_staged_tests_use_original_profile(tmp_path,monkeypatch,fault):
+    from hashlib import sha256
+    from ozagia.core import migration_delivery
+    from ozagia.integrations.ozma import merge_tests
+    folder=tmp_path/'suite'
+    folder.mkdir(mode=0o700)
+    bundle=tmp_path/'work/bundle'
+    bundle.mkdir(parents=True)
+    request=dict(stage_suite=str(folder),stage_review=str(tmp_path/'stage'),source=str(tmp_path),revision='a'*40)
+    plan=dict(base_revision='b'*40,revision='c'*40)
+    file='tests/test_case.py'
+    report=dict(integration=dict(base=plan['base_revision'],head=plan['revision'],ozagia_source='src/ozagia/__init__.py'),
+                verification='self-check',independent_review=False,ok=True,status='passed',timed_out=False,seconds=1.2,
+                exit_code=0,collection_errors=[],unsupported_files=[],unreported_files=[],reported_files=[file],
+                selection=dict(selected_files=[file],changed_files=[file],refused=False,
+                               range=dict(base=plan['base_revision'],head=plan['revision'])),
+                counts=dict(passed=1,skipped=0,failed=0,error=0),tests=[dict(nodeid=file+'::test_one',file=file,outcome='passed')])
+    def save(path):
+        data=json.dumps(report).encode()
+        pin=sha256(data).hexdigest()
+        (path/(pin+'-tests.json')).write_bytes(data)
+        return pin
+    before=save(bundle)
+    proof=dict(report_sha256=before,report_file=before+'-tests.json')
+    stage=dict(base=request['revision'],tree='d'*40,inventory=merge_tests.inventory(report,plan['base_revision'],plan['revision'])['inventory'],tests=1)
+    if fault=='files':
+        report['selection']['changed_files']=['other']
+    report['seconds']=2.1
+    after=save(folder)
+    monkeypatch.setattr(migration_delivery,'original',lambda *_:b'committed profile')
+    key=ref.digest([stage,before,sha256(b'committed profile').hexdigest()])
+    (folder/'started').write_text(key)
+    marker=folder/(key+'.stage.json')
+    marker.write_text(json.dumps(dict(status='matched',revision=plan['revision'],base=plan['base_revision'],tree=stage['tree'],
+               before=before,after=after,inventory=stage['inventory'],passed=1,approval=True if fault=='approval' else None,
+               acceptance=None,independent_review=False,dispatch_authorized=False)))
+    if fault=='extra':
+        (folder/'extra').touch()
+    if fault=='changed':
+        (folder/'started').write_text('different')
+    if fault=='pause':
+        (folder/'PAUSE').touch()
+    if fault=='wrong':
+        after='f'*64
+    def run():return ref.staged_tests(tmp_path,request,stage,proof,plan,after,lambda:None)
+    if fault in ('ok','late'):
+        result,check=run()
+        assert result==(folder/(after+'-tests.json'),after)
+        if fault=='late':
+            marker.write_text('{}')
+            with pytest.raises(PermissionError):
+                check()
+        else:
+            check()
+    else:
+        with pytest.raises(PermissionError):
+            run()
