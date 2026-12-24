@@ -80,9 +80,14 @@ def propose(root, scratch, guard):
                     rollback_detected=True, applied=False, acceptance=None), text
 
 
+RECEIPTS = ['test_receipt_recovery.ReceiptRecovery.test_handle_belongs_to_original_instance',
+            'test_receipt_recovery.ReceiptRecovery.test_lost_reply_and_retry']
+
+
 def rollback(root, revision, current, storage):
     """Check the merged model against the prior model using the same new suite."""
     require(revision == current() == storage['revision'] and storage['status'] == 'passed')
+    require(storage['tests'][:2] == RECEIPTS and storage['controls']['32'] == RECEIPTS)
     require(original(root, 'show', '-s', '--format=%P %T', revision).decode().split() ==
             [REVISION, '950e79acc57d979088fa4bf911345a8444faf472'])
     with tempfile.TemporaryDirectory() as tmp:

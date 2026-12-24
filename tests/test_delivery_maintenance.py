@@ -61,11 +61,14 @@ def test_local_role_audit(fault):
         cursor.check_transitions(rows, current, proofs)
 
 
-@pytest.mark.parametrize('fault', ['none', 'tree', 'parent', 'drift', 'empty', 'other', 'restore'])
+@pytest.mark.parametrize('fault', ['none', 'tree', 'parent', 'drift', 'empty', 'other', 'restore', 'receipts', 'control'])
 def test_merged_catalog_rollback(tmp_path, monkeypatch, fault):
     revision = 'c' * 40
     tests = [cursor.TEST] + [str(i) for i in range(25)]
-    storage = dict(status='passed', revision=revision, tests=['receipt', 'retry', *tests])
+    storage = dict(status='passed', revision=revision, tests=[*cursor.RECEIPTS, *tests],
+                   controls={'32': [] if fault == 'control' else cursor.RECEIPTS})
+    if fault == 'receipts':
+        storage['tests'][0] = 'other'
     calls = []
 
     def original(root, cmd, *args):

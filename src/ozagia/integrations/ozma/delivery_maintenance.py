@@ -62,6 +62,7 @@ def follow(source, revision, base, sdk, manifest, report, pin, folder, controls,
             if dependents is not None:
                 from .catalog_records import audit
                 report_path, report_pin, records_pin = dependents
+                require(isinstance(records_pin, str) and re.fullmatch('[a-f0-9]{64}', records_pin))
                 checks = audit(sdk, report_path, report_pin, records_pin, controls, row, current)
                 row = dict(row, dependents=checks, report=report_pin)
             snapshot = digest([pin, revision, base, str(source), str(sdk), str(route),

@@ -84,8 +84,9 @@ def audit(sdk, report, pin, records_pin, controls, delivery, checkpoint):
             require(digest({k: part[k] for k in row['result']}) == row['digest'])
             records[key] = row
         stable()
-        require(digest(records) == records_pin and journal.read_bytes() == before
+        actual = digest(records)
+        require((records_pin is None or actual == records_pin) and journal.read_bytes() == before
                 and prior_selections(folder, snapshot) == {key: 1 for key in records})
-        return dict(status='matched', revision=revision, snapshot=snapshot, records=records_pin,
+        return dict(status='matched', revision=revision, snapshot=snapshot, records=actual,
                     journal=sha256(before).hexdigest(), selections=len(records), approval=None,
                     dispatch_authorized=False, acceptance=None, live_handover=False)

@@ -1019,3 +1019,22 @@ directory. The observer reads the committed staging verifier as data, compares
 the start marker, report and inventory with the original overview check, and
 checks that the evidence stays unchanged while observing the merge. This mode
 requires the standard `stage` and `suite` sibling directories.
+
+### Catalog delivery and local maintenance
+
+`python -IB -m ozagia.integrations.ozma.catalog_follow --help` lists the
+inputs for one local run. Use a private empty operation directory, a fresh
+SDK checkout at the reviewed #72 merge with the paired history objects,
+the retained local candidate and its separately checked evidence digest.
+Supply the exact Ozagia source revision and integration base. The history
+directory may arrive by atomic rename after subscription. Its parent must
+already exist. The listener releases heavy capacity while awaiting history.
+
+The comparison verifies the candidate, local role transitions, branch and
+main checks. The SDK listener runs its consumer, storage, media, controller,
+OS and ranked reader checks. The audit checks the ordered journal and
+parent records before overview maintenance. Its initial record digest is
+computed locally and reused for readback. It carries no independent approval.
+An incomplete SDK start requires inspection. Repeating the command with
+identical inputs reopens completed evidence. The final staged checkout is
+for separate review. This command does not publish or activate a runtime.
