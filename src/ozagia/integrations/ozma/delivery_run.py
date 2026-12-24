@@ -25,7 +25,7 @@ def environment(*, reader=False):
                                        CARGO_BUILD_JOBS='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
 
 
-def run(args, argv):
+def run(args, argv, *, claimed=None):
     require(args.private_merge and args.web_subject and args.interaction and args.extend_history)
     candidate, captures, evidence, branch, plan = args.web_subject
     request = args.folder / 'request.json'
@@ -46,6 +46,8 @@ def run(args, argv):
     guard()
     with sdk_events.owner(args.folder.parent):
         guard()
+        if claimed is not None:
+            claimed(guard)
         prefix = [sys.executable, '-IB', '-m']
         command = [*prefix, 'ozagia.integrations.ozma.catalog_follow', *argv]
         reader = [*prefix, 'ozagia.integrations.ozma.delivery_intake', '--candidate', candidate, '--captures', captures,
