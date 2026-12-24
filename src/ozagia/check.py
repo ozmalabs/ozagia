@@ -654,7 +654,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--lease-comparison', action='store_true', help='compare pinned G08 resource lease models offline')
     ap.add_argument('--g08', action='store_true', help='compare pinned G08 lease and dependency replacement semantics')
     ap.add_argument('--schema-readers',metavar='PACKAGES',help='run pinned C0 migration readers with the reviewed offline Python packages')
+    ap.add_argument('--portfolio-readers',metavar='PORTFOLIO',help='rank supported offline SDK comparisons from the confirmed portfolio')
     args = ap.parse_args(argv)
+    if args.portfolio_readers is not None and not (args.portfolio_readers and args.sdk_roles and (args.watch or args.events) and not args.g08 and not args.lease_comparison):
+        ap.error('--portfolio-readers requires SDK events or watch and selects G08 from the queue')
     if args.schema_readers is not None and not (args.schema_readers and args.sdk_roles and (args.watch or args.events)):
         ap.error('--schema-readers requires --sdk-roles and --watch or --events')
     if (args.lease_comparison or args.g08) and not (args.sdk_roles and (args.watch or args.events)):
@@ -796,6 +799,8 @@ def main(argv: list[str] | None = None) -> int:
                     options['g08']=True
                 if args.schema_readers:
                     options['schema_packages']=args.schema_readers
+                if args.portfolio_readers:
+                    options['portfolio_readers']=args.portfolio_readers
                 if args.watch:
                     if args.wait_publication:
                         options['wait_publication']=True

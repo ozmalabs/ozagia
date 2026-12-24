@@ -31,6 +31,7 @@ def _listener_sources():
         sdk_lease_comparison,
         sdk_aperture,
         sdk_schema_readers,
+        sdk_portfolio_readers,
     )
 
     return tuple(
@@ -59,6 +60,8 @@ def _listener_sources():
             sdk_lease_comparison,
             sdk_aperture,
             sdk_schema_readers,
+            sdk_portfolio_readers,
+            sdk_portfolio_readers.offline_suite,
         )
     ) + (Path(__file__),)
 
@@ -266,7 +269,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None, bundle_dir=None, lease_comparison=False, g08=False, schema_packages=None):
+def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None, bundle_dir=None, lease_comparison=False, g08=False, schema_packages=None, portfolio_readers=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -468,7 +471,19 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
             except (OSError, subprocess.SubprocessError):
                 os_check = dict(status="held", reason="OS checkout unavailable or paused")
         lease_result = {}
-        if schema_packages is not None and task == 'verify':
+        if portfolio_readers is not None and task == 'verify':
+            from . import sdk_portfolio_readers as portfolio
+
+            def checkpoint_readers():
+                require(current() == revision)
+
+            try:
+                lease_result['portfolio_readers'] = portfolio.follow(
+                    portfolio_readers,schema_packages,root,work,key,scratch,checkpoint_readers)
+            except (OSError,ValueError,KeyError,TypeError,RuntimeError,subprocess.SubprocessError) as exc:
+                lease_result['portfolio_readers'] = dict(status='held',reason=type(exc).__name__,dispatch_authorized=False)
+            checkpoint_readers()
+        elif schema_packages is not None and task == 'verify':
             from . import sdk_schema_readers as readers
 
             def check_readers():
@@ -1164,6 +1179,7 @@ def _watch(
     lease_comparison=False,
     g08=False,
     schema_packages=None,
+    portfolio_readers=None,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -1179,10 +1195,15 @@ def _watch(
         binding = (path, path.lstat())
 
     def reader_inputs():
-        if schema_packages is None:
-            return ()
-        folder = Path(schema_packages).absolute()
-        return tuple(_plan_input(p) for p in (folder, folder/'STOP', folder/'PAUSE'))
+        paths = []
+        if schema_packages is not None:
+            folder = Path(schema_packages).absolute()
+            paths.extend((folder,folder/'STOP',folder/'PAUSE'))
+        if portfolio_readers is not None:
+            folder = Path(portfolio_readers).absolute()
+            paths.extend(folder/n for n in ('graph.json','queue.json','review.json','portfolio.json'))
+            paths.extend(d/n for d in (folder,folder.parent,folder.parent/'ozagia-rounds') for n in ('STOP','PAUSE'))
+        return tuple(_plan_input(p) for p in paths)
 
     def inputs():
         primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
@@ -1276,7 +1297,7 @@ def _watch(
                             revision = (revision, tuple(sorted(notices)))
                     if ozagia and len(ozagia) in (4, 5):
                         revision = (revision, _plan_input(ozagia[2]))
-                    if schema_packages is not None:
+                    if schema_packages is not None or portfolio_readers is not None:
                         revision = (revision, reader_inputs())
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
                         if checkout is None:
@@ -1314,9 +1335,10 @@ def _watch(
                                          **({'lease_comparison':True} if lease_comparison else {}),
                                          **({'g08':True} if g08 else {}),
                                          **({'schema_packages':schema_packages} if schema_packages is not None else {}),
+                                         **({'portfolio_readers':portfolio_readers} if portfolio_readers is not None else {}),
                                          **({'bundle_dir':bundle_dir} if bundle_dir else {}),
                                          **({'repair_revision':repair_revision} if repair_revision else {}))
-                                    if media is not None or ozmaos is not None or ozagia or lease_comparison or g08 or schema_packages is not None
+                                    if media is not None or ozmaos is not None or ozagia or lease_comparison or g08 or schema_packages is not None or portfolio_readers is not None
                                     else wake(root)
                                 )
                                 if prepare:
