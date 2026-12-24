@@ -650,7 +650,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--compare-tracking',action='store_true',help='compare a separately pinned SDK main integration without moving the worker checkout')
     ap.add_argument('--portfolio-tracking',action='store_true',help='read the portfolio SDK tracking ref and objects instead of the private clone tracking ref')
     ap.add_argument('--wait-publication',action='store_true',help='with --watch --once --hosted-ci, wait up to 30 minutes for missing portfolio evidence')
+    ap.add_argument('--overview-bundle',metavar='DIR',help='export a rehearsed overview fix into a private directory')
     args = ap.parse_args(argv)
+    if args.overview_bundle is not None and not (args.ozagia and args.overview_bundle and (args.watch or args.events)):
+        ap.error('--overview-bundle requires --ozagia with --watch or --events and a private directory')
     if args.overview_successor is not None and not (args.ozagia and re.fullmatch('[a-f0-9]{40}',args.overview_successor)):
         ap.error('--overview-successor requires --ozagia and a full commit ID')
     if args.wait_publication and not (args.once and args.watch and args.hosted_ci):
@@ -778,6 +781,8 @@ def main(argv: list[str] | None = None) -> int:
                              coordinator=args.coordinator_checkout)
                 if args.overview_successor:
                     options['repair_revision']=args.overview_successor
+                if args.overview_bundle:
+                    options['bundle_dir']=args.overview_bundle
                 if args.watch:
                     if args.wait_publication:
                         options['wait_publication']=True

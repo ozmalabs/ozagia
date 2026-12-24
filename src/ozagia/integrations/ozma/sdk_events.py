@@ -52,6 +52,7 @@ def _listener_sources():
             sdk_self_check,
             sdk_self_check.overview_repair,
             sdk_self_check.overview_verifier,
+            sdk_self_check.overview_bundle,
         )
     ) + (Path(__file__),)
 
@@ -259,7 +260,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None):
+def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None, bundle_dir=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -465,7 +466,11 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
             from . import sdk_self_check
 
             try:
+                if bundle_dir is not None:
+                    dest = Path(bundle_dir).absolute()
+                    require(dest != root and root not in dest.parents and dest not in root.parents)
                 own = sdk_self_check.follow(work, key, revision, current, ozagia,
+                                             **({'bundle_dir':bundle_dir} if bundle_dir else {}),
                                              **({'repair_revision':repair_revision} if repair_revision else {}))
             except (OSError, subprocess.SubprocessError):
                 own = dict(status="held", reason="Ozagia checkout missing, changed or paused")
@@ -1098,6 +1103,7 @@ def _watch(
     once=False,
     wait_publication=False,
     repair_revision=None,
+    bundle_dir=None,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -1237,6 +1243,7 @@ def _watch(
                                     check()
                                 result = (
                                     wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia,
+                                         **({'bundle_dir':bundle_dir} if bundle_dir else {}),
                                          **({'repair_revision':repair_revision} if repair_revision else {}))
                                     if media is not None or ozmaos is not None or ozagia
                                     else wake(root)

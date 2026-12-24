@@ -14,7 +14,7 @@ from ozagia.core import testing
 from ozagia.core.migration_delivery import original
 from ozagia.core.work_generation import digest
 from .local_authority import require
-from . import overview_repair, overview_verifier
+from . import overview_bundle, overview_repair, overview_verifier
 
 
 def pinned_report(path, pin, guard):
@@ -109,7 +109,7 @@ def validate_report(local, report):
     )
 
 
-def follow(work, parent, revision, current, target, *, repair_revision=None):
+def follow(work, parent, revision, current, target, *, repair_revision=None, bundle_dir=None):
     checkout, pin, *comparison = target
     # Optional report pair precedes the optional ancestor in the CLI target.
     base = comparison.pop() if len(comparison) in (1, 3) else None
@@ -268,6 +268,18 @@ def follow(work, parent, revision, current, target, *, repair_revision=None):
         require(result.get("planner") == planner)
         require(base is None or result.get("base") == base)
     row = dict(result, record=key, reused=not executed)
+    if bundle_dir is not None:
+        try:
+            if row['overview']['status'] == 'current':
+                row['overview_bundle'] = dict(status='current', published=False)
+            else:
+                require(row['overview']['status'] == 'review_required' and row['overview_verification']['status'] == 'verified')
+                row['overview_bundle'] = overview_bundle.export(
+                    root, pin, bundle_dir, guard, replay=bool(repair_revision), rehearsal=row['overview_verification']
+                )
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+            row['overview_bundle'] = dict(status='held',reason=type(exc).__name__,published=False)
+        guard()
     if repair_revision is not None:
         try:
             row['repair_comparison'] = overview_verifier.compare_repair(

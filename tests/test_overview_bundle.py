@@ -1,0 +1,83 @@
+import difflib
+import fcntl
+from hashlib import sha256
+import os
+import subprocess
+
+import pytest
+
+from ozagia.integrations.ozma import overview_bundle as bundle
+
+
+@pytest.mark.parametrize('fault', ['none', 'conflict', 'link', 'public', 'busy', 'pause', 'stop',
+                                   'rollback', 'tree', 'product', 'dirty', 'inside', 'current'])
+def test_private_repair_export(tmp_path, monkeypatch, fault):
+    root = tmp_path/'ozagia'
+    root.mkdir()
+    dest = tmp_path/'export'
+    dest.mkdir(mode=0o700)
+
+    def git(*args):
+        return subprocess.check_output(['git','-c','user.name=Test','-c','user.email=test@example.invalid',
+                                        '-c','core.hooksPath=/dev/null',*args], cwd=root).decode().strip()
+
+    git('init','-q','--template=')
+    path = root/bundle.TARGET
+    path.write_bytes(b'old\n')
+    git('add', bundle.TARGET)
+    git('commit','-qm','initial')
+    base = git('rev-parse','HEAD')
+    path.write_bytes(b'new\n')
+    git('add', bundle.TARGET)
+    tree = git('write-tree')
+    git('restore','--source=HEAD','--staged','--worktree',bundle.TARGET)
+    product = sha256(b'new\n').hexdigest()
+    patch = ''.join(difflib.unified_diff(['old\n'],['new\n'],'a/'+bundle.TARGET,'b/'+bundle.TARGET))
+    preview = dict(status='current' if fault=='current' else 'review_required', attempts=1,
+                   revision=base,file=bundle.TARGET,base=sha256(b'old\n').hexdigest(),product=product,diff=patch)
+    monkeypatch.setattr(bundle.overview_repair, 'proposal', lambda *a,**kw: preview)
+    check = dict(status='verified',rollback='failed' if fault=='rollback' else 'restored',
+                 candidate_tree='0'*40 if fault=='tree' else tree,product='wrong' if fault=='product' else product,
+                 cases=list(bundle.overview_verifier.CASES),baseline_failures=2,candidate_passes=2)
+    file = dest/f'{base}-{product}.bundle'
+    if fault=='inside':
+        dest = root
+    if fault=='conflict':
+        file.write_bytes(b'occupied')
+    if fault=='link':
+        file.symlink_to(path)
+    if fault=='public':
+        dest.chmod(0o755)
+    if fault=='stop':
+        (root/'STOP').touch()
+    if fault=='pause':
+        (dest/'PAUSE').touch()
+    if fault=='dirty':
+        (root/'extra').touch()
+
+    def run():
+        return bundle.export(root, base, dest, lambda: None, rehearsal=check)
+
+    fd = os.open(dest, os.O_DIRECTORY)
+    try:
+        if fault=='busy':
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        if fault=='none':
+            row = run()
+            assert row['tree']==tree and not row['published'] and not row['reused']
+            stamp = file.stat()
+            assert run()==dict(row,reused=True)
+            assert file.stat().st_ino==stamp.st_ino and file.stat().st_mtime_ns==stamp.st_mtime_ns
+            assert git('bundle','list-heads',str(file)).split()==[row['revision'],bundle.REF]
+        elif fault=='current':
+            assert run()==preview and not file.exists()
+        else:
+            with pytest.raises((PermissionError,BlockingIOError)):
+                run()
+            if fault=='conflict':
+                assert file.read_bytes()==b'occupied'
+            elif fault!='link':
+                assert not file.exists()
+        assert git('rev-parse','HEAD')==base and path.read_bytes()==b'old\n'
+    finally:
+        os.close(fd)
