@@ -488,6 +488,15 @@ listener watches for publication changes and accepts workflow notices for
 the tracking revision in this mode. It never moves HEAD, fetches or pushes.
 The canonical origin for this mode is `https://github.com/ozmalabs/ozma-sdk.git`.
 
+Add `--portfolio-tracking` to read the SDK tracking ref from the portfolio
+checkout associated with `STATE`. This avoids fetching a second copy of
+the integration into the worker clone. Both origins must be canonical.
+The listener checks the portfolio's loose ref and Git revision, reads the
+successor objects there, and checks the candidate and leases in the private
+worker clone. Both checkouts remain at their original HEAD. A missing,
+changed or paused portfolio source holds the comparison. The coordinator
+still supplies the portfolio fetch and a separately reviewed CI plan.
+
 Run the listener from a stable checkout. A change to the monitored Python
 sources during a watch invalidates the process on its next check. It releases
 ownership so a fresh process can load the new version. Earlier evidence is

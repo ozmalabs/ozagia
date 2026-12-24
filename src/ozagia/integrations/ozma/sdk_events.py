@@ -577,7 +577,30 @@ def _tracking(root):
     return git(root, "rev-parse", "--verify", "refs/remotes/origin/main").decode().strip()
 
 
-def _compare_tracking(root, event, hosted):
+def _portfolio_inputs(hosted):
+    from ozagia.core.sdk_tip import tracking
+
+    path = tracking(Path(hosted[0]).absolute())
+    source = path.parents[4]
+    return tuple(
+        _plan_input(p)
+        for p in (
+            path,
+            source / ".git/config",
+            *(d / n for d in (source, source / ".ozagia") for n in ("STOP", "PAUSE")),
+        )
+    )
+
+
+def _portfolio_tip(hosted):
+    from ozagia.core.sdk_tip import tracking, observe
+
+    path = tracking(Path(hosted[0]).absolute())
+    rev = observe(path)
+    return None if rev == "invalid" else rev
+
+
+def _compare_tracking(root, event, hosted, *, portfolio=False):
     """Read only the reviewed successor; the selected work stays on its base."""
     from ozagia.core import consumer_intake, sdk_tracking_ci
     from ozagia.core.media_delivery import git
@@ -589,7 +612,20 @@ def _compare_tracking(root, event, hosted):
     evidence = {}
     try:
         base = event["revision"]
-        revision = _tracking(root)
+        source = root
+        if portfolio:
+            from ozagia.core.sdk_tip import tracking
+
+            source = tracking(Path(hosted[0]).absolute()).parents[4]
+            require(
+                source.resolve(strict=True) == source
+                and source != root
+                and (source / ".git").resolve(strict=True) == source / ".git"
+            )
+            identity = source.stat()
+            original_inputs = _portfolio_inputs(hosted)
+            require(all(stamp is None for _, stamp in original_inputs[2:]))
+        revision = _tracking(source)
         if revision == base:
             return dict(event, tracking_comparison=dict(held, reason="awaiting tracking change"))
         _, plan, pin = hosted
@@ -606,8 +642,18 @@ def _compare_tracking(root, event, hosted):
             )
             require(
                 git(root, "rev-parse", "HEAD").decode().strip() == base
-                and _tracking(root) == revision
+                and _tracking(source) == revision
             )
+            if portfolio:
+                require(
+                    os.path.samestat(identity, source.lstat())
+                    and _portfolio_inputs(hosted) == original_inputs
+                    and _portfolio_tip(hosted) == revision
+                )
+                require(
+                    git(source, "config", "--local", "--get", "remote.origin.url").strip()
+                    == b"https://github.com/ozmalabs/ozma-sdk.git"
+                )
             require(
                 git(root, "config", "--local", "--get", "remote.origin.url").strip()
                 == b"https://github.com/ozmalabs/ozma-sdk.git"
@@ -619,7 +665,11 @@ def _compare_tracking(root, event, hosted):
         )
         candidate = event["prepared"]
         require(candidate["base"] == base and candidate["assessment"]["verified"] is True)
-        match = merge_dependents.compare_integration(root, candidate, revision, guard)
+        match = merge_dependents.compare_integration(
+            root, candidate, revision, guard, **({"source": source} if portfolio else {})
+        )
+        if portfolio:
+            evidence["source"] = "portfolio origin/main"
         evidence["integration"] = match
         report = merge_dependents.hosted_comparison(match, hosted, guard)
         guard()
@@ -999,6 +1049,7 @@ def _watch(
     os_ci=None,
     workflow_event=None,
     compare_tracking=False,
+    portfolio_tracking=False,
     heavy_lock=None,
     once=False,
 ):
@@ -1007,6 +1058,7 @@ def _watch(
 
     root = Path(root).resolve(strict=True)
     require(not compare_tracking or (discover and hosted and prepare))
+    require(not portfolio_tracking or compare_tracking)
     binding = None
     if heavy_lock is not None:
         path = Path(heavy_lock).absolute()
@@ -1022,6 +1074,8 @@ def _watch(
             secondary.add(_plan_input(workflow_event)[0])
         if hosted:
             secondary.update(path for path, _ in _hosted_inputs(hosted))
+        if portfolio_tracking:
+            secondary.update(path for path,_ in _portfolio_inputs(hosted))
         if ozagia and len(ozagia) in (4, 5):
             secondary.add(_plan_input(ozagia[2])[0])
         if coordinator:
@@ -1084,10 +1138,12 @@ def _watch(
                     if discover:
                         head = revision.decode().strip()
                         try:
-                            tracking_tip = _tracking(root)
+                            tracking_tip = _portfolio_tip(hosted) if portfolio_tracking else _tracking(root)
                         except (OSError, subprocess.SubprocessError):
                             tracking_tip = None
                         revision = (revision, tracking_tip)
+                        if portfolio_tracking:
+                            revision=(revision,_portfolio_inputs(hosted))
                         if hosted:
                             revision = (revision, _hosted_inputs(hosted))
                         if workflow_event:
@@ -1142,7 +1198,7 @@ def _watch(
                                         root, result, review_dir, reviewer, coordinator
                                     )
                                 if compare_tracking and result.get('prepared'):
-                                    result=_compare_tracking(root,result,hosted)
+                                    result=_compare_tracking(root,result,hosted,portfolio=portfolio_tracking)
                                 elif discover:
                                     result = _discover(root, result, hosted)
                                 if os_ci:
