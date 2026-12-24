@@ -118,10 +118,23 @@ def step(folder, key, epoch, phase, base, commit, tree, controls):
 def audit(folder, key, base, commit):
     for path in (folder / 'roles.sqlite', folder / 'private.git/logs' / REF):
         require(path.resolve(strict=True) == path and path.is_file() and path.stat().st_nlink == 1)
-    with closing(sqlite3.connect((folder / 'roles.sqlite').as_uri() + '?mode=ro', uri=True)) as db:
+    # A read-only WAL connection still writes SQLite shared memory. Only
+    # inspect a settled ledger, never ignore an outstanding transaction.
+    def settled():
+        from ozagia.core.consumer_intake import stamp
+        database = folder / 'roles.sqlite'
+        wal = folder / 'roles.sqlite-wal'
+        require(not os.path.lexists(folder/'roles.sqlite-journal'))
+        if os.path.lexists(wal):
+            require(wal.resolve(strict=True)==wal and wal.is_file() and wal.stat().st_size==0)
+        return stamp(database),stamp(wal),stamp(folder/'roles.sqlite-shm')
+
+    before=settled()
+    with closing(sqlite3.connect((folder / 'roles.sqlite').as_uri() + '?mode=ro&immutable=1', uri=True)) as db:
         rows = [json.loads(raw) for raw, in db.execute('SELECT ref FROM delta_ledger ORDER BY seq')]
         current = db.execute('SELECT scope,role,generation,lease FROM role_current ORDER BY role').fetchall()
         requests = {k: json.loads(v) for k, v in db.execute('SELECT request,result FROM role_requests')}
+    require(settled()==before)
     scope = 'overview.' + key
     require(current == [(scope, 'review', 1, None), (scope, 'writer', 2, None)])
     require([(r['agent'], r['role'], r['action']) for r in rows] == [

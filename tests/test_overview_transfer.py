@@ -83,3 +83,12 @@ def test_exclusive_private_ref_transfer(tmp_path):
     with pytest.raises(PermissionError):
         run('restore')
     assert transfer.audit(tmp_path, key, base, commit) == result
+    def snapshot():
+        return {p.name:(p.read_bytes(),p.stat().st_mtime_ns) for p in tmp_path.glob('roles.sqlite*')}
+    before=snapshot()
+    assert transfer.audit(tmp_path,key,base,commit)==result and snapshot()==before
+    wal=tmp_path/'roles.sqlite-wal'
+    wal.write_bytes(b'pending')
+    with pytest.raises(PermissionError):
+        transfer.audit(tmp_path,key,base,commit)
+    assert wal.read_bytes()==b'pending'
