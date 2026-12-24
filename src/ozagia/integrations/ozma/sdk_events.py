@@ -22,6 +22,7 @@ def _listener_sources():
     from ozagia.core import controller_hls, diagnostic_suite, sdk_receipt_tests
     from ozagia.edit import txn
     from . import (
+        catalog_cursor,
         sdk_integration,
         sdk_storage_verifier,
         storage_isolation,
@@ -48,6 +49,7 @@ def _listener_sources():
             sdk_consumer.delta_ledger,
             diagnostic_suite,
             sdk_receipt_tests,
+            catalog_cursor,
             sdk_integration,
             sdk_storage_verifier,
             storage_isolation,
@@ -221,6 +223,9 @@ def storage_check(root, revision, current):
     }
     inventory = git(root, "ls-tree", "-rz", revision, "--", *sorted(expected))
     blob = git(root, "rev-parse", revision + ":" + supplement).decode().strip()
+    parallel = blob == 'f461b414e75e77dc1f901e7ba2b479faf9ef8595'
+    if parallel:
+        expected[receipts.PATH] = 'dc80b0c08d0731a76d7262043619f25a9f1e1456'
     additions = {
         storage_isolation.EXPANDED: 1,
         storage_isolation.MEDIA_BLOB: 2,
@@ -241,6 +246,7 @@ def storage_check(root, revision, current):
         storage_isolation.REUSE_BLOB: 16,
         storage_isolation.COLLECTION_BLOB: 17,
         storage_isolation.CURSOR_BLOB: 18,
+        'f461b414e75e77dc1f901e7ba2b479faf9ef8595': 19,
     }
     if blob in additions:
         expected[supplement] = blob
@@ -267,8 +273,8 @@ def storage_check(root, revision, current):
             and not any(baseline[k] for k in ("errors", "failures", "excluded"))
         )
         detected = {}
-        for line, raw in receipts.controls(folder):
-            first = line == 29
+        for line, raw in receipts.controls(folder, **({'parallel_pages': True} if parallel else {})):
+            first = line == (32 if parallel else 29)
             row = run([modules[0 if first else 1]], overlay=(receipts.PATH, raw))
             require(
                 row["tests"] == (baseline["tests"][:2] if first else baseline["tests"][2:])
@@ -435,6 +441,14 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
             storage = dict(storage, record=extra)
             if storage["status"] != "passed":
                 result = dict(result, status="held", role_status=result["status"])
+            elif storage.get('files', {}).get(SUPPLEMENT) == 'f461b414e75e77dc1f901e7ba2b479faf9ef8595':
+                from . import catalog_cursor
+                follow = scratch('catalog-rollback', [digest(Path(catalog_cursor.__file__).read_text())],
+                                 lambda: catalog_cursor.rollback(root, revision, current, storage), parents=[extra])
+                executed = work.execute() or executed
+                proposal = dict(work.results.get(follow, dict(status='held', revision=revision)), record=follow)
+                if proposal['status'] != 'matched':
+                    result = dict(result, status='held', role_status=result['status'])
             else:
                 from . import storage_isolation
 

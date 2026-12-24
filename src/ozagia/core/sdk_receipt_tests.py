@@ -92,17 +92,22 @@ def require(ok):
         raise ValueError('unexpected storage retry comparison')
 
 
-def controls(root):
+def controls(root, *, parallel_pages=False):
     raw = (root / PATH).read_bytes()
+    if parallel_pages:
+        require(sha256(raw).hexdigest() == 'a4a282c60f7c303d16ee49ac6bf55e8ac2206133a65a55cb2f79548f3b7f7118')
     tree = ast.parse(raw)
     rows = []
     for line in LINES:
+        if parallel_pages:
+            line += 3
         node, = [n.test for n in ast.walk(tree) if isinstance(n, ast.If) and n.test.lineno == line
                  and isinstance(n.test, ast.Compare)]
         probe = dict(line=line, column=node.col_offset, operator=type(node.ops[0]).__name__,
                      source_sha256=sha256(raw).hexdigest())
         rows.append((line, coverage_probe.change(raw, probe)))
-    require(digest([(n, sha256(data).hexdigest()) for n, data in rows]) == CONTROLS)
+    expected = '0e7d52f108ab445aaf076eced2b643e35c3b10a0b72c543c51abbab9ed67246d' if parallel_pages else CONTROLS
+    require(digest([(n, sha256(data).hexdigest()) for n, data in rows]) == expected)
     return rows
 
 

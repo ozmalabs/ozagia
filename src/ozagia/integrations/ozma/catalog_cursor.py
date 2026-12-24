@@ -80,6 +80,30 @@ def propose(root, scratch, guard):
                     rollback_detected=True, applied=False, acceptance=None), text
 
 
+def rollback(root, revision, current, storage):
+    """Check the merged model against the prior model using the same new suite."""
+    require(revision == current() == storage['revision'] and storage['status'] == 'passed')
+    require(original(root, 'show', '-s', '--format=%P %T', revision).decode().split() ==
+            [REVISION, '950e79acc57d979088fa4bf911345a8444faf472'])
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for name in (MODEL, TARGET):
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(original(root, 'show', revision + ':' + name))
+        mounts = {key: folder / key for key in ('tools', 'conformance')}
+        prior = original(root, 'show', REVISION + ':' + MODEL)
+        for expected, overlay in (([TEST], (MODEL, prior)), ([], None)):
+            require(current() == revision)
+            row = diagnostic_suite.run_suite(mounts, [MODULE], [], folder, overlay=overlay)
+            require(row['tests'] == storage['tests'][2:] and row['count'] == 26
+                    and not row['errors'] and not row['excluded'] and row['failed_tests'] == expected
+                    and row['failures'] == len(expected))
+        require(current() == revision)
+        return dict(status='matched', revision=revision, rollback=[TEST], passed=26,
+                    approval=None, acceptance=None, dispatch_authorized=False)
+
+
 def check_transitions(rows, current, proofs):
     from .local_sdk_workers import SCOPE, ROLES, digest
     require(current == [('review', 1, None), ('writer', 2, None)] and len(rows) == 6 and len(proofs) == 3)
