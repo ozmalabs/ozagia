@@ -79,18 +79,19 @@ def summarize(samples):
                 max_peak_rss_kib=peaks[-1], samples=samples)
 
 
-def measure(repeats):
+def measure(repeats, *, case=None):
     if any(os.getenv(key) for key in ('OZAGIA_STATE_DIR', 'OZAGIA_ROOT', 'OZAGIA_CONFIG')):
         raise ValueError('unset Ozagia project and state overrides before creating fixtures')
     from ozagia.native_host import SDK
 
-    samples = {case: [] for case in CASES}
+    samples = {key: [] for key in (CASES if case is None else (case,))}
     with TemporaryDirectory() as folder:
         root = Path(folder).resolve()
-        seed(root)
+        if case != 'demo_board':
+            seed(root)
         for _ in range(repeats):
-            for case in CASES:
-                samples[case].append(launch(root, case))
+            for key in samples:
+                samples[key].append(launch(root, key))
     return dict(repeats=repeats, python=platform.python_version(), machine=platform.machine(),
                 sdk=SDK, cases={key: summarize(rows) for key, rows in samples.items()})
 
@@ -100,7 +101,8 @@ if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--repeats', type=int, default=100)
+    parser.add_argument('--case', choices=CASES, help='measure only this case')
     args = parser.parse_args()
     if args.repeats < 1 or sys.platform != 'linux' or not os.getenv('DISPLAY'):
         parser.error('requires positive repeats and a Linux X display (use xvfb-run -a)')
-    print(json.dumps(measure(args.repeats), indent=2))
+    print(json.dumps(measure(args.repeats, case=args.case), indent=2))

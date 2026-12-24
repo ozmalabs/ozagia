@@ -1,6 +1,6 @@
 import pytest
 
-from scripts import native_local_read as probe
+from ozagia import native_local_read as probe
 
 
 @pytest.fixture

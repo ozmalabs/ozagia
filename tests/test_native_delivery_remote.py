@@ -1,9 +1,15 @@
 from contextlib import ExitStack
+from http.client import HTTPSConnection
+import ssl
 import os
 from shutil import which
+import socket
+import subprocess
+from urllib.parse import urlsplit
 
 import pytest
 
+from ozagia.native_delivery_remote_http import endpoint, transfer
 from ozagia.native_publication import MAIN, StalePublication, _Bare
 from ozagia.native_workspace import demo_workspace
 
@@ -47,11 +53,16 @@ def test_review_push_readback_and_reconcile(published, monkeypatch, lost):
     commit = delivery.publication.result['commit']
     sender.git('update-ref', 'refs/tags/v1.0.0', commit)
     calls = []
+    failures = []
     push = remote._push
 
     def counted(*args):
         calls.append(args[-1])
-        push(*args)
+        try:
+            push(*args)
+        except subprocess.CalledProcessError as error:
+            failures.append(error.returncode)
+            raise
 
     monkeypatch.setattr(remote, '_push', counted)
     action = 'Push and simulate lost reply' if lost else 'Push to disposable remote'
@@ -73,6 +84,7 @@ def test_review_push_readback_and_reconcile(published, monkeypatch, lost):
     click(shell, 'Verify remote again')
     click(shell, 'Confirm · Verify remote again')
     assert calls == [commit]
+    assert len(failures) == int(lost)
     receiver.advance(commit, delivery.expected)
     with pytest.raises(StalePublication):
         remote.view()
@@ -119,3 +131,75 @@ def test_changed_receiver_config_blocks_transport(published, monkeypatch):
     with pytest.raises(ValueError, match='invalid rehearsal repository'):
         remote.open('push')
     assert receiver.head() == delivery.expected
+
+
+def test_loopback_auth_path_scope_and_shutdown(published):
+    _, delivery = published
+    receiver = delivery.remote._receiver()
+    with endpoint(receiver) as (url, token, directory):
+        address = urlsplit(url)
+        assert address.scheme == 'https' and address.hostname == '127.0.0.1' and token not in url
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(cafile=directory / 'serverAuth.crt')
+
+        def get(path, secret=None):
+            client = HTTPSConnection(address.hostname, address.port, timeout=5, context=context)
+            try:
+                headers = {'Authorization': 'Bearer ' + secret} if secret else {}
+                client.request('GET', path, headers=headers)
+                return client.getresponse().status
+            finally:
+                client.close()
+
+        route = '/atlas.git/info/refs?service=git-upload-pack'
+        with pytest.raises(OSError):
+            get(route, token)
+        context.load_cert_chain(directory / 'clientAuth.crt', directory / 'clientAuth.key')
+        assert get(route) == get(route, 'wrong') == 403
+        assert get(route, token) == 200
+        assert get(route.replace('atlas', 'other'), token) == 404
+        assert get(route.replace('upload', 'receive'), token) == 404
+        assert get('/atlas.git/config', token) == 404
+    with pytest.raises(OSError):
+        socket.create_connection((address.hostname, address.port), timeout=1)
+    assert not directory.exists()
+    with endpoint(receiver) as (_, fresh, _):
+        assert fresh != token
+
+
+def test_receiver_rejects_unapproved_commands(published):
+    _, delivery = published
+    receiver = delivery.remote._receiver()
+    sender = _Bare(delivery.directory)
+    commit = delivery.publication.result['commit']
+    other = sender.commit(delivery.publication.result['tree'], {'unapproved': True}, delivery.expected)
+    with endpoint(receiver, (delivery.expected, commit)) as connection:
+        for ref in [f'{commit}:refs/heads/other', f'{commit}:refs/tags/v1', f':{MAIN}', f'{other}:{MAIN}']:
+            with pytest.raises(subprocess.CalledProcessError):
+                transfer(sender, connection, 'push', ref)
+        with pytest.raises(subprocess.CalledProcessError):
+            transfer(sender, connection, 'push', f'{commit}:{MAIN}', f'{commit}:refs/heads/other')
+    assert receiver.git('show-ref') == f'{delivery.expected} {MAIN}'
+
+
+def test_diverged_after_lost_reply_blocks_reconciliation(published, monkeypatch):
+    _, delivery = published
+    remote = delivery.remote
+    remote.open('drop')
+    receiver = remote._receiver()
+    result = delivery.publication.result
+    other = receiver.commit(result['tree'], {'other': True}, result['commit'])
+    receiver.advance(result['commit'], other)
+    monkeypatch.setattr(remote, '_push', lambda *_: pytest.fail('unexpected retry'))
+    with pytest.raises(StalePublication):
+        remote.open('reconcile')
+    assert remote.verified is None and remote.attempted and receiver.head() == other
+
+
+def test_unexpected_receiver_ref_blocks_service(published):
+    _, delivery = published
+    receiver = delivery.remote._receiver()
+    receiver.git('update-ref', 'refs/heads/other', delivery.expected)
+    with pytest.raises(ValueError, match='only receiver main'):
+        delivery.remote.open('push')
+    assert not delivery.remote.attempted

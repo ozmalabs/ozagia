@@ -82,6 +82,13 @@ class Workspace:
         self.pending = None
         self.home()
 
+    def _status(self, view):
+        if self.demo:
+            view['rehearsal'] = True
+
+    def _monitor_allowed(self):
+        return not self.demo and self.section in ('code', 'projects', 'sessions')
+
     def _render(self, data, *, search=True):
         self.generation += 1
         self.actions.clear()
@@ -113,11 +120,10 @@ class Workspace:
             title += f' · {self.page + 1}/{last + 1}'
         view = dict(title=title, rows=[])
         if data.get('watching') is True:
-            if self.demo or self.section not in ('code', 'projects', 'sessions') or 'input' in data or self.pending or searchable:
+            if not self._monitor_allowed() or 'input' in data or self.pending or searchable:
                 raise ValueError('invalid timeline monitor')
             view['watching'] = True
-        if self.demo:
-            view['rehearsal'] = True
+        self._status(view)
         if self.section is None:
             view['show_details'] = True
         if searchable:
@@ -223,7 +229,7 @@ class Workspace:
         return self.interact(self.frame.interaction('draft', value))
 
     def tick(self):
-        if not self.current.get('watching') or self.section not in ('code', 'projects', 'sessions') or self.demo:
+        if not self.current.get('watching') or not self._monitor_allowed():
             return None
         try:
             self._check()

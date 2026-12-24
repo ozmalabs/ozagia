@@ -22,6 +22,9 @@ to keep grouping and filter preferences between launches.
 Local inspection is read-only and intended for trusted operators.
 Use `ozagia-workspace --ollama` to [inspect local models](docs/results/native-workspace-fourteenth.md)
 at `127.0.0.1:11434`, compare disk sizes and check loaded memory without sending prompts.
+For a separate, opt-in [reviewed local evaluation](docs/results/native-local-read.md),
+use `ozagia-local-read --live --qt` with `OZAGIA_EVAL_LIVE=1`. Code timelines
+can also [observe a trusted Unix socket](docs/results/native-feed.md).
 See [signed runtime startup](docs/results/native-runtime.md) for optional
 verification before Qt loads, and [local notification delivery](docs/results/native-notify.md)
 to receive redacted project events independently of the workspace.

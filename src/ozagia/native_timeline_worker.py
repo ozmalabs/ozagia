@@ -57,12 +57,15 @@ class _Subscription:
         return dirty
 
 
-def _read(result, snapshot, manual, force):
+def _read(result, snapshot, manual, force, stream):
     # Keep polling semantics even when a discarded stamp requires a full read.
     if force:
         load = snapshot.load_activity
         snapshot.load_activity = lambda **_: load(polling=False)
     try:
+        if stream is not None:
+            result.set_result(stream.read(snapshot, manual))
+            return
         changed = _Controller._refresh_activity(snapshot, polling=not manual)
         result.set_result((changed, snapshot.activity, snapshot.activity_notice, snapshot.activity_refused))
     except Exception as exc:
@@ -72,7 +75,10 @@ def _read(result, snapshot, manual, force):
 class TimelineWorker:
     """One slot across reloads and discarded controllers; no queued reads."""
 
-    def __init__(self, recording=None):
+    def __init__(self, recording=None, *, feed=None):
+        self.feed = feed
+        self.stream = None
+        self.retry = 0
         self.recording = recording
         self.owner = None
         self.subscription = None
@@ -104,6 +110,9 @@ class TimelineWorker:
         self.job = self.binding = None
 
     def _unsubscribe(self):
+        if self.stream is not None:
+            self.stream.close()
+            self.stream = None
         if self.subscription is not None:
             self.subscription.close()
             self.subscription = None
@@ -140,6 +149,11 @@ class TimelineWorker:
                 return None
             self.job = None
         if self.job is None:
+            if self.feed and self.stream is None:
+                if not manual and monotonic() < self.retry:
+                    return None
+                from .native_feed import Stream
+                self.stream = Stream(self.feed)
             if not manual and not self._due():
                 return None
             self.job = Future()
@@ -148,7 +162,7 @@ class TimelineWorker:
             snapshot = SimpleNamespace(load_activity=controller.load_activity, activity=controller.activity,
                                        activity_notice=controller.activity_notice,
                                        activity_refused=controller.activity_refused)
-            Thread(target=_read, args=(self.job, snapshot, manual, self.force),
+            Thread(target=_read, args=(self.job, snapshot, manual, self.force, self.stream),
                    name='ozagia-timeline', daemon=True).start()
             self.force = False
             if not timeout:
@@ -159,6 +173,9 @@ class TimelineWorker:
         job = self.job
         self.job = self.binding = None
         changed, activity, notice, refused = job.result()
+        if self.feed and (manual or self.stream.failed):
+            self._unsubscribe()
+            self.retry = monotonic() + (1 if refused else 0)
         if not changed and not manual:
             return None
         controller.activity = activity

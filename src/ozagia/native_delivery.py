@@ -145,7 +145,7 @@ class Delivery:
                 rows.append(row('publication', 'Inspect Git publication', 'Disposable local main · no network'))
                 if self.publication and self.publication.result:
                     rows.append(row('releases', 'Local releases', 'Create or verify a version tag on the published commit'))
-                    rows.append(row('remote', 'Inspect disposable remote', 'Separate bare Git repository · local path only'))
+                    rows.append(row('remote', 'Inspect disposable remote', 'Separate bare Git repository · authenticated loopback HTTP'))
         return dict(title='Atlas · Issue 42 · Linked delivery', rows=rows, show_details=True, focus=self.focus)
 
     def _decorate(self, page):

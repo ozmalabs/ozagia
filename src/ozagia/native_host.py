@@ -165,6 +165,7 @@ def _frame(
     *,
     preview=False,
     rehearsal=False,
+    local_evaluation=False,
     view_detail=False,
     layout="list",
     groups=None,
@@ -206,6 +207,7 @@ def _frame(
     add(
         "status",
         "label",
+        'Live local evaluation · one reviewed question' if local_evaluation else
         "Rehearsal · temporary workspace" if rehearsal else "Local inspection · project data read-only",
     )
     add("heading", "label", title)
@@ -329,6 +331,7 @@ def _run(
                 on_back is not None,
                 page,
                 rehearsal=view.get("rehearsal") is True,
+                local_evaluation=view.get('local_evaluation') is True,
                 view_detail=details,
                 layout=layout,
                 groups={row["id"]: row.get("group", "") for row in view["rows"]},

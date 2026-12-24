@@ -14,6 +14,7 @@ from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_backlog import project_backlog
 from ozagia.core.project_registry import active_registrations, add_project
 from ozagia.human_acceptance import HumanAcceptance
+from ozagia.native_demo_ledger import keep_ledger_open
 from ozagia.native_projects_views import GROUPS, SavedViews, Settings
 from ozagia.project_backlog import _safe
 from ozagia.project_work_owner import approve_project_work_change, preview_project_work_change
@@ -153,11 +154,17 @@ def _seed(stack):
     project = owner / "project"
     project.mkdir()
     add_project(owner, "launch", "Launch handbook", project)
-    editor, reviewer = _EDITOR, _REVIEWER
-    access.grant(owner, *editor, "launch", "contributor", actor="local-operator")
-    access.grant(owner, *reviewer, "launch", "viewer", actor="local-operator")
+    access.grant(owner, *_EDITOR, "launch", "contributor", actor="local-operator")
+    access.grant(owner, *_REVIEWER, "launch", "viewer", actor="local-operator")
     store = OutcomeStore(project)
     store.submit_intent("Publish the handbook", intent_id="publish")
+    with keep_ledger_open(store.directory):
+        _seed_work(owner, store)
+    return owner
+
+
+def _seed_work(owner, store):
+    editor, reviewer = _EDITOR, _REVIEWER
     store.link_project("publish", "launch")
     link = next(iter(store.materialize().project_links))
     for work_id, title, dependencies in (
@@ -196,7 +203,6 @@ def _seed(stack):
             approval_token=preview["approval_token"],
             idempotency_key=operation,
         )
-    return owner
 
 
 def _row(key, label, detail, **extra):

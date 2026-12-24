@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 import pytest
 
-from scripts import native_local_read as probe
+from ozagia import native_local_read as probe
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def tmp_path():
 
 FAKE = '''
 import os, sys
-from scripts import native_local_read as p
+from ozagia import native_local_read as p
 
 mode = sys.argv.pop(1)
 if mode == 'scope':
@@ -47,7 +47,7 @@ sys.exit(p.main())
 
 def run(root, mode='ok', commands='1\n2\nq\n'):
     return subprocess.run([sys.executable, '-c', FAKE, mode, '--live', '--state-dir', str(root)],
-                          env=dict(os.environ, OZAGIA_EVAL_LIVE='1'), cwd=Path(probe.__file__).parents[1],
+                          env=dict(os.environ, OZAGIA_EVAL_LIVE='1'), cwd=Path(__file__).parents[1],
                           input=commands, text=True, capture_output=True, timeout=30)
 
 

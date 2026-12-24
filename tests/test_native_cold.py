@@ -1,10 +1,68 @@
 import json
 import os
+import sqlite3
+from contextlib import ExitStack, closing
 from types import SimpleNamespace
 
 import pytest
 
 from scripts import native_cold as cold
+
+
+def test_demo_only_skips_local_seed(monkeypatch):
+    monkeypatch.setattr(cold, 'seed', lambda root: pytest.fail('unexpected local fixture'))
+    monkeypatch.setattr(cold, 'launch', lambda root, case: dict(elapsed_ns=1, peak_rss_kib=1))
+    report = cold.measure(2, case='demo_board')
+    assert list(report['cases']) == ['demo_board']
+    assert len(report['cases']['demo_board']['samples']) == 2
+
+
+def test_demo_ledger_reopens_complete_and_private():
+    from ozagia.core.outcomes import OutcomeStore
+    from ozagia.native_projects import demo_controller
+
+    with ExitStack() as stack:
+        first = demo_controller(stack)
+        second = demo_controller(stack)
+        assert first._root != second._root
+        for board in (first, second):
+            store = OutcomeStore(board._root / 'project')
+            records = store.materialize().records
+            assert len(records) == 8
+            ledger = store.directory / 'ozmadelta.sqlite3'
+            assert ledger.is_relative_to(board._root)
+            assert ledger.stat().st_mode & 0o077 == 0
+            # Read before delta_head(), which can repair missing projection rows.
+            with closing(sqlite3.connect(ledger)) as db:
+                rows = db.execute('SELECT seq, hash FROM ozagia_events ORDER BY seq').fetchall()
+            assert rows == [(r.seq, r.record_hash) for r in records]
+    assert not first._root.exists() and not second._root.exists()
+
+
+def test_demo_ledger_lifetime_and_owner_error(tmp_path):
+    from ozagia.core.outcomes import OutcomeStore
+    from ozagia.native_demo_ledger import keep_ledger_open
+
+    store = OutcomeStore(tmp_path)
+    store.submit_intent('Example', intent_id='demo')
+    wal = store.directory / 'ozmadelta.sqlite3-wal'
+    with pytest.raises(ValueError, match='seed failed'), keep_ledger_open(store.directory):
+        store.link_project('demo', 'launch')
+        assert wal.stat().st_size > 0
+        raise ValueError('seed failed')
+    assert not wal.exists()
+    assert store.materialize().cursor == 2
+
+
+def test_demo_ledger_is_optional(tmp_path):
+    from ozagia.native_demo_ledger import keep_ledger_open
+
+    path = tmp_path / 'ozmadelta.sqlite3'
+    with keep_ledger_open(tmp_path):
+        assert not path.exists()
+    path.write_bytes(b'broken projection')
+    with keep_ledger_open(tmp_path):
+        assert path.read_bytes() == b'broken projection'
 
 
 def test_nearest_rank_and_raw_order():

@@ -29,6 +29,10 @@ Each node starts from the [eleventh run](../results/native-workspace-eleventh.md
 
 [Fourteenth integration results](../results/native-workspace-fourteenth.md) cover signed restart recovery (P), startup and feed measurements (S), a separate bare Git receiver (M), local model inspection and persistent usage (L), and migration between two sandbox checkpoint formats (W). Keep all eight gates open. Priority after this run: account for slow default demo starts, test the service feed independently of local recordings, then repeat partition and identity tests across independently administered hosts.
 
+## Cycle 15 · local integration
+
+[Fifteenth integration results](../results/native-workspace-fifteenth.md) add two-client OIDC revocation tests (F), lower demo startup latency and a bounded Unix socket observer (S), an authenticated loopback HTTPS Git receiver (M), and asynchronous reviewed Qt evaluation (L). Next: independently administered identity and network tests, a deployed worker producer, protected installation policy and participant trials. These local results leave the release graph open.
+
 ## Subsequent waves · open
 
 | Node | Requires | Owner and evidence to close |

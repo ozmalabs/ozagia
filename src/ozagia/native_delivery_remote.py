@@ -1,8 +1,10 @@
 """One protected main update between two disposable Atlas repositories."""
 
-import os
+from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
+from .native_delivery_remote_http import endpoint, transfer
 from .native_forge_publication import _publication, _seed
 from .native_publication import MAIN, StalePublication, _Bare
 
@@ -20,6 +22,7 @@ class Remote:
             receiver.advance('0' * len(self.base), self.base)
             self.identities = _Bare(store.root)._identity(), receiver._identity()
         self.attempted = False
+        self._drop = False
         self.verified = None
 
     def _receiver(self):
@@ -28,18 +31,32 @@ class Remote:
         repo = _Bare(self.root)
         if repo._identity() != self.identities[1] or (repo.path / '.git').exists():
             raise ValueError('replaced receiver')
+        if ((repo.path / 'HEAD').read_bytes() != f'ref: {MAIN}\n'.encode()
+                or repo.git('for-each-ref', '--format=%(refname)') != MAIN):
+            raise ValueError('expected only receiver main')
+        repo.head()  # Reject symbolic main before starting either service.
         return repo
 
     def _push(self, sender, receiver, commit):
-        # Allow file transport only for this fixed absolute path. No inherited Git
-        # configuration, remote names, refspec defaults, tags or hook programs.
-        subprocess.run(
-            ['git', '-c', 'core.hooksPath=/dev/null', 'push', '--no-follow-tags',
-             f'--force-with-lease={MAIN}:{self.base}', str(receiver.path), f'{commit}:{MAIN}'],
-            cwd=sender.path, check=True, capture_output=True, timeout=15,
-            env=dict(PATH=os.defpath, GIT_DIR='.', GIT_CONFIG_NOSYSTEM='1',
-                     GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL='file',
-                     GIT_NO_REPLACE_OBJECTS='1', GIT_TERMINAL_PROMPT='0'))
+        with endpoint(receiver, (self.base, commit), drop=self._drop) as connection:
+            transfer(sender, connection, 'push', f'{commit}:{MAIN}',
+                     options=('--no-follow-tags', f'--force-with-lease={MAIN}:{self.base}'))
+
+    def _readback(self, receiver, result):
+        with TemporaryDirectory(dir=self.root) as tmp, endpoint(receiver) as connection:
+            copy = _Bare(Path(tmp), create=True)
+            transfer(copy, connection, 'fetch', f'{MAIN}:{MAIN}', options=('--no-tags', '--no-recurse-submodules'))
+            observed = copy.head()
+            commit = result['commit']
+            if observed not in (self.base, commit) or (self.verified and observed != commit):
+                raise StalePublication(self.base, observed, commit)
+            copy.git('fsck', '--strict', '--no-dangling', observed)
+            if observed == commit and copy.git('rev-parse', commit + '^{tree}') != result['tree']:
+                raise ValueError('remote tree mismatch')
+            if (transfer(copy, connection, 'ls-remote', MAIN, options=('--refs',)) != f'{observed}\t{MAIN}'
+                    or self._receiver().head() != observed):
+                raise ValueError('remote changed during readback')
+            return observed
 
     def _inspect(self, store):
         published = self.delivery.publication.result
@@ -48,20 +65,14 @@ class Remote:
         if sender._identity() != self.identities[0] or result != published or current != commit:
             raise ValueError('local publication changed')
         receiver = self._receiver()
-        observed = receiver.head()
-        if observed not in (self.base, commit) or (self.verified and observed != commit):
-            raise StalePublication(self.base, observed, commit)
+        observed = self._readback(receiver, result)
         receiver.git('fsck', '--strict', '--no-dangling', observed)
-        if observed == commit and receiver.git('rev-parse', commit + '^{tree}') != result['tree']:
-            raise ValueError('remote tree mismatch')
-        if receiver.head() != observed:
-            raise ValueError('remote changed during readback')
         return sender, receiver, result, observed
 
     def view(self):
         with self.delivery.client('publisher')._session('publish') as store:
             _, _, result, observed = self._inspect(store)
-        detail = (f"Atlas · temporary bare receiver · file transport only · {MAIN}\n"
+        detail = (f"Atlas · temporary bare receiver · loopback HTTPS with mutual TLS · {MAIN}\n"
                   f"Expected: {self.base}\nObserved: {observed}\nPublished commit: {result['commit']}\n"
                   f"Tree: {result['tree']}\nIntegration: {result['integration']['point']}")
         title = 'Atlas · Disposable Git remote'
@@ -83,6 +94,7 @@ class Remote:
             commit = result['commit']
             if key in ('push', 'drop') and not self.attempted and observed == self.base:
                 self.attempted = True
+                self._drop = key == 'drop'
                 try:
                     self._push(sender, receiver, commit)
                 except (OSError, subprocess.SubprocessError):

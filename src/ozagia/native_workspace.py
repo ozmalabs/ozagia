@@ -363,6 +363,8 @@ class SelectedCode:
         self.cwd = Path.cwd()
         self.directory = os.stat('.')
         self.worker = worker or TimelineWorker()
+        if self.worker.feed:
+            self.worker.feed.prepare(self.controller)
         self.worker.attach(self)
         self.manual = False
         # Standalone callers historically receive small manual reads inline.
@@ -370,11 +372,22 @@ class SelectedCode:
         self.notice = ''
 
     def _page(self, page):
+        if self.worker.feed:
+            rows = []
+            for row in page['rows']:
+                target = self.controller.actions[row['id']][0]
+                if target and target.page in ('refresh-activity', 'toggle-watch'):
+                    row = dict(row, detail='Receive local Studio snapshots while open · source stays pinned. '
+                               'In the terminal, press r.')
+                rows.append(row)
+            page = dict(page, rows=rows)
         if self.manual:
             return dict(page, watching=True, title='Refreshing · ' + page['title'])
         if not self.controller.history and 'input' not in page:
+            detail = ('Reopen selected paths and reset timeline, navigation and saved views.' if self.worker.feed else
+                      'Reopen selected paths, baseline and recording. Reset navigation and saved views.')
             return dict(page, rows=[*page['rows'], dict(id='reload-selection', label='Reload selected files',
-                        detail=self.notice + 'Reopen selected paths, baseline and recording. Reset navigation and saved views.')])
+                        detail=self.notice + detail)])
         return page
 
     def view(self):
@@ -398,6 +411,8 @@ class SelectedCode:
             raise ValueError('selection scope changed')
         old = self.controller.snapshots['selected'].files
         fresh = self.factory()
+        if self.worker.feed:
+            self.worker.feed.prepare(fresh)
         new = fresh.snapshots['selected'].files
         changed = sum(old.get(name) != new.get(name) for name in old.keys() | new.keys())
         self.notice = f'Reloaded · Selected files changed: {changed}. '
@@ -417,12 +432,13 @@ class SelectedCode:
             self.worker.invalidate()
             self.manual = False
             self.controller.activity_refused = True
-            self.controller.activity_notice = 'Refresh refused: invalid or unavailable recording · cached'
-            return self.controller._show(self.controller.request)
+            source = 'local feed' if self.worker.feed else 'recording'
+            self.controller.activity_notice = f'Refresh refused: invalid or unavailable {source} · cached'
+            return self._page(self.controller._show(self.controller.request))
         page = self.worker.poll(self.controller, manual=self.manual, timeout=wait)
         if page is not None:
             self.manual = False
-        return page
+            return self._page(page)
 
     def back(self):
         self.worker.invalidate()
@@ -462,7 +478,13 @@ def local_workspace(stack, args):
                                        at=args.at, base=args.base, offset=args.offset)
     if args.source:
         from .native_timeline_worker import TimelineWorker
-        worker = TimelineWorker(args.recording)
+        feed = None
+        if getattr(args, 'worker_feed', None):
+            from .native_feed import Feed
+            feed = Feed(args.worker_feed, args.feed_project)
+            if args.recording or (registry and registry.active.project_id != feed.project):
+                raise ValueError('conflicting timeline selection')
+        worker = TimelineWorker(args.recording, feed=feed)
         stack.callback(worker.close)
         factories['code'] = partial(SelectedCode, partial(_controller, 'code', 'local', tuple(args.source), symbol=args.symbol,
                                     direction=args.direction or 'impact', baseline=args.baseline,
@@ -555,7 +577,10 @@ def main(argv=None):
     parser.add_argument('--source', type=Path, nargs='+', help='selected relative UTF-8 source files')
     parser.add_argument('--symbol', help='exact path::symbol to focus')
     parser.add_argument('--baseline', type=Path, help='relative comparison directory for selected source paths')
-    parser.add_argument('--recording', type=Path, help='trusted scoped Studio recording for selected files')
+    timeline = parser.add_mutually_exclusive_group()
+    timeline.add_argument('--recording', type=Path, help='trusted scoped Studio recording for selected files')
+    timeline.add_argument('--worker-feed', type=Path, help='trusted absolute private Linux Studio Unix socket')
+    parser.add_argument('--feed-project', help='expected project ID for --worker-feed')
     parser.add_argument('--direction', choices=['impact', 'dependencies', 'callers', 'callees'])
     parser.add_argument('--at', help='pin Pack generation, default current head')
     parser.add_argument('--base', help='compare against this Pack generation')
@@ -574,6 +599,9 @@ def main(argv=None):
     output.add_argument('--intent', action='store_true', help='print authored SDK records only and exit')
     output.add_argument('--terminal', action='store_true', help='interactive linear text presentation')
     args = parser.parse_args(argv)
+    if args.worker_feed is not None or args.feed_project is not None:
+        if not args.source or not args.worker_feed or not args.feed_project:
+            parser.error('--worker-feed requires --source and --feed-project together')
     if args.notification_preferences is not None:
         directory = args.notification_preferences
         if not args.root or not args.project or not directory.is_absolute() or '..' in directory.parts:

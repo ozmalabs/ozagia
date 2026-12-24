@@ -2,6 +2,17 @@
 
 From the Ozagia checkout on Linux, with a trusted Ollama at `127.0.0.1:11434` and `gemma3:4b` already installed:
 
+For Qt, use the installed `ozagia-local-read` command or run the module from the development environment:
+
+```sh
+OZAGIA_EVAL_LIVE=1 .venv/bin/python -m ozagia.native_local_read --live --qt \
+  --state-dir "$HOME/.ozagia-local-read-15"
+```
+
+Select **gemma3:4b → Local evaluation → Run one local question**. Review the prompt, digest and reservation before confirming. Generation runs on a single background thread. Back leaves the job running and closing waits for it before releasing the ledger lock. Reopen the same model's evaluation to check progress or inspect the receipt. The regular `ozagia-workspace --ollama` command continues to expose inventory only. The live evaluation command has its own explicit launch and confirmation; there is no general prompt editor or production project route.
+
+For the terminal:
+
 ```sh
 OZAGIA_EVAL_LIVE=1 .venv/bin/python scripts/native_local_read.py --live --state-dir "$HOME/.ozagia-local-read-14"
 ```

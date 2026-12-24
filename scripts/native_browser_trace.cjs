@@ -1,5 +1,5 @@
 // Test-only independent DOM realization of local Ozma intent. No server or real project data.
-const { firefox } = require('../web/node_modules/playwright');
+const { firefox, chromium } = require('../web/node_modules/playwright');
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
 const path = require('node:path');
@@ -69,7 +69,8 @@ function present({ application, intent, view }) {
 }
 
 async function run() {
-  const browser = await firefox.launch({headless:true});
+  const engine = process.argv.includes('--chromium') ? chromium : firefox;
+  const browser = await engine.launch({headless:true, args:engine === chromium ? ['--disable-background-networking'] : []});
   const child = spawn(process.env.PYTHON || path.resolve(__dirname, '../.venv/bin/python'),
     [path.resolve(__dirname,'native_browser_trace.py')], {stdio:['pipe','pipe','inherit']});
   const lines = readline.createInterface({input:child.stdout})[Symbol.asyncIterator]();
@@ -325,7 +326,7 @@ async function run() {
       }
       await select('Back');
     }
-    console.log(JSON.stringify({firefox:browser.version(),events,checks,effects:state.effects,stale:'refused'}));
+    console.log(JSON.stringify({[engine.name()]:browser.version(),events,checks,effects:state.effects,stale:'refused'}));
   } finally {
     child.stdin.end();
     await browser.close();
