@@ -280,6 +280,58 @@ def deliver(root,manifest,pin,controls,reservation,completed_pin):
                     approval=None,acceptance=None,dispatch_authorized=False)
 
 
+def await_history(root,manifest,pin,controls,reservation,completed_pin,lock,*,timeout=1800):
+    """A separately reviewed history may arrive after the private supervisor parks."""
+    import select
+    import subprocess
+    import time
+    from .sdk_premerge import capacity_slot
+
+    manifest,controls,folder,lock=[Path(p).absolute() for p in (manifest,controls,reservation,lock)]
+    require(manifest.name=='history.json' and re.fullmatch('[0-9a-f]{64}',pin)
+            and re.fullmatch('[0-9a-f]{64}',completed_pin))
+    parent=manifest.parent.parent
+    dirs={parent,controls,controls.parent,folder,folder/'inbox',folder/'operations',folder/'work',
+          folder/'work/results',folder/'work/sdk',Path(root).absolute()}
+    ids={d:d.lstat() for d in dirs}
+    deadline=time.monotonic()+timeout
+    capacity_id=lock.lstat()
+    def guard():
+        for d,info in ids.items():
+            require(d.resolve(strict=True)==d and d.is_dir() and os.path.samestat(info,d.lstat()))
+            require(not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
+        require(parent.stat().st_uid==os.geteuid() and not parent.stat().st_mode&0o077)
+        require(lock.resolve(strict=True)==lock and os.path.samestat(capacity_id,lock.lstat()))
+    guard()
+    with subprocess.Popen(['setpriv','--pdeathsig','TERM','--','inotifywait','-m','-e',
+                           'create,moved_to,move_self,delete_self,attrib,delete,moved_from','--format','%e','--',*dirs],
+                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0,
+                          env={'PATH':'/usr/bin','LC_ALL':'C'}) as monitor:
+        try:
+            for _ in range(2):
+                require(select.select([monitor.stderr],[],[],10)[0])
+                line=monitor.stderr.readline()
+            require(line.strip()==b'Watches established.')
+            while True:
+                guard()
+                if time.monotonic()>=deadline:
+                    raise TimeoutError('reviewed history unavailable')
+                if os.path.lexists(manifest.parent):
+                    break
+                if not select.select([monitor.stdout],[],[],max(0,deadline-time.monotonic()))[0]:
+                    guard()
+                    raise TimeoutError('reviewed history unavailable')
+                require(monitor.stdout.readline())
+        finally:
+            monitor.terminate()
+    ids[manifest.parent]=manifest.parent.lstat()
+    guard()
+    with capacity_slot(lock,folder/'inbox',controls,True) as info:
+        guard()
+        require(os.path.samestat(capacity_id,info))
+        return deliver(root,manifest,pin,controls,folder,completed_pin)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
@@ -288,11 +340,17 @@ if __name__ == "__main__":
     parser.add_argument('--extend',nargs=4,metavar=('PROPOSED','REVIEW_PIN','BRANCH_CAPTURE','DESTINATION'))
     parser.add_argument('--controls',type=Path)
     parser.add_argument('--deliver',nargs=2,metavar=('RESERVATION','COMPLETED_PIN'))
+    parser.add_argument('--await-history',type=Path,metavar='CAPACITY_LOCK')
     args = parser.parse_args()
+    if args.await_history and not args.deliver:
+        parser.error('--await-history requires --deliver')
     if args.deliver:
         if args.extend or not args.controls:
             parser.error('--deliver requires --controls and a separately pinned existing history')
-        result=deliver(args.checkout,args.manifest,args.pin,args.controls,*args.deliver)
+        if args.await_history:
+            result=await_history(args.checkout,args.manifest,args.pin,args.controls,*args.deliver,args.await_history)
+        else:
+            result=deliver(args.checkout,args.manifest,args.pin,args.controls,*args.deliver)
     elif args.extend:
         if not args.controls:
             parser.error('--extend requires --controls')

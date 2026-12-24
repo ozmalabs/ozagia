@@ -198,3 +198,54 @@ def test_relay_only_matching_review(tmp_path,monkeypatch,fault):
         with pytest.raises(PermissionError):
             run()
         assert not notice.exists() or notice.read_bytes()==b'{}'
+
+
+@pytest.mark.parametrize('fault',['present','publish','timeout','pause','replace','lock'])
+def test_wait_for_atomic_paired_history(tmp_path,monkeypatch,fault):
+    import shutil,subprocess,fcntl
+    if not shutil.which('setpriv') or not shutil.which('inotifywait'):
+        pytest.skip('Linux watcher tools')
+    tmp_path.chmod(0o700)
+    folder=tmp_path/'private'
+    controls=tmp_path/'controls'
+    lock=tmp_path/'lock'
+    lock.touch()
+    manifest=tmp_path/'paired/history.json'
+    for d in (folder,folder/'inbox',folder/'operations',folder/'work',folder/'work/results',folder/'work/sdk',controls):
+        d.mkdir()
+    staged=tmp_path/'staging'
+    staged.mkdir()
+    (staged/'history.json').write_text('{}')
+    if fault=='present':
+        staged.rename(manifest.parent)
+    native=subprocess.Popen
+    def launch(cmd,**kw):
+        proc=native(cmd,**kw)
+        if 'inotifywait' in cmd and tmp_path in cmd:
+            with lock.open('rb') as stream:
+                fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if fault=='pause':
+                (controls/'PAUSE').touch()
+            elif fault=='replace':
+                controls.rename(tmp_path/'old')
+                controls.mkdir()
+            elif fault=='lock':
+                lock.rename(tmp_path/'old')
+                lock.touch()
+            elif fault=='publish':
+                staged.rename(manifest.parent)
+        return proc
+    def deliver(*args):
+        with lock.open('rb') as stream,pytest.raises(BlockingIOError):
+            fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return args[1].read_text()
+    monkeypatch.setattr(subprocess,'Popen',launch)
+    monkeypatch.setattr(history,'deliver',deliver)
+    def run():
+        return history.await_history(tmp_path,manifest,'a'*64,controls,folder,'b'*64,lock,
+                                     timeout=.2 if fault=='timeout' else 5)
+    if fault in ('publish','present'):
+        assert run()=='{}'
+    else:
+        with pytest.raises(TimeoutError if fault=='timeout' else PermissionError):
+            run()
