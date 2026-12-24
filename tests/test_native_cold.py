@@ -28,7 +28,12 @@ def test_demo_ledger_reopens_complete_and_private():
         for board in (first, second):
             store = OutcomeStore(board._root / 'project')
             records = store.materialize().records
-            assert len(records) == 8
+            assert [r.payload['kind'] if r.event == 'event.appended' else r.event for r in records] == [
+                'intent.submitted', 'project.linked', 'work.added', 'work.added',
+                'project_work.person_assigned', 'project_work.priority_set',
+                'project_work.blocker_recorded', 'project_work.evidence_attached',
+                'project_work.journey_defined',
+            ]
             ledger = store.directory / 'ozmadelta.sqlite3'
             assert ledger.is_relative_to(board._root)
             assert ledger.stat().st_mode & 0o077 == 0
