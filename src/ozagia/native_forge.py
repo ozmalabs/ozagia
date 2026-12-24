@@ -10,7 +10,21 @@ from .integrations.ozma._delta import discussion
 from .integrations.ozma._delta.delta_changes import Changes
 from .integrations.ozma._delta.delta_ledger import Ledger
 from .integrations.ozma.pack import Package, _diff
-from .native_changes import Browser
+from .native_changes import Browser, _bounded, _diff_text
+
+_DIFF_PAGE = 4
+
+
+def _projection(change):
+    # Keep Pack metadata, history and unrelated bindings out of the review protocol.
+    row = {k: change[k] for k in ("resource_id", "representation_id", "change")}
+    row["detail"] = _bounded(_diff_text(change), 32768)
+    for side in ("before", "after"):
+        preview = change[side]
+        row[side] = preview and {
+            k: preview[k] for k in ("revision", "state", "text", "truncated") if k in preview
+        }
+    return row
 
 
 def initialize(directory, source, *, expected, reviewers):
@@ -70,6 +84,20 @@ class Client:
                 reviewers=s.policy["value"]["reviewers"],
                 base=s.base,
             )
+
+    def diff(self, expected, offset=0):
+        """Read only the recorded changes at a proposal's current Delta point."""
+        with self._session() as s:
+            item = next((i for i in s.items if i["point"] == expected), None)
+            if item is None:
+                raise ValueError("stale decision")
+            desired = item["value"]["desired"]
+            count = len(desired["revisions"])
+            if type(offset) is not int or not 0 <= offset < count:
+                raise ValueError("invalid diff offset")
+            with s.verified_pack(s.path(item), desired) as pack:
+                changes = Browser.pin(pack).compare(desired["base"], offset, _DIFF_PAGE)
+                return [_projection(change) for change in changes]
 
     def propose(self, edits, *, base, title, issue, session, description="", replaces=None):
         with self._session("propose") as s:
@@ -134,15 +162,16 @@ class Client:
         with self._session("comment") as s:
             item = s.current(expected)
             desired = item["value"]["desired"]
-            with Package.open(s.path(item)) as pack:
-                pack.verify(expected=desired["generation"])
+            revision = next((r for r in desired["revisions"] if r["resource_id"] == key
+                             and r["representation_id"] == "native"), None)
+            if not revision or not revision["after_revision_id"]:
+                raise ValueError("expected changed text")
+            with s.verified_pack(s.path(item), desired) as pack:
                 preview = Browser.pin(pack).view(key)
             if (
                 preview["state"] != "text"
                 or preview["truncated"]
-                or not any(
-                    r["after_revision_id"] == preview["revision"] for r in desired["revisions"]
-                )
+                or revision["after_revision_id"] != preview["revision"]
             ):
                 raise ValueError("expected changed text")
             state = s.states.get((item["id"], key), dict(text=preview["text"], threads=[]))
@@ -328,6 +357,11 @@ class _Store:
         pack.verify(expected=self.base)
 
     def verify_pack(self, path, desired):
+        with self.verified_pack(path, desired):
+            pass
+
+    @contextmanager
+    def verified_pack(self, path, desired):
         with Package.open(path) as pack:
             pack.verify(expected=desired["generation"])
             if (
@@ -336,6 +370,7 @@ class _Store:
                 or list(_diff(pack, desired["base"], pack.head)) != desired["revisions"]
             ):
                 raise ValueError("candidate mismatch")
+            yield pack
 
     def verify(self, item):
         desired = item["value"]["desired"]

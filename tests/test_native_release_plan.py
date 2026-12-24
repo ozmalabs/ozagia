@@ -9,6 +9,8 @@ from xml.etree import ElementTree
 import pytest
 
 from scripts.native_trials import PRODUCTS, score
+from ozagia.native_qualification import GATES, gate_view
+from ozagia.native_settings import Settings
 
 
 def test_release_dependencies():
@@ -18,9 +20,32 @@ def test_release_dependencies():
     for edge in graph.findall('.//mxCell[@edge]'):
         nodes[edge.get('target')].add(edge.get('source'))
     assert set(TopologicalSorter(nodes).static_order()) == set(nodes)
+    assert {key: set(parents) or {'Q'} for key, (_, parents, _) in GATES.items()} == {
+        key: nodes[key] for key in ('F', 'P', 'S', 'M', 'L', 'W', 'H', 'U4')}
     assert nodes == {**{key: set() for key in 'ARICGDT'}, 'Q': set('ARICGDT'),
                      'F': {'Q'}, 'P': {'Q'}, 'S': {'Q'}, 'M': {'F'}, 'L': {'F'},
                      'W': {'L'}, 'H': set('MWPS'), 'U4': {'H'}}
+
+
+def test_signed_launch_does_not_authorize_release():
+    view = gate_view({'version': 2, 'secret': 'private'})
+    assert 'Signed version 2' in str(view) and 'private' not in str(view)
+    assert 'U4 blocked' in view['title']
+    assert 'Unchecked' in str(gate_view(None))
+
+
+def test_gate_navigation_and_focus(tmp_path):
+    settings = Settings(tmp_path)
+    settings.demo = True
+    settings.open('qualification')
+    assert 'Return to release readiness' in str(settings.open('runtime'))
+    assert settings.back()['focus'] == 'runtime'
+    for key in ('U4', 'H', 'W', 'L', 'F'):
+        assert 'Recorded evidence' in str(settings.open(key))
+    for key in ('F', 'L', 'W', 'H', 'U4'):
+        assert settings.back()['focus'] == key
+    assert settings.back()['focus'] == 'qualification'
+    assert not list(tmp_path.iterdir())
 
 
 def trial():

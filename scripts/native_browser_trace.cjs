@@ -242,6 +242,12 @@ async function run() {
           const integrating = actor === 'Local integrator';
           await select('Revise harvest instructions · ' + (integrating ? 'accepted' : 'open'));
           if (actor === 'Bea · Reviewer') {
+            await select('Review changes'); await audit();
+            const changed = state.view.rows.find(r => r.label.includes('file:README.md'));
+            assert(changed.detail.includes('Check fruit before picking.'));
+            await select(changed.label); await audit();
+            assert(state.view.rows.some(r => r.label.startsWith('After') && r.detail.includes('Check fruit before picking.')));
+            await select('Back'); await select('Back');
             await select('Comment on file:README.md');
             await page.getByRole('textbox').fill('Check the revised instruction.');
             await select('Submit draft'); await audit();
@@ -256,8 +262,14 @@ async function run() {
         await select('Back');
       }
       if (name === 'Settings') {
-        await select('Native runtime'); await audit();
+        await select('Release readiness'); await audit();
+        assert(state.view.title.includes('U4 blocked'));
+        await select('W · General workers'); await select('Inspect Live inference'); await audit();
+        assert(state.view.rows.some(r => r.detail.includes('Local Ollama')));
+        await select('Back'); await select('Back');
+        await select('Inspect startup evidence'); await audit();
         assert(state.view.rows.some(r => r.label === 'Manifest not checked'));
+        await select('Return to release readiness');
         await select('Return to settings');
       }
       if (name === 'Inference') {

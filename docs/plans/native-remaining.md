@@ -21,6 +21,10 @@ Each node starts from the [eleventh run](../results/native-workspace-eleventh.md
 | T · measurement | Score counterbalanced observations and reject incomplete cohorts. Automated tests use synthetic rows only. |
 | Q · integration | After A, R, I, C, G, D and T: run the native/owner selection, Firefox journeys, offline wheel drill, lint and whitespace checks. Record failures before proceeding. |
 
+## Wave 2 progress · local evidence, gates open
+
+[Thirteenth integration results](../results/native-workspace-thirteenth.md) cover six-process partition rehearsal (F), interrupted installation and recovery (P), event subscriptions and large workload measurements (S). Preparations for M and L include remote diff projections and one governed local model read. The existing graph remains unchanged because independent environments and representative users are still required. **Settings → Release readiness** exposes each gate, prerequisites and evidence in the native workspace.
+
 ## Subsequent waves · open
 
 | Node | Requires | Owner and evidence to close |

@@ -45,6 +45,9 @@ def test_identity_and_role_boundaries(rehearsal):
         ("_session",),
         ("check",),
         ("view", "../other"),
+        ("diff", item["point"], True),
+        ("diff", item["point"], "../source"),
+        ("diff", item["point"], 0, "file:README.md"),
         ("review", item["point"], 1, None),
     ]:
         with pytest.raises(ValueError):
@@ -56,6 +59,8 @@ def test_identity_and_role_boundaries(rehearsal):
     local._authorize = lambda *_: False
     with pytest.raises(PermissionError):
         bea.view()
+    with pytest.raises(PermissionError):
+        bea.diff(item["point"])
 
 
 def test_bad_frames_and_disconnect(rehearsal):
@@ -135,10 +140,20 @@ def test_diff_rejects_path_from_response(rehearsal, monkeypatch):
         bea.view()
 
 
+def test_controller_rejects_wrong_revision(rehearsal, monkeypatch):
+    bea = connect(rehearsal.stack, rehearsal._client("bea"))
+    item = bea.view()["items"][0]
+    changes = bea.diff(item["point"])
+    changes[0]["after"]["revision"] = changes[0]["before"]["revision"]
+    monkeypatch.setattr(bea, "diff", lambda *args: changes)
+    with pytest.raises(ValueError, match="revision mismatch"):
+        forge_controller(rehearsal.stack, bea).open(item["id"])
+
+
 def test_controller_discussion_and_reconnect(rehearsal):
     with ExitStack() as stack:
         bea = connect(stack, rehearsal._client("bea"))
-        assert bea.root == rehearsal.root
+        assert not hasattr(bea, "root")
         controller = forge_controller(stack, bea)
         item = bea.view()["items"][0]
         controller.open(item["id"])
@@ -154,6 +169,81 @@ def test_controller_discussion_and_reconnect(rehearsal):
     assert thread["resolved_by"] == "cy"
     again.review(item["point"], approve=False)
     assert cy.view()["items"][0]["status"] == "rejected"
+
+
+def test_remote_only_review_and_integration(rehearsal, monkeypatch):
+    remotes = [connect_fixture(rehearsal.stack, rehearsal.root, actor)
+               for actor in ("bea", "cy", "host")]
+    item = remotes[0].view()["items"][0]
+    point = item["point"]
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("review controller attempted local ledger or Pack access")
+
+    monkeypatch.setattr("ozagia.native_forge.Client._session", forbidden)
+    monkeypatch.setattr("ozagia.native_forge.Package.open", forbidden)
+    for remote in remotes:
+        assert not hasattr(remote, "root")
+        controller = forge_controller(rehearsal.stack, remote)
+        review = controller.open(item["id"])
+        if remote.actor == "bea":
+            assert "Collect apples." in controller.open("comment:file:README.md")["rows"][0]["detail"]
+            controller.submit("Which apples?")
+            controller.back()
+        else:
+            with pytest.raises(ValueError, match="stale decision"):
+                remote.diff(point)
+        row, = controller.open("compare")["rows"]
+        assert "+Collect apples." in row["detail"]
+        before, after = controller.open(row["id"])["rows"]
+        assert before["detail"] == "Harvest\n"
+        assert after["detail"] == "Harvest\nCollect apples.\n"
+        controller.back()
+        controller.back()
+        if remote.actor == "host":
+            assert "comment:file:README.md" not in str(review)
+            assert "Verified local Pack" in str(controller.open("integrate"))
+        else:
+            controller.open("approve")
+
+
+def test_diff_is_bounded_to_recorded_changes(tmp_path):
+    from ozagia.native_forge import Client, Package, initialize
+
+    source, root = tmp_path / "source.ozma", tmp_path / "forge"
+    with Package.create(source) as pack:
+        with pack.workspace(expected=pack.head) as batch:
+            batch.put("private", b"unrelated")
+            for i in range(6):
+                batch.put(str(i), b"old")
+        base = pack.head
+    initialize(root, source, expected=base, reviewers=["bea", "cy"])
+    ada = Client(root, "ada", authorize=lambda *_: True)
+    point = ada.propose({str(i): b"x" * 9000 if i == 0 else b"new" for i in range(6)},
+                        base=base, title="many", issue="i", session="s")
+    with ExitStack() as stack:
+        bea = connect_fixture(stack, root, "bea")
+        for offset in (-1, 6, 10**50):
+            with pytest.raises(ValueError, match="offset"):
+                bea.diff(point, offset)
+        with pytest.raises(ValueError, match="stale"):
+            bea.diff("../source")
+        with pytest.raises(ValueError, match="changed text"):
+            bea.comment(point, "private", 0, 1, "unrelated")
+        first = bea.diff(point)
+        assert first == ada.diff(point)
+        assert len(first) == 4 and len(bea.diff(point, 4)) == 2
+        assert first[0]["after"]["truncated"] and len(first[0]["after"]["text"]) == 8192
+        assert "unrelated" not in str(first + bea.diff(point, 4))
+        controller = forge_controller(stack, bea)
+        item = bea.view()["items"][0]
+        assert "comment:0" not in str(controller.open(item["id"]))
+        assert "comment:5" in str(controller.open("next"))
+        assert "modified · 5" in str(controller.open("compare"))
+        assert "modified · 0" in str(controller.open("prev"))
+        (root / (item["id"] + ".ozma")).write_bytes(source.read_bytes())
+        with pytest.raises(ValueError):
+            bea.diff(point)
 
 
 @pytest.mark.parametrize('process', [False, True])

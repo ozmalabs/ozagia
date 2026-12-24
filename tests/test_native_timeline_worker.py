@@ -1,3 +1,5 @@
+import os
+import sys
 from contextlib import ExitStack
 from pathlib import Path
 from threading import Event, get_ident
@@ -7,17 +9,19 @@ import pytest
 from test_native_code_refresh import snapshot
 from test_native_selection import select
 
-from ozagia import native_code
-from ozagia.native_workspace import local_workspace
+from ozagia import native_code, native_timeline_worker
+from ozagia.native_workspace import local_workspace, run_native
 
 
 @pytest.fixture
-def workspace(tmp_path, monkeypatch):
+def workspace(tmp_path, monkeypatch, request):
     monkeypatch.chdir(tmp_path)
     Path('source.py').write_text('pass')
-    Path('feed').write_text(snapshot(3))
+    recording = Path(getattr(request, 'param', 'feed'))
+    recording.parent.mkdir(exist_ok=True)
+    recording.write_text(snapshot(3))
     args = SimpleNamespace(root=None, pack=None, source=['source.py'], symbol=None,
-                           direction=None, baseline=None, recording='feed')
+                           direction=None, baseline=None, recording=recording)
     with ExitStack() as stack:
         ws = local_workspace(stack, args)
         ws.browse('code')
@@ -163,6 +167,116 @@ def test_watch_refuses_gap_then_recovers_and_keeps_idle_handles(workspace):
     Path('feed').write_text(snapshot(5, 'failed'))
     assert 'gap' in check()['title'] and 'failed' not in str(workspace.current)
     frame = workspace.frame
-    assert check() is None and workspace.frame is frame
+    assert workspace.tick() is None
+    if worker.job:  # polling fallback
+        worker.job.result(timeout=2)
+        assert workspace.tick() is None
+    assert workspace.frame is frame
     Path('feed').write_text(snapshot(4))
     assert 'through r4' in check()['title']
+
+
+def watch(workspace):
+    select(workspace, 'Worker timeline')
+    select(workspace, 'Watch worker timeline')
+    worker = workspace.controllers['code'].worker
+    assert check(workspace, worker) is None
+    return worker
+
+
+def check(workspace, worker):
+    assert workspace.tick() is None
+    worker.job.result(timeout=2)
+    return workspace.tick()
+
+
+@pytest.fixture
+def subscribed(workspace):
+    if sys.platform != 'linux':
+        pytest.skip('requires Linux inotify')
+    worker = watch(workspace)
+    assert worker.subscription is not None
+    return worker
+
+
+def test_real_events_filter_siblings_follow_replace_and_recover(workspace, subscribed):
+    worker = subscribed
+    frame = workspace.frame
+    Path('feed.tmp').write_text(snapshot(5, 'failed'))
+    assert workspace.tick() is None and worker.job is None and workspace.frame is frame
+    Path('feed.tmp').replace('feed')
+    assert 'gap' in check(workspace, worker)['title']
+    assert 'failed' not in str(workspace.current)
+    Path('feed').write_text(snapshot(4))
+    assert 'through r4' in check(workspace, worker)['title']
+    Path('feed').unlink()
+    Path('feed').symlink_to('source.py')
+    assert 'unavailable' in check(workspace, worker)['title']
+    Path('feed').unlink()
+    Path('feed').write_text(snapshot(5))
+    assert 'through r5' in check(workspace, worker)['title']
+
+
+@pytest.mark.parametrize('action', ['stop', 'back', 'close', 'revoke'])
+def test_subscription_cleanup(workspace, subscribed, action):
+    fd = subscribed.subscription.fd
+    assert not os.get_inheritable(fd) and not os.get_blocking(fd)
+    if action == 'stop':
+        select(workspace, 'Stop watching')
+    elif action == 'back':
+        workspace.back()
+    elif action == 'close':
+        subscribed.close()
+    else:
+        def revoke():
+            raise PermissionError
+        workspace.guard = revoke
+        assert 'unavailable' in workspace.tick()['title']
+    assert subscribed.subscription is None
+    with pytest.raises(OSError):
+        os.fstat(fd)
+
+
+def test_poll_if_inotify_unavailable(workspace, monkeypatch):
+    def unavailable(path):
+        raise OSError
+    monkeypatch.setattr(native_timeline_worker, '_Subscription', unavailable)
+    worker = watch(workspace)
+    assert worker.subscription is None
+    Path('feed').write_text(snapshot(4))
+    assert 'through r4' in check(workspace, worker)['title']
+
+
+def test_periodic_recovery_after_missed_notification(workspace, subscribed):
+    old = subscribed.subscription
+    Path('feed').write_text(snapshot(4))
+    assert old.changed()  # consume the notification outside the worker
+    assert workspace.tick() is None and subscribed.job is None
+    old.recheck = 0
+    assert 'through r4' in check(workspace, subscribed)['title']
+    assert subscribed.subscription is not old and not old.close.alive
+
+
+@pytest.mark.parametrize('workspace', ['parent/feed'], indirect=True)
+def test_rebind_after_parent_move(workspace, subscribed):
+    old = subscribed.subscription
+    Path('parent').rename('discarded')
+    Path('parent').mkdir()
+    Path('parent/feed').write_text(snapshot(4))
+    assert 'through r4' in check(workspace, subscribed)['title']
+    assert not old.close.alive
+    assert check(workspace, subscribed) is None
+    assert subscribed.subscription is not None
+    Path('discarded/feed').write_text(snapshot(5, 'failed'))
+    assert workspace.tick() is None and subscribed.job is None
+    Path('parent/feed').write_text(snapshot(5))
+    assert 'through r5' in check(workspace, subscribed)['title']
+
+
+@pytest.mark.skipif(os.getenv('OZAGIA_NATIVE_TEST') != '1', reason='needs Qt')
+def test_qt_subscription_after_idle(workspace, subscribed):
+    assert workspace.tick() is None and subscribed.job is None
+    Path('next').write_text(snapshot(4, 'failed'))
+    Path('next').replace('feed')
+    run_native(workspace, keys=iter(['wait-refresh', 'render']))
+    assert 'failed' in str(workspace.current) and 'private' not in str(workspace.current)

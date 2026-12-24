@@ -7,8 +7,21 @@ checks. Both use the same read-only job slot. Only the explicit refresh forces a
 read on an unchanged file. Initial selection and **Reload selected files** still
 load the entire selection synchronously.
 
-Qt sends a tick every two seconds. A watch tick starts a check; a later tick
-collects it. A quick check therefore takes two ticks from start through display,
+On Linux, the first local workspace watch tick subscribes to the validated
+parent directory with inotify and starts a check to cover earlier changes.
+Following ticks consume up to 64 KiB of queued notifications without waiting.
+Writes, attribute changes, creation, deletion and renames of the selected basename
+trigger a check, including atomic replacement. Sibling events are ignored. Events
+are hints only: no notification supplies a path or data to the recording loader.
+Idle ticks skip the worker. The workspace rebinds and checks every 30 seconds
+to catch missed changes and moved ancestors. Watch loss or queue overflow
+triggers a check and resubscription on a subsequent tick. If Linux inotify,
+`/proc/self/fd` or the selected parent is unavailable, checks fall back to
+polling. Standalone callers without a recording path on the worker also poll.
+
+Qt sends a tick every two seconds. Notifications do not wake Qt directly.
+A watch tick starts a due check; a later tick collects it. A quick check
+therefore takes two ticks from start through display,
 and a pending check leaves the current handles usable. The terminal uses `r` for
 each tick. A manual refresh starts immediately and needs one or more ticks to
 display the result. Standalone `SelectedCode(factory)` callers allow up to 50 ms
@@ -22,7 +35,8 @@ and controller, view generation, refresh mode and working directory checks.
 An unchanged watch result leaves handles intact. Refusals preserve cached samples.
 
 Back, assignment inspection, paging, stopping watch and selection replacement
-invalidate pending results. A discarded check can advance the loader's file
+invalidate pending results and release the subscription. The workspace also
+closes the descriptor on shutdown. A discarded check can advance the loader's file
 stamp, so the next check rereads the file. There is no backlog. A blocked read
 cannot be interrupted safely and holds the slot until it finishes. Closing the
 workspace detaches the job without waiting. No worker callback can publish a page.
@@ -37,4 +51,6 @@ OZAGIA_NATIVE_TEST=1 xvfb-run -a .venv/bin/python -m pytest -q \
 
 The tests hold the reader behind an event while exercising repeated ticks,
 navigation and close. They also cover revoked access, selection replacement,
-revision gaps, recovery, idle handles and the real Qt `wait-refresh` path.
+revision gaps, recovery, idle handles, real Linux notifications, atomic rename,
+symlink refusal, descriptor cleanup, polling fallback, missed notifications
+and the real Qt `wait-refresh` path after an idle subscription.

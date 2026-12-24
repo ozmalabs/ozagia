@@ -363,6 +363,7 @@ class SelectedCode:
         self.cwd = Path.cwd()
         self.directory = os.stat('.')
         self.worker = worker or TimelineWorker()
+        self.worker.attach(self)
         self.manual = False
         # Standalone callers historically receive small manual reads inline.
         self.manual_wait = 0.05 if worker is None else 0
@@ -458,7 +459,7 @@ def local_workspace(stack, args):
                                        at=args.at, base=args.base, offset=args.offset)
     if args.source:
         from .native_timeline_worker import TimelineWorker
-        worker = TimelineWorker()
+        worker = TimelineWorker(args.recording)
         stack.callback(worker.close)
         factories['code'] = partial(SelectedCode, partial(_controller, 'code', 'local', tuple(args.source), symbol=args.symbol,
                                     direction=args.direction or 'impact', baseline=args.baseline,

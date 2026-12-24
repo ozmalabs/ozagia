@@ -49,12 +49,38 @@ modified detail by exact request binding. Archiving and restoring the project
 during lookup suppressed the result and blocked subsequent recovery. Writer
 generation changes allow historical lookup and confer no write permission.
 
+## Deterministic partition and revocation
+
+Two keyless loopback relays passed the challenge and response between the
+existing owner and independently authenticated clients (six distinct PIDs
+including the coordinator). Each relay acknowledged arming, consumed a full
+frame and acknowledged isolation. Both sockets stayed open until explicit
+healing. No sleep, timeout or disconnect detection triggered the handoff.
+
+1. Desktop sent a confirmation. Its relay discarded the request before owner
+   delivery. While desktop was isolated, its fixture grant was revoked. The
+   owner refused desktop selection and switched to terminal. Journal bytes
+   still matched baseline after terminal reviewed the same gate.
+2. Terminal confirmed. Its relay discarded the complete owner reply. With
+   both clients isolated, the journal already showed exactly one cursor step,
+   one terminal rejection bound to its operation ID and zero attempts.
+3. Healing closed the old sessions and forced fresh challenges. Desktop
+   reauthenticated while revoked; review, lookup and confirmation were denied.
+   After regrant and reselection, owner lookup reported `unsubmitted` for the
+   lost request. Its old confirmation was fenced. Desktop could not retrieve
+   terminal's receipt.
+4. Terminal recovered the exact committed record by lookup after reconnect.
+   Explicit stale confirmation probes were fenced, including a desktop review
+   of a still-pending second gate after switching away and back. Journal bytes
+   stayed identical to the post-commit snapshot. Recovery never automatically
+   resends a confirmation.
+
 ## Limits
 
 This is a trusted Linux host fixture. The challenge authenticates clients only;
 there is no TLS, server authentication, production identity provider or hostile
 peer testing. The serialized owner assumes one outstanding request per client.
-Pausing reads and suppressing a completed reply are controlled faults. No
+The relays simulate application-frame loss and isolation on loopback. No
 multi-host partition, crash during append, power failure or real GUI ran here.
 The replacement client reads local registry metadata and assumes trusted
 storage. Revision checks bracket the RPC; they do not lock both registries
@@ -65,13 +91,16 @@ The advisory lock and generation cover cooperating drill owners only. Direct
 store writers remain outside this scheme. Rollback persists a local decision
 write prohibition in the same build; review and reconciliation can still write
 SQLite metadata. Zero attempts describes the journal alone. Production writer
-retirement, packaged rollback and host qualification remain open.
+retirement, packaged rollback and host qualification remain open. External
+qualification still requires independent hosts with authenticated transport,
+real identity revocation propagation, sustained network outages and recovery,
+and adapter-side dispatch observation. No live dispatcher was attached here.
 
 ## Reproduce from `ozagia/`
 
 ```sh
 .venv/bin/python -m pytest -q tests/test_native_handoff*.py tests/test_native_fencing.py --tb=short
-.venv/bin/ruff check src/ozagia/native_handoff.py tests/test_native_handoff*.py scripts/native_handoff.py
+.venv/bin/ruff check src/ozagia/native_handoff*.py tests/test_native_handoff*.py scripts/native_handoff.py
 ```
 
-Twelve tests passed including six existing fencing tests. Ruff passed.
+Thirteen tests passed including six existing fencing tests. Ruff passed.

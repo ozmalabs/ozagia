@@ -42,10 +42,25 @@ binds the HMAC-SHA256 request tag to that connection; the reply authenticates
 the request tag and result. Frames have a four-byte length, 32-byte tag and
 bounded body (16 KiB request, 1 MiB response). Each listener processes one
 connection at a time with a two-second request read deadline. Only `view`,
-`require`, `review`, `comment`, `reply`, `resolve` and `integrate` have dispatch
+`diff`, `require`, `review`, `comment`, `reply`, `resolve` and `integrate` have dispatch
 cases. No endpoint, path, grants or arbitrary callable comes from the wire.
-The controller opens read-only diffs under the locally supplied root using
-validated proposal IDs and verifies the expected generation.
+
+`Client.diff(expected, offset=0)` is the same read operation locally and over
+RPC. The owner looks up the proposal by its current Delta point under the
+ledger lock. A vote changes that point; stale requests fail. Earlier rounds
+remain readable at their own recorded points. The owner verifies the candidate
+Pack identity, generation and exact base-to-head revision list before projecting
+from the same open handle. The caller supplies only the point and an integer
+offset into the changed bindings. Each page carries up to four changes, with
+8 KiB previews per side and up to 32,768 characters of diff detail per change.
+The response frame limit still applies. Binary and partial previews cannot be
+used as new comment anchors.
+
+The reviewer and integrator RPC clients retain no ledger root. Their controller
+checks the returned bindings and revision IDs against the displayed proposal.
+Opening a change shows its before and after previews; there is no tree, history
+or arbitrary resource lookup. The trusted launcher still provisions the local
+fixture and passes its root to the owner over the private control socket.
 
 This is a same-user fixture with mutually authenticated TLS. Anyone using
 the rehearsal can choose any of its three identities. It provides no user login,
@@ -55,5 +70,7 @@ limit. Socket deadlines do not cancel ongoing ledger operations.
 Run `.venv/bin/python -m pytest -q tests/test_native_forge_transport.py tests/test_native_review_rounds.py` for
 plaintext rejection, missing and foreign certificates, key cleanup, setup
 failure, identity and HMAC key mismatch, malformed frames, role and method restrictions,
-unsafe diff IDs, controller discussion, owner death, cooperative exit, dropped
+unsafe IDs, stale and revoked diff reads, pagination, candidate substitution,
+review through integration with parent Pack and ledger access disabled,
+controller discussion, owner death, cooperative exit, dropped
 vote replies, reconnect, racing votes and integration across distinct processes.

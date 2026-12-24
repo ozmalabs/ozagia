@@ -31,6 +31,7 @@ class Settings:
         self.rollback = False
         self.message = ''
         self.runtime_report = None
+        self.gate_path = []
 
     def _values(self):
         if not self.demo:
@@ -48,9 +49,15 @@ class Settings:
         return result
 
     def view(self):
-        if self.key == 'runtime':
+        if self.key == 'qualification':
+            from .native_qualification import gate_view
+            return gate_view(self.runtime_report, self.gate_path[-1] if self.gate_path else None)
+        if self.key in ('runtime', 'startup'):
             from .native_runtime_status import status_view
-            return status_view(self.runtime_report)
+            page = status_view(self.runtime_report)
+            if self.key == 'startup':
+                page['rows'][0]['label'] = 'Return to release readiness'
+            return page
         if self.key == 'members':
             return self._members()
         values = self._values()
@@ -61,6 +68,7 @@ class Settings:
             if self.registry and self.project:
                 rows.insert(0, _row('members', 'Project members', f'Inspect roles for {self.project}'))
             rows.append(_row('runtime', 'Native runtime', 'Inspect startup verification and SDK revision'))
+            rows.append(_row('qualification', 'Release readiness', 'Inspect open gates and startup evidence'))
             return dict(title=title, rows=rows, focus=self.focus, searchable=True, show_details=True)
         item = values[self.key]
         when = 'Restart required' if item['restart_required'] else 'No restart flagged'
@@ -132,7 +140,15 @@ class Settings:
             raise ValueError('unavailable action')
         if self.key == 'members':
             return self._access_action(key)
-        if self.key == 'runtime':
+        if self.key == 'qualification' and key == 'runtime':
+            self.key = 'startup'
+            return self.view()
+        if self.key == 'qualification':
+            from .native_qualification import GATES
+            if key in GATES:
+                self.gate_path.append(key)
+                return self.view()
+        if self.key in ('runtime', 'startup', 'qualification'):
             return self.back() if key == 'return' else self.view()
         self.message = ''
         if self.key is None:
@@ -162,6 +178,12 @@ class Settings:
         return self.view()
 
     def back(self):
+        if self.key == 'startup':
+            self.key = 'qualification'
+            return dict(self.view(), focus='runtime')
+        if self.gate_path:
+            previous = self.gate_path.pop()
+            return dict(self.view(), focus=previous)
         if self.key is None:
             return None
         if self.member_review:

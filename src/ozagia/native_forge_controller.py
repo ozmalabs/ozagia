@@ -1,9 +1,10 @@
 """Review pages for a single host-bound local identity."""
 
+import json
 from functools import partial
 
-from .integrations.ozma.pack import Package
-from .native_changes import Browser, _Controller
+from .native_changes import _Controller, _content
+from .native_forge import _DIFF_PAGE
 
 
 class ForgeController(_Controller):
@@ -84,19 +85,43 @@ class ForgeController(_Controller):
     def _item(self, key):
         return next(i for i in self.state["items"] if i["id"] == key)
 
-    def _review(self, key):
+    def _changes(self, key, offset, render):
         item = self._item(key)
-        d = item["value"]["desired"]
-        if key not in self._packs:
-            pack = self.stack.enter_context(Package.open(self.client.root / (key + ".ozma")))
-            pack.verify(expected=d["generation"])
-            self._packs[key] = Browser.pin(pack)
-        repo = self._packs[key]
+        revisions = item["value"]["desired"]["revisions"]
+        changes = self.client.diff(item["point"], offset)
+        for change, revision in zip(changes, revisions[offset:offset + _DIFF_PAGE], strict=True):
+            if any(change[k] != revision[k] for k in ("resource_id", "representation_id", "change")):
+                raise ValueError("diff binding mismatch")
+            for side in ("before", "after"):
+                if (change[side] or {}).get("revision") != revision[side + "_revision_id"]:
+                    raise ValueError("diff revision mismatch")
+            yield change
+        if offset:
+            self._row("prev", "Previous changes", str(offset), partial(render, key, offset - _DIFF_PAGE))
+        if offset + _DIFF_PAGE < len(revisions):
+            self._row("next", "Next changes", str(len(revisions)), partial(render, key, offset + _DIFF_PAGE))
+
+    def _comparison(self, key, offset=0):
+        d = self._item(key)["value"]["desired"]
+        for change in self._changes(key, offset, self._comparison):
+            resource, rep = change["resource_id"], change["representation_id"]
+            self._row(json.dumps([resource, rep]), f"{change['change']} · {resource} · {rep}",
+                      change["detail"], partial(self._sides, change))
+        return f"Compare {d['base'][:12]} → {d['generation'][:12]} · offset {offset}", "diff"
+
+    def _sides(self, change):
+        for side in ("before", "after"):
+            if preview := change[side]:
+                self._row(side, f"{side.title()} · {preview['revision']}", _content(preview))
+        return change["resource_id"], "code"
+
+    def _review(self, key, offset=0):
+        item = self._item(key)
         self._row(
             "compare",
             "Review changes",
             self._summary(item),
-            partial(self._compare, repo, d["base"]),
+            partial(self._comparison, key, offset),
         )
         for thread in self.state["threads"]:
             if thread["proposal"] == key:
@@ -108,19 +133,19 @@ class ForgeController(_Controller):
                     partial(self._thread, key, resource, tid),
                 )
         point = item["point"]
+        can_comment = item["status"] == "open" and self._can("comment")
+        for change in self._changes(key, offset, self._review):
+            resource = change["resource_id"]
+            preview = change["after"]
+            if can_comment and preview and preview["state"] == "text" and not preview["truncated"]:
+                text = preview["text"]
+                self._row(
+                    "comment:" + resource,
+                    "Comment on " + resource,
+                    text,
+                    partial(self._compose, key, resource, text),
+                )
         if item["status"] == "open":
-            if self._can("comment"):
-                for revision in d["revisions"]:
-                    resource = revision["resource_id"]
-                    preview = repo.view(resource)
-                    if preview["state"] == "text" and not preview["truncated"]:
-                        text = preview["text"]
-                        self._row(
-                            "comment:" + resource,
-                            "Comment on " + resource,
-                            text,
-                            partial(self._compose, key, resource, text),
-                        )
             actor = self.client.actor
             if (
                 actor in self.state["reviewers"]

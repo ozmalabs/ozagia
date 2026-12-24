@@ -62,7 +62,7 @@ def connect_fixture(stack, root, actor):
             control.sendall(json.dumps([str(root), actor, tmp]).encode() + b"\n")
             ready = _read(control, 34, monotonic() + 5)
         port = int.from_bytes(ready[:2])
-        remote = _ReviewClient(root, actor, port, ready[2:], tls, owner)
+        remote = _ReviewClient(actor, port, ready[2:], tls, owner)
         stack.enter_context(pending.pop_all())
         return remote
 

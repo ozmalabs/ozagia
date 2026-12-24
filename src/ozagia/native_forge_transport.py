@@ -66,6 +66,8 @@ def _dispatch(client, request):
     match request[1:]:
         case ["view"]:
             return client.view()
+        case ["diff", str(point), offset] if type(offset) is int:
+            return client.diff(point, offset)
         case ["require", str(action)] if action in ("read", "review", "comment", "integrate"):
             return client.require(action)
         case ["review", str(point), bool(approve), check] if isinstance(check, str | None):
@@ -115,8 +117,7 @@ class _Handler(BaseRequestHandler):
 
 
 class _ReviewClient:
-    def __init__(self, root, actor, port, key, tls, owner=None):
-        self.root = root
+    def __init__(self, actor, port, key, tls, owner=None):
         self.actor = actor
         self._owner = owner
         self._port = port
@@ -141,10 +142,12 @@ class _ReviewClient:
 
     def view(self):
         state = self._call("view")
-        # The controller joins each proposal ID to the locally supplied diff root.
         if any(not re.fullmatch(r"change-[0-9a-f]{32}", item["id"]) for item in state["items"]):
             raise ValueError("invalid proposal id")
         return state
+
+    def diff(self, expected, offset=0):
+        return self._call("diff", expected, offset)
 
     def require(self, action):
         return self._call("require", action)
@@ -190,4 +193,4 @@ def connect(stack, client):
     thread.start()
     stack.callback(thread.join)
     stack.callback(server.shutdown)
-    return _ReviewClient(host.root, host.actor, server.server_address[1], server.key, client_tls)
+    return _ReviewClient(host.actor, server.server_address[1], server.key, client_tls)
