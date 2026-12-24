@@ -51,6 +51,10 @@ def test_delivery_trace_drilldown():
     with ExitStack() as stack:
         d = Delivery(stack)
         d.open('trace')
+        assert 'verification' in str(d.open('span'))
+        assert 'atlas-check' in str(d.open('visit:0'))
+        d.back()
+        assert d.back()['focus'] == 'span'
         d.open('go:journey')
         d.open('go:valid')
         page = d.open('go:symbol')

@@ -4,6 +4,8 @@ from hashlib import sha256
 import json
 import subprocess
 import sys
+import time
+from uuid import uuid4
 from tempfile import TemporaryDirectory
 
 from .integrations.ozma.pack import Package
@@ -65,10 +67,12 @@ def run_check(path, generation):
         )
     if result.returncode or result.stderr or result.stdout != b'PASS test_parser.py::test_name\n':
         raise ValueError('Atlas local CI failed')
+    observed_ns = str(time.time_ns())
     verify_candidate(path, generation)
     return json.dumps({
         'generation': generation, 'result': result.stdout.decode().strip(),
         'observed_call': 'parser.py::identifier', 'case': 'a1',
+        'observation_id': uuid4().hex, 'checked_ns': observed_ns,
         'parser_sha256': sha256(HEAD).hexdigest(), 'test_sha256': sha256(TEST).hexdigest(),
         'harness_sha256': sha256(_HARNESS.encode()).hexdigest(),
     }, sort_keys=True)

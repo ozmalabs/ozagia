@@ -5,6 +5,8 @@ import json
 from .core.journeys import Journey
 from .core.traceability import Entity, Relation, Trace
 from .native_delivery_check import TEST
+from .core.ozmaspan import SCHEMA, Traversal
+from .native_ozmaspan import Inspector
 
 
 def atlas(delivery):
@@ -47,12 +49,36 @@ def atlas(delivery):
     return Trace(pins.values(), edges)
 
 
+def check_traversal(delivery, graph):
+    delivery._read()
+    record = json.loads(delivery.check['evidence'])
+    if graph.nodes['proof'].revision != delivery.check['point'] or record['generation'] != delivery.head:
+        raise ValueError('Mismatched evidence')
+    if 'observation_id' not in record and 'checked_ns' not in record:
+        return None  # Older check receipts have no capture identity or timestamp.
+    return Traversal([dict(schema=SCHEMA, source='atlas-check', epoch=record['harness_sha256'],
+                           id=record['observation_id'], occurrence=delivery.change, attempt=record['observation_id'],
+                           graph=dict(owner='atlas', id='validate', revision=graph.nodes['journey'].revision),
+                           edge='valid', actor='client', direction='forward', purpose='verification', phase='completed',
+                           basis='observed', coverage='partial', predecessors=[],
+                           time_ns=record['checked_ns'], observed_ns=record['checked_ns'])])
+
+
 class TraceView:
     def __init__(self, graph):
         self.graph = graph
         self.stack = ['story']
+        self.walk = self.inspector = None
+
+    @classmethod
+    def for_delivery(cls, delivery):
+        result = cls(atlas(delivery))
+        result.walk = check_traversal(delivery, result.graph)
+        return result
 
     def view(self):
+        if self.inspector:
+            return self.inspector.view()
         g, key = self.graph, self.stack[-1]
         rows = []
         if key == 'graph':
@@ -86,15 +112,28 @@ class TraceView:
             rows.extend([dict(id='graph', label='Explore connected graph', detail='Navigate forward and backward from each entity'),
                          dict(id='impact', label='Review change impact', detail='Potentially affected journeys and stories'),
                          dict(id='gaps', label='Find verification gaps', detail='Visible scope only · test success is case-specific')])
+        if self.walk and key in ('story', 'proof', 'test'):
+            rows.append(dict(id='span', label='Inspect OzmaSpan', detail='One verification observation · partial journey'))
         return dict(title=title, show_details=True, rows=rows)
 
     def open(self, key):
+        if self.inspector:
+            return self.inspector.open(key)
         if key not in {row['id'] for row in self.view()['rows']}:
             raise ValueError('Unknown trace destination')
+        if key == 'span':
+            self.inspector = Inspector(self.walk)
+            return self.view()
         self.stack.append(key.removeprefix('go:'))
         return self.view()
 
     def back(self):
+        if self.inspector:
+            page = self.inspector.back()
+            if page is not None:
+                return page
+            self.inspector = None
+            return dict(self.view(), focus='span')
         self.stack.pop()
         if self.stack:
             return self.view()

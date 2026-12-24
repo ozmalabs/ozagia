@@ -184,8 +184,8 @@ class Delivery(_AtlasHost):
             self.diff_parent = self.child
             self.diff_focus = key
             if key == 'behavior':
-                from .native_trace import TraceView, atlas
-                self.child = TraceView(atlas(self))
+                from .native_trace import TraceView
+                self.child = TraceView.for_delivery(self)
             else:
                 self.child = self._explorer()
             return self.view()
@@ -214,8 +214,8 @@ class Delivery(_AtlasHost):
         self.focus = key
         self.child_stack = self.stack.enter_context(ExitStack())
         if key == 'trace':
-            from .native_trace import TraceView, atlas
-            self.child = TraceView(atlas(self))
+            from .native_trace import TraceView
+            self.child = TraceView.for_delivery(self)
         elif key == 'task':
             self.child = planning(self.root, 'atlas')
             self.child.open('identifier-rule')

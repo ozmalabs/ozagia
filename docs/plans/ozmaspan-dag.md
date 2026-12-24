@@ -1,0 +1,44 @@
+# OzmaSpan implementation DAG
+
+[Requirements and prior art](2026-12-25_ozmaspan_research.md) · Experimental scope, no production collection. Edges below are work dependencies. The observed domain graph may contain cycles.
+
+```mermaid
+flowchart LR
+  R[Research] --> I[Identity and event contract]
+  I --> S[SDK schema and vectors]
+  I --> C[Validation and causal assembly]
+  I --> T[OTel bridge]
+  I --> V[Studio overlay]
+  C --> J[Journey and objective checks]
+  C --> P[Scoped projection]
+  C --> N[Native inspection]
+  S --> X[Interoperability]
+  T --> X
+  V --> X
+  J --> X
+  P --> X
+  N --> X
+  X --> Q[Independent qualification]
+  Q --> A[Deployment approval]
+```
+
+| ID | Deliverable and completion evidence |
+|---|---|
+| R | Inspect prior art, OTel limits, existing graph contracts and redaction boundaries. |
+| I | Agree a bounded experimental observation shape, scoped IDs, predecessor semantics, phase, purpose and independent coverage. Keep graph revision distinct from aperture generation. |
+| S | Candidate SDK registry entry, prose, JSON Schema, valid and invalid vectors; check existing registry tools. |
+| C | Standard library validation and assembly, duplicate detection, conflicts, arbitrary arrival order, gaps, parallel branches, causal cycles and retries. |
+| T | Named log events associated with standard spans. Exercise official SDK, OTLP encoding, context and failure cases. |
+| V | Strict Studio sidecar, snapshot binding, authorized visit navigation and accessible highlighting without weakening v1 admission. |
+| J | Bind a sequential journey by exact graph pin and role. Independently supplied starts, outcomes and completeness drive SLO evaluation. Unsupported paths cannot yield healthy evidence. |
+| P | Produce a restricted Studio snapshot and overlay without exporting raw context or principal identifiers. |
+| N | Inspect timed visits, predecessors and gaps through native intent Qt and terminal. |
+| X | Cross-read SDK vectors and actual Python projections in Studio; test OTLP and navigation. Record exact revisions, failures and limitations. |
+| Q | Qualify independent emitters, storage and collector behavior, privacy and revocation, clock uncertainty, performance and interoperability under loss. Test real deployment-specific graphs and the [research fixtures](2026-12-25_ozmaspan_research.md). |
+| A | SDK owners review names and evolution. Deployment owners approve trust, cost, retention, rollout, incident thresholds and rollback. |
+
+R through X form the local prototype. Q and A require independent systems and named operational owners. No trace, reconstructed path or successful test is authority to dispatch an action.
+
+## Execution record
+
+R, I, S, C, T, V, J, P, N and X passed their local prototype checks. See [reproduction and evidence](../results/ozmaspan-interop.md). Q is partially exercised by local Collector and browser tests; A remains closed. The experimental profile covers point observations of directed edges. Multi-object associations, revision migration, clock uncertainty, durable recording, independent receipts and production SLO collection remain outside this draft.
