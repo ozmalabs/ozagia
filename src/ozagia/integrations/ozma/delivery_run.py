@@ -58,7 +58,7 @@ def run(args, argv, *, claimed=None, before_release=None):
             expected[key] = list(getattr(args, key))
         if args.decoded_snapshot:
             expected['decoded_snapshot'] = list(args.decoded_snapshot)
-            reader.append('--decoded-snapshot')
+            reader.append('--snapshot-reader')
         else:
             expected.pop('decoded_snapshot')
         expected['profile'] = digest(Path(catalog_follow.__file__).read_text())

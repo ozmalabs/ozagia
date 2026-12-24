@@ -70,10 +70,10 @@ def verify_repair(scope, result):
 
 def initialize(args, objects, incoming):
     scope = args.folder.parent
+    require(args.web_subject and args.interaction and args.private_merge and args.extend_history)
     latest = args.decoded_snapshot or args.web_subject
     require(args.folder == scope / 'operation' and args.sdk == scope / 'sdk'
             and Path(latest[1]) == scope / 'captures' and args.history == scope / 'paired/history.json')
-    require(args.extend_history and args.interaction and args.private_merge)
     manifest, pin, proposed, review_pin, _ = args.extend_history
     tip = sdk_tip.tracking(args.controls)
     paths = (Path(proposed), Path(args.interaction[1]) / 'proposed.json', incoming / 'proposed.json')

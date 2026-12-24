@@ -34,7 +34,7 @@ def confirm(args):
     with owner(folder), capacity_slot(args.lock, folder, args.controls, True):
         def compare():
             return interaction_delivery.compare(args.sdk, args.candidate, folder, args.evidence_pin,
-                                                args.branch_pin, args.plan_pin, guard, web=True, snapshot=args.decoded_snapshot)
+                                                args.branch_pin, args.plan_pin, guard, web=True, snapshot=args.snapshot_reader)
 
         row = compare()
         require(original(args.sdk, 'rev-parse', 'HEAD').decode().strip() == row['merged'])
@@ -123,7 +123,7 @@ def prepare(args, guard):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--decoded-snapshot', action='store_true')
+    parser.add_argument('--snapshot-reader', action='store_true', help='verify the supplied candidate as SDK #75')
     for name in ('sdk', 'candidate', 'captures', 'controls', 'lock'):
         parser.add_argument('--' + name, type=lambda p: Path(p).absolute(), required=True)
     for name in ('branch-pin', 'evidence-pin', 'plan-pin'):
