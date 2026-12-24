@@ -801,3 +801,10 @@ JSON line. A restart with the same arguments and `--completed-pin` can
 consume an already delivered review without invoking the writer. This is a
 local, same-account delivery mechanism. It does not authenticate a separate
 organization or confer approval.
+
+
+When a supervised merge replays an older SDK delivery, pass `--sdk-history
+CHECKOUT MANIFEST PIN` alongside `--sdk-integration`. The observer checks the
+paired branch and push history, then matches the private comparison by base,
+revision and tree. `sdk_history` is a separate result. If `--sdk-hosted` is
+also requested and the portfolio tip has advanced, its hold remains visible.
