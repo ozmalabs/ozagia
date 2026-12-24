@@ -164,6 +164,16 @@ the original stays incomplete. A second interruption holds that check.
 This retry applies only to local role checks, storage tests and scratch
 proposals. It does not retry publication, external effects or failed tests.
 
+With `--lease-comparison`, a verified SDK checkout also runs the pinned
+G08 resource lease reference models at `242034eb` and `05ebf951`. Both
+commits must be available locally. Nine cases per model check admission
+after release with zero, partial or complete allocation reporting and no
+reclamation. Under a three-byte ceiling, with two retained bytes and one
+reported, the old model admits two additional bytes. The newer model
+refuses and preserves the revision. The schema is unchanged. This is one
+offline semantic rollback difference; host enforcement and broader wire
+compatibility remain unassessed. Inspect `lease_comparison` separately.
+
 `ozagia check --sdk-roles --watch --media /path/to/controller` follows
 both local Git checkouts. Use `--events` instead of `--watch` to send wake
 lines. After SDK role and consumer verification, Ozagia compares the committed
