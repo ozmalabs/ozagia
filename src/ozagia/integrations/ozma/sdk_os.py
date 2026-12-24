@@ -222,3 +222,121 @@ def provider_follow(work,parent,event,summary,checkout,sdk,guard):
     require(row['tests']==PROVIDER_TESTS and row['sdk_revision']==revision and row['revision']==HANDOFF_REVISION
             and row['host_lease'] is None and row['status']=='passed')
     return dict(row,record=key,reused=reused)
+
+
+
+def missing_inventory(row,revision):
+    """Permit one disposable rerun only when no selected case reported an outcome."""
+    require(row['status']=='held' and row['reason']=='OS test inventory incomplete'
+            and row['revision']==HANDOFF_REVISION and row['sdk_revision']==revision
+            and row['archive']==ARCHIVES[HANDOFF_REVISION] and row['host_lease'] is None
+            and row['acceptance'] is None and row['dispatch_authorized'] is False
+            and row['live_handover'] is False)
+    diagnostic=row['diagnostic']
+    require(diagnostic['exit_code']==101 and diagnostic['passed_count']==diagnostic['unexpected_count']==0
+            and diagnostic['duplicates']==0 and diagnostic['failed']==[]
+            and diagnostic['missing']==sorted(TESTS+HANDOFF_TESTS)
+            and re.fullmatch('[0-9a-f]{64}',diagnostic['output_sha256']))
+
+
+def recover_inventory(checkout,sdk,folder,controls,report,pin,lock,coordinates):
+    """Reconcile a separately journaled OS test attempt without entering the SDK writer."""
+    import json
+    from ozagia.core.bootstrap_review import read_record
+    from ozagia.core.consumer_intake import load,parse
+    from ozagia.core.work_generation import StartHistory,prior_selections,Worklist
+    from .sdk_events import dependent_owner,owner
+    from .sdk_premerge import capacity_slot
+    from .os_ci import hosted
+    from .portfolio_handoff import retain
+
+    checkout,sdk,folder,controls,report,lock=[Path(p).absolute() for p in
+        (checkout,sdk,folder,controls,report,lock)]
+    require(re.fullmatch('[0-9a-f]{64}',pin) and folder.name.startswith('generated-'))
+    snapshot=folder.name.removeprefix('generated-')
+    require(re.fullmatch('[0-9a-f]{64}',snapshot) and folder.is_relative_to(sdk/'.ozagia/sdk-events'))
+    from .sdk_self_check import pinned_report
+    def active():
+        require(not any(os.path.lexists(d/n) for d in (controls,controls.parent,report.parent) for n in ('STOP','PAUSE')))
+    raw,stable=pinned_report(report,pin,active)
+    data=parse(raw)
+    require(data['integration']=='matched' and data['local_tests']['status']=='matched'
+            and data['overview_transfer']['vacant'] is True)
+    checks=data['dependents']['checks']
+    row=checks['ozmaos']
+    key=row['record']
+    revision=checks['revision']
+    require(row['interrupted']==[] and checks['sdk_integration']['status']=='matched')
+    missing_inventory(row,revision)
+    state=folder.parent
+    require(state.parent==sdk/'.ozagia/sdk-events' and re.fullmatch('[0-9a-f]{64}',state.name))
+    dirs=(folder,state,controls,controls.parent,report.parent,checkout,sdk)
+    ids={d:d.lstat() for d in dirs}
+    def guard():
+        for d,identity in ids.items():
+            require(d.resolve(strict=True)==d and os.path.samestat(identity,d.lstat()))
+            require(not any(os.path.lexists(x/n) for x in (d,d/'.ozagia') for n in ('STOP','PAUSE')))
+        stable()
+        require(leases.delivery.original(sdk,'rev-parse','HEAD').decode().strip()==revision)
+        require(leases.delivery.original(checkout,'rev-parse','HEAD').decode().strip()==HANDOFF_REVISION)
+    guard()
+    with capacity_slot(lock,sdk,controls,True) as capacity,owner(sdk),dependent_owner(checkout):
+        guard()
+        history=StartHistory(state,snapshot,readonly=True)
+        def verify():
+            guard()
+            require(os.path.samestat(lock.lstat(),capacity))
+            parent=checks['record']
+            prior=prior_selections(state,snapshot)
+            for k in (parent,key):
+                item=read_record(folder,k,snapshot)
+                require(prior[k]==1 and history.check(k,item,readonly=True)==item)
+                if k==parent:
+                    parent_digest=item['digest']
+            require(item['scope']['parents']=={parent:parent_digest} and item['scope']['project']=='ozmaos'
+                    and item['scope']['kind']=='sdk-os-lease-check'
+                    and item['result']=={k:v for k,v in row.items() if k not in ('record','reused','interrupted')})
+        verify()
+        output=sdk.parent/('os-recovery-'+key)
+        if not os.path.lexists(output):
+            output.mkdir(mode=0o700)
+            retain(output,'source.json',json.dumps(dict(pin=pin,record=key)).encode(),verify)
+            (output/'stream-events.jsonl').touch(mode=0o600,exist_ok=False)
+        require(output.resolve(strict=True)==output and not output.stat().st_mode&0o077
+                and output.stat().st_uid==os.geteuid())
+        ids[output]=output.lstat()
+        journal=output/'stream-events.jsonl'
+        def current():
+            verify()
+            require(parse(load(output/'source.json'))==dict(pin=pin,record=key))
+            require(journal.resolve(strict=True)==journal and journal.is_file() and journal.stat().st_nlink==1)
+            return revision
+        current()
+        recovery=digest([key,pin])
+        def allocate(tasks,done):
+            current()
+            require(len(tasks)<=1)
+            selection=dict(snapshot=recovery,selected=[t['id'] for t in tasks],dispatch_authorized=False,
+                           next_ms=None,deferred={})
+            if tasks:
+                require(sum(prior_selections(output,recovery).values())<2)
+                with journal.open('a') as stream:
+                    print(json.dumps(selection),file=stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            return selection
+        work=Worklist(output,recovery,allocate,require_journal=True,check_owner=current)
+        parent=work.add('ozmaos','held-native-inventory',[pin,key],lambda:dict(record=key,diagnostic=row['diagnostic']))
+        if parent not in work.results:
+            work.execute()
+        require(parent in work.results)
+        local=follow(work,parent,revision,current,checkout,expected=HANDOFF_REVISION)
+        require(local['status']=='passed' and local['tests']==sorted(TESTS+HANDOFF_TESTS))
+        current()
+        runs={}
+        for coords in coordinates:
+            require(coords[1] not in runs)
+            runs[coords[1]]=hosted(HANDOFF_REVISION,coords,current)
+        current()
+        return dict(original=key,source=pin,merge=data['merge'],local=local,runs=runs,
+                    approval=None,acceptance=None,dispatch_authorized=False,live_handover=False)

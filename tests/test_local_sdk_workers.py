@@ -1828,3 +1828,34 @@ def test_dependent_checkout_guard(tmp_path,change):
             (path/'.ozagia'/change).touch()
         with pytest.raises(PermissionError):
             check(lambda:pytest.fail('changed checkout admitted'))
+
+
+@pytest.mark.parametrize('fault',['ok','passed','failure','other','code','missing','lease','archive','dispatch'])
+def test_recovery_requires_empty_native_inventory(fault):
+    from ozagia.integrations.ozma import sdk_os as m
+    from types import SimpleNamespace
+    diagnostic=m.failure_summary(SimpleNamespace(stdout=b'no inventory',returncode=101),handoff=True)
+    row=dict(status='held',reason='OS test inventory incomplete',revision=m.HANDOFF_REVISION,
+             sdk_revision='sdk',archive=m.ARCHIVES[m.HANDOFF_REVISION],host_lease=None,acceptance=None,
+             dispatch_authorized=False,live_handover=False,diagnostic=diagnostic)
+    if fault=='ok':
+        m.missing_inventory(row,'sdk')
+        return
+    if fault=='passed':
+        diagnostic['passed_count']=1
+    if fault=='failure':
+        diagnostic['failed']=[m.TESTS[0]]
+    if fault=='other':
+        diagnostic['unexpected_count']=1
+    if fault=='code':
+        diagnostic['exit_code']=1
+    if fault=='missing':
+        diagnostic['missing'].pop()
+    if fault=='lease':
+        row['host_lease']='invalid'
+    if fault=='archive':
+        row['archive']='other'
+    if fault=='dispatch':
+        row['dispatch_authorized']=True
+    with pytest.raises(PermissionError):
+        m.missing_inventory(row,'sdk')
