@@ -147,6 +147,7 @@ class Delivery(_AtlasHost):
         for actor, title in [('bea', 'Review as Bea'), ('cy', 'Review as Cy'), ('integrator', 'Inspect integration')]:
             rows.append(row(actor, title, f"{item['status']} · {len(item['votes'])}/2 votes · temporary identity"))
         rows.append(row('trace', 'Trace behavior and evidence', 'Story ↔ journey ↔ implementation ↔ observed test execution'))
+        rows.append(row('why', 'Why is my computer slow?', 'Synthetic document example · compare critical paths and changes'))
         if receipt:
             rows.append(row('receipt', 'Verify integration receipt', receipt['point']))
             if self.expected:
@@ -216,6 +217,10 @@ class Delivery(_AtlasHost):
         if key == 'trace':
             from .native_trace import TraceView
             self.child = TraceView.for_delivery(self)
+        elif key == 'why':
+            from .native_why import InquiryView, demo, inquire
+            request = demo()
+            self.child = InquiryView(dict(inquire(request), origin='synthetic example'), request)
         elif key == 'task':
             self.child = planning(self.root, 'atlas')
             self.child.open('identifier-rule')

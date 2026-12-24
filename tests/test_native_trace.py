@@ -50,6 +50,11 @@ def test_crash_and_cyclic_dependency_impact():
 def test_delivery_trace_drilldown():
     with ExitStack() as stack:
         d = Delivery(stack)
+        assert 'synthetic example' in d.open('why')['title']
+        assert 'Visit 1' in d.open('path:lock')['title']
+        d.back()
+        d.back()
+        d.back()
         d.open('trace')
         assert 'verification' in str(d.open('span'))
         assert 'atlas-check' in str(d.open('visit:0'))
