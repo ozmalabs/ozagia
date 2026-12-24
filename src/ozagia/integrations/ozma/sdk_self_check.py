@@ -109,7 +109,7 @@ def validate_report(local, report):
     )
 
 
-def follow(work, parent, revision, current, target, *, repair_revision=None, bundle_dir=None):
+def follow(work, parent, revision, current, target, *, repair_revision=None, bundle_dir=None, replay_only=False):
     checkout, pin, *comparison = target
     # Optional report pair precedes the optional ancestor in the CLI target.
     base = comparison.pop() if len(comparison) in (1, 3) else None
@@ -258,7 +258,9 @@ def follow(work, parent, revision, current, target, *, repair_revision=None, bun
         heavy=True,
         parents=[parent],
     )
-    executed = work.execute()
+    if replay_only:
+        require(key in work.results)
+    executed = False if replay_only else work.execute()
     guard()
     result = work.results.get(
         key, dict(status="held", revision=pin, reason=work.records[key]["status"])

@@ -159,8 +159,12 @@ def provider_archive(sdk,revision):
         return PROVIDER_ARCHIVE
     require(re.fullmatch('[a-f0-9]{40}',revision))
     git=leases.delivery.original
-    require(git(sdk,'show','-s','--format=%H %P %T',revision).decode().split()==
-            [revision,PROVIDER_SDK,CURSOR_TREE])
+    row=git(sdk,'show','-s','--format=%H %P %T',revision).decode().split()
+    if row == [revision,'7397bc64bef9321492d5c49f4bfadf282f29450d','950e79acc57d979088fa4bf911345a8444faf472']:
+        from .sdk_history_check import change_paths
+        require(git(sdk,'diff','--no-renames','--name-only','-z',row[1],revision)==change_paths(*row[1:]))
+        return CURSOR_ARCHIVE
+    require(row==[revision,PROVIDER_SDK,CURSOR_TREE])
     require(git(sdk,'diff','--no-renames','--name-only','-z',PROVIDER_SDK,revision)==
             b'conformance/suites/core/test_storage_supplement.py\0')
     return CURSOR_ARCHIVE

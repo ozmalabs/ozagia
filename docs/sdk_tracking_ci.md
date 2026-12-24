@@ -1003,3 +1003,19 @@ observer and dependent SDK checkout, plus any OS PR run. The request pin must
 come from the trusted launch configuration. The request, completion and
 staged head must agree. The observer checks their stability throughout the
 run. A private proposal is ineligible. External publication remains separate.
+
+
+`supervised_ref --suite-dir DIR` uses an empty private directory to retain
+the reviewed plan digest, CI capture, merged tree, branch report pin and
+verifier profile before running the merged suite. On identical restart the
+observer verifies the stored results without executing the suite. A partial
+start, changed inputs or extra files hold the check. Use this option with
+`--verify-tests` in place of `--save-tests` or `--replay-tests`.
+
+
+With `--portfolio-operation`, supply `--staged-tests-pin SHA256` in place of
+`--verify-tests` to select a reviewed report from the operation's `suite`
+directory. The observer reads the committed staging verifier as data, compares
+the start marker, report and inventory with the original overview check, and
+checks that the evidence stays unchanged while observing the merge. This mode
+requires the standard `stage` and `suite` sibling directories.

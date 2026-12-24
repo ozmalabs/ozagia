@@ -19,7 +19,8 @@ from ozagia.core.media_delivery import git
 from ozagia.core.work_generation import digest
 from .local_authority import require
 from .sdk_branch_inventory import inventory
-from .sdk_history_check import TARGET
+from .sdk_history_check import change_paths
+from .sdk_history_check import TARGET as TARGET
 
 
 def github(*args):
@@ -42,7 +43,7 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
             require(d.resolve(strict=True)==d and d.is_dir() and os.path.samestat(info,d.lstat()))
         require(not any(os.path.lexists(d/k) for d in (root,root.parent,root/'.ozagia',controls) for k in ('STOP','PAUSE')))
         require(git(root,'show','-s','--format=%H %P %T',head).decode().split()==[head,base,tree])
-        require(git(root,'diff','--no-renames','--name-only','-z',base,head)==TARGET.encode()+b'\0')
+        require(git(root,'diff','--no-renames','--name-only','-z',base,head)==change_paths(base,tree))
         if merged:
             require(git(root,'show','-s','--format=%H %P %T',merged).decode().split()==[merged,base,tree])
 

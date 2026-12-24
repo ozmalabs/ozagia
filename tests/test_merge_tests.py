@@ -184,3 +184,70 @@ def test_stage_suite_replays_exact_inventory(tmp_path,monkeypatch,mode):
     with pytest.raises(PermissionError):
         run()
     assert len(calls)==int(mode in ('inventory','changed'))
+
+
+@pytest.mark.parametrize('fault',['ok','interrupted','changed','capture','request','pause','extra','public'])
+def test_merged_suite_restarts_without_reexecution(tmp_path,monkeypatch,fault):
+    base,head,merge=[k*40 for k in 'abc']
+    file='tests/test_example.py'
+    def report(rev):
+        return dict(
+            integration=dict(base=base, head=rev, ozagia_source="src/ozagia/__init__.py"),
+            verification="self-check",
+            independent_review=False,
+            ok=True,
+            status="passed",
+            timed_out=False,
+            exit_code=0,
+            collection_errors=[],
+            unsupported_files=[],
+            unreported_files=[],
+            reported_files=[file],
+            selection=dict(
+                selected_files=[file],
+                changed_files=[file],
+                refused=False,
+                range=dict(base=base, head=rev),
+            ),
+            counts=dict(passed=1, skipped=0, failed=0, error=0),
+            tests=[dict(nodeid=file + "::test_one", file=file, outcome="passed")],
+        )
+
+    folder=tmp_path/'suite'
+    folder.mkdir(mode=0o700)
+    branch=tmp_path/'before.json'
+    branch.write_text(json.dumps(report(head)))
+    pin=sha256(branch.read_bytes()).hexdigest()
+    plan=dict(base_revision=base,revision=head)
+    merged=dict(merge=merge,tree='d'*40,capture_digest='e'*64)
+    calls=[]
+    def execute(*args,**kw):
+        calls.append(True)
+        if fault=='interrupted':
+            raise TimeoutError('interrupted')
+        return json.dumps(report(merge)).encode()
+    monkeypatch.setattr(m,'execute',execute)
+    def run():return m.retained_suite(tmp_path,plan,merged,branch,pin,lambda:None,folder)
+    if fault=='interrupted':
+        with pytest.raises(TimeoutError):
+            run()
+    else:
+        first=run()
+        if fault=='ok':
+            assert run()==dict(first,reused=True) and calls==[True]
+            return
+        if fault=='changed':
+            (folder/first['report_file']).write_text('{}')
+        if fault=='capture':
+            merged['capture_digest']='f'*64
+        if fault=='request':
+            (folder/'request.json').write_text('{}')
+        if fault=='pause':
+            (folder/'PAUSE').touch()
+        if fault=='extra':
+            (folder/'extra').touch()
+        if fault=='public':
+            folder.chmod(0o755)
+    with pytest.raises(PermissionError):
+        run()
+    assert calls==[True]

@@ -13,6 +13,14 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 
+def change_paths(base, tree):
+    """Only the reviewed simultaneous-page repair also changes the reference model."""
+    paths = TARGET.encode() + b'\0'
+    if (base, tree) == ('7397bc64bef9321492d5c49f4bfadf282f29450d',
+                        '950e79acc57d979088fa4bf911345a8444faf472'):
+        paths += b'tools/storage_reference.py\0'
+    return paths
+
 
 def compare(root, manifest, pin):
     root = Path(root).resolve(strict=True)
@@ -82,7 +90,7 @@ def compare(root, manifest, pin):
                 base,
                 rev,
             )
-            == TARGET.encode() + b"\0"
+            == change_paths(base, row['headTree'])
         )
         require(git(root, "ls-tree", rev, "--", TARGET).startswith(b"100644 blob "))
         plan = load(folder / f"sdk-{rev[:8]}-review.json")

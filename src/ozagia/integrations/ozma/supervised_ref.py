@@ -15,7 +15,55 @@ from .supervised_ci import digest, hosted, load, parse, require
 REF = "refs/remotes/origin/dev/supervised-execution"
 
 
-def portfolio_inputs(reservation,operation,request_pin,completed_pin,plan,controls,lock):
+def staged_tests(root,request,stage,proof,plan,pin,guard):
+    """Resolve the reviewed staged test pin without executing the staging checkout."""
+    import re
+    from hashlib import sha256
+    from . import merge_tests
+    from .sdk_self_check import pinned_report
+    from ozagia.core.consumer_intake import stamp
+    from ozagia.core.migration_delivery import original
+    require(re.fullmatch('[a-f0-9]{64}',pin) and re.fullmatch('[a-f0-9]{64}',proof['report_sha256']))
+    folder=root/'suite'
+    require(request['stage_suite']==str(folder) and request['stage_review']==str(root/'stage'))
+    source=Path(request['source'])
+    revision=request['revision']
+    require(re.fullmatch('[a-f0-9]{40}',revision) and revision==stage['base'])
+    require(source.resolve(strict=True)==source and source.is_dir())
+    guard()
+    profile=original(source,'show',revision+':src/ozagia/integrations/ozma/merge_tests.py')
+    key=digest([stage,proof['report_sha256'],sha256(profile).hexdigest()])
+    marker=folder/(key+'.stage.json')
+    report=folder/(pin+'-tests.json')
+    started=folder/'started'
+    identity=folder.lstat()
+    stamps={p:stamp(p) for p in (marker,started,report)}
+    def stable():
+        guard()
+        now=folder.lstat()
+        require(os.path.samestat(identity,now) and folder.resolve(strict=True)==folder and folder.is_dir()
+                and now.st_uid==os.geteuid() and not now.st_mode&0o077)
+        require(not any(os.path.lexists(d/n) for d in (folder,source,source/'.ozagia') for n in ('STOP','PAUSE')))
+        require(set(folder.iterdir())==set(stamps) and all(stamp(p)==info for p,info in stamps.items()))
+    stable()
+    require(load(started)==key.encode())
+    expected=dict(status='matched',revision=plan['revision'],base=plan['base_revision'],tree=stage['tree'],
+                  before=proof['report_sha256'],after=pin,inventory=stage['inventory'],passed=stage['tests'],
+                  approval=None,acceptance=None,independent_review=False,dispatch_authorized=False)
+    require(digest(parse(load(marker)))==digest(expected))
+    require(proof['report_file']==proof['report_sha256']+'-tests.json')
+    raw,check=pinned_report(root/'work/bundle'/proof['report_file'],proof['report_sha256'],stable)
+    output,recheck=pinned_report(report,pin,check)
+    before,after=[json.loads(data,object_pairs_hook=merge_tests.unique) for data in (raw,output)]
+    inventories=[merge_tests.inventory(row,plan['base_revision'],plan['revision']) for row in (before,after)]
+    require(inventories[0]==inventories[1] and inventories[0]['inventory']==stage['inventory']
+            and inventories[0]['total']==stage['tests']
+            and before['selection']['changed_files']==after['selection']['changed_files'])
+    recheck()
+    return (report,pin),recheck
+
+
+def portfolio_inputs(reservation,operation,request_pin,completed_pin,plan,controls,lock,*,stage_pin=None):
     """Resolve a readback from an independently pinned, completed comparison only."""
     import re
     from hashlib import sha256
@@ -73,7 +121,10 @@ def portfolio_inputs(reservation,operation,request_pin,completed_pin,plan,contro
     require(request['os_ci'][1:]==['push',str(event['os_ci']['run']),str(event['os_ci']['attempt'])]
             and event['os_ci']['verified'] is True)
     check()
-    return dict(overview_evidence=(request['source'],work/'bundle',output/'first.json',summary['first_pin']),
+    extra={}
+    if stage_pin is not None:
+        extra['verify_tests'],check=staged_tests(root,request,stage,proof,plan,stage_pin,check)
+    return dict(**extra,overview_evidence=(request['source'],work/'bundle',output/'first.json',summary['first_pin']),
                 native_records=(completed_pin,root/'native',request['native_follow'][2]),
                 media_patch=request.get('media_patch'),sdk_integration=summary['sdk'],
                 sdk_hosted=(controls,saved['plan'],saved['review']),sdk_history=request['reviewed_history'],
@@ -112,7 +163,9 @@ def observe(
     merge_response=False,
     retain_capture=False,
     portfolio_guard=None,
+    suite_dir=None,
 ):
+    require(suite_dir is None or (tests and not save_tests and replay_tests is None))
     require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
     require(route_manifest is None or (tests is not None and replay_tests is None))
     require(
@@ -340,7 +393,10 @@ def observe(
                         options["save"] = path.parent
                     if replay_tests is not None:
                         options["replay"] = replay_tests
-                    check = merge_tests.verify(root, plan, result, *tests, checkpoint, **options)
+                    if suite_dir is not None:
+                        check=merge_tests.retained_suite(root,plan,result,*tests,checkpoint,suite_dir,**options)
+                    else:
+                        check = merge_tests.verify(root, plan, result, *tests, checkpoint, **options)
                 except (
                     OSError,
                     ValueError,
@@ -461,6 +517,7 @@ if __name__ == "__main__":
         help="execute trusted merged tests privately and compare with the pinned branch report",
     )
     reports = parser.add_mutually_exclusive_group()
+    reports.add_argument('--suite-dir',help='private directory for a single merged suite and its restart evidence')
     reports.add_argument(
         "--save-tests",
         action="store_true",
@@ -512,17 +569,20 @@ if __name__ == "__main__":
     parser.add_argument('--recover-os',action='store_true',help='allow one replacement for an empty OS test inventory')
     parser.add_argument('--native-records',nargs=3,metavar=('COMPLETED_PIN','OUTPUT','SDK'))
     parser.add_argument('--media-patch')
+    parser.add_argument('--staged-tests-pin',help='independently reviewed staged suite digest for a completed portfolio operation')
     parser.add_argument('--portfolio-operation',nargs=4,metavar=('RESERVATION','OPERATION','REQUEST_PIN','COMPLETED_PIN'))
     args = parser.parse_args()
     portfolio_guard=None
+    if args.staged_tests_pin and (not args.portfolio_operation or args.verify_tests):
+        parser.error('--staged-tests-pin requires --portfolio-operation and replaces --verify-tests')
     if args.portfolio_operation:
-        if (len(args.inputs)<2 or not args.dependent_sdk or not args.verify_tests or not args.prepare_storage
+        if (len(args.inputs)<2 or not args.dependent_sdk or not (args.verify_tests or args.staged_tests_pin) or not args.prepare_storage
                 or any((args.media_patch,args.native_records,args.overview_evidence,args.sdk_integration,
                         args.sdk_hosted,args.sdk_history,args.dependent_media,args.dependent_ozmaos))):
             parser.error('supply separate observer and SDK checkout with pinned tests; omit derived coordinates')
         plan=parse(load(Path(args.plan)))
         require(digest(plan)==args.pin)
-        values,portfolio_guard=portfolio_inputs(*args.portfolio_operation,plan,args.inputs[-1],args.inputs[-2])
+        values,portfolio_guard=portfolio_inputs(*args.portfolio_operation,plan,args.inputs[-1],args.inputs[-2],stage_pin=args.staged_tests_pin)
         require(values.pop('sdk_base')==args.dependent_sdk[1])
         args.os_ci.append(values.pop('os_push'))
         for name,value in values.items():
@@ -566,7 +626,7 @@ if __name__ == "__main__":
         parser.error("--dependent-sdk requires --verify-tests")
     if (args.dependent_media or args.dependent_ozmaos) and not args.dependent_sdk:
         parser.error("dependent media and OS checks require --dependent-sdk")
-    if (args.save_tests or args.replay_tests) and not args.verify_tests:
+    if (args.save_tests or args.replay_tests or args.suite_dir) and not args.verify_tests:
         parser.error("test retention and replay require --verify-tests")
     if len(args.inputs) != (2 if args.follow else 5):
         parser.error(
@@ -599,6 +659,7 @@ if __name__ == "__main__":
         wait_publication=args.wait_publication,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
+        suite_dir=args.suite_dir,
         replay_tests=args.replay_tests,
         dependents=(args.dependent_sdk, args.dependent_media, args.dependent_ozmaos)
         if args.dependent_sdk

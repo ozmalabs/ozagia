@@ -123,6 +123,50 @@ def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=Non
     return result
 
 
+def retained_suite(root,plan,merged,report,pin,checkpoint,folder,**options):
+    """Journal one merged test execution. An incomplete start requires inspection."""
+    import re
+    from ozagia.core.consumer_intake import load,parse
+    from .portfolio_handoff import retain as record
+    from .sdk_events import owner
+    folder=Path(folder).absolute()
+    identity=folder.lstat()
+    binding=dict(plan=digest(plan),revision=merged['merge'],tree=merged['tree'],before=pin,
+                 capture=merged['capture_digest'],profile=sha256(Path(__file__).read_bytes()).hexdigest())
+    def guard():
+        checkpoint()
+        info=folder.lstat()
+        require(folder.resolve(strict=True)==folder and os.path.samestat(identity,info)
+                and info.st_uid==os.geteuid() and not info.st_mode&0o077)
+        require(not any(os.path.lexists(d/n) for d in (folder,folder.parent) for n in ('STOP','PAUSE')))
+    guard()
+    with owner(folder):
+        guard()
+        saved=load(folder/'completed.json')
+        if saved is None:
+            require(not any(folder.iterdir()))
+            record(folder,'request.json',json.dumps(binding,sort_keys=True).encode(),guard)
+        def current():
+            guard()
+            require(parse(load(folder/'request.json'))==binding)
+        current()
+        if saved is None:
+            row=verify(root,plan,merged,report,pin,current,save=folder,**options)
+            require(row['status']=='matched' and not row['reused'])
+            record(folder,'completed.json',json.dumps(row,sort_keys=True).encode(),current)
+        else:
+            prior=parse(saved)
+            after=prior['after']
+            require(re.fullmatch('[0-9a-f]{64}',after) and prior['report_file']==after+'-tests.json')
+            row=verify(root,plan,merged,report,pin,current,replay=(folder/prior['report_file'],after))
+            row['report_file']=prior['report_file']
+            require(row['reused'] and dict(row,reused=False)==prior and load(folder/'completed.json')==saved)
+        current()
+        require(parse(load(folder/'completed.json'))==dict(row,reused=False))
+        require({p.name for p in folder.iterdir()}=={'request.json','completed.json',row['report_file']})
+        return row
+
+
 def staged_suite(checkout,stage,report,pin,folder,checkpoint,*,route_manifest=None):
     """Recheck a staged repair in a disposable checkout; never publish it."""
     import re

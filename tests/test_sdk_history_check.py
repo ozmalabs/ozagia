@@ -3,6 +3,15 @@ import pytest
 from ozagia.integrations.ozma import sdk_history_check as history
 
 
+def test_only_reviewed_catalog_repair_changes_model():
+    base = '7397bc64bef9321492d5c49f4bfadf282f29450d'
+    tree = '950e79acc57d979088fa4bf911345a8444faf472'
+    single = history.TARGET.encode() + b'\0'
+    assert history.change_paths(base, tree) == single + b'tools/storage_reference.py\0'
+    assert history.change_paths('a' * 40, tree) == single
+    assert history.change_paths(base, 'b' * 40) == single
+
+
 @pytest.mark.parametrize(
     "fault", ["ok", "tree", "extra", "pin", "branch", "gap", "repeat", "drift", "pause", "partial",
               "paired", "paired_tree", "paired_pin", "paired_repeat"]
