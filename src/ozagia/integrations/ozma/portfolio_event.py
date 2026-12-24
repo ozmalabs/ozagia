@@ -193,20 +193,25 @@ def reviewed_delivery(args,controls):
 
     with capacity_slot(lock,folder,controls,True) as capacity:
         guard()
-        report=sdk_history_check.compare(checkout,manifest,pin)
-        guard()
+        manifest_stamp=stamp(manifest)
         data=parse(load(manifest))
         require(digest(data)==pin and data['schema']=='org.ozagia.sdk-storage-history/2')
+        report=sdk_history_check.compare(checkout,manifest,pin)
+        guard()
+        require(stamp(manifest)==manifest_stamp)
         delivery=report['deliveries'][-1]
         row=data['rows'][-1]
         require(delivery['ci']['revision']==revision==row['mergeCommit']['oid']
                 and delivery['ci']['verified'] is True and delivery['number']==row['number']
+                and delivery['base']==row['baseRefOid'] and delivery['tree']==row['headTree']
                 and delivery['branch_checks']['revision']==delivery['head']==row['headRefOid'])
         plan=folder/('sdk-'+revision[:8]+'-review.json')
         branch=folder/('sdk'+str(delivery['number'])+'-premerge.json')
+        stamps={p:stamp(p) for p in (plan,branch)}
         ci.reviewed_input(parse(load(plan)),row['review_pin'],revision)
         require(digest(parse(load(branch)))==row['branch_pin'])
         guard()
+        require(stamp(manifest)==manifest_stamp and all(stamp(p)==i for p,i in stamps.items()))
         args.plan=str(plan)
         args.pin=row['review_pin']
         args.capture_merged=(str(checkout),str(delivery['number']),delivery['head'],delivery['tree'],

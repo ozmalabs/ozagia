@@ -231,7 +231,7 @@ def test_create_private_checkouts(tmp_path,mode):
 
 
 @pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
-@pytest.mark.parametrize('mode',['ok','stale','unpaired','drift','branch','paused','moved','wrong_head'])
+@pytest.mark.parametrize('mode',['ok','stale','unpaired','drift','branch','paused','moved','wrong_head','tree','late'])
 def test_reviewed_delivery(tmp_path,monkeypatch,mode):
     from ozagia.core import sdk_tip
     from ozagia.integrations.ozma import sdk_history_check
@@ -242,7 +242,7 @@ def test_reviewed_delivery(tmp_path,monkeypatch,mode):
     monkeypatch.setattr(sdk_tip,'tracking',lambda _:tip)
     plan=dict(schema='org.ozagia.sdk-ci-review/1',revision=rev,capture='c'*64,
               runs={name:i for i,name in enumerate(event.ci.ROLE_RUNS,1)})
-    row=dict(number=10,mergeCommit=dict(oid=rev),headRefOid=head,review_pin=digest(plan),branch_pin=digest([]))
+    row=dict(number=10,headTree='d'*40,baseRefOid='e'*40,mergeCommit=dict(oid=rev),headRefOid=head,review_pin=digest(plan),branch_pin=digest([]))
     manifest=tmp_path/'history.json'
     data=dict(schema='org.ozagia.sdk-storage-history/'+('1' if mode=='unpaired' else '2'),rows=[row])
     manifest.write_text(json.dumps(data))
@@ -259,8 +259,15 @@ def test_reviewed_delivery(tmp_path,monkeypatch,mode):
         if mode=='moved':
             tip.write_text('d'*40+'\n')
         delivery=dict(ci=dict(revision='c'*40 if mode=='stale' else rev,verified=True),number=10,
-                      tree='d'*40,head=head,branch_checks=dict(revision=rev if mode=='wrong_head' else head))
+                      base='e'*40,tree='a'*40 if mode=='tree' else 'd'*40,head=head,branch_checks=dict(revision=rev if mode=='wrong_head' else head))
         return dict(deliveries=[delivery])
+    if mode=='late':
+        original=event.ci.reviewed_input
+        def change(*args):
+            value=original(*args)
+            (tmp_path/'sdk-bbbbbbbb-review.json').write_text('{}')
+            return value
+        monkeypatch.setattr(event.ci,'reviewed_input',change)
     monkeypatch.setattr(sdk_history_check,'compare',compare)
     if mode=='ok':
         event.reviewed_delivery(args,tmp_path)
