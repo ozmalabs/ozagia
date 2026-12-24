@@ -9,7 +9,7 @@ from ozagia.core.work_generation import digest
 
 
 @pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
-@pytest.mark.parametrize('fault',['none','wrong','pause','tip','pin','missing','public','produce','mismatch','existing','next','wrong_base'])
+@pytest.mark.parametrize('fault',['none','wrong','pause','tip','pin','missing','public','produce','mismatch','existing','next','wrong_base','produce_next'])
 def test_capture_gate(tmp_path,monkeypatch,fault):
     base,revision='a'*40,'b'*40
     controls,root,folder,incoming=[tmp_path/n for n in ('state','sdk','results','incoming')]
@@ -23,10 +23,11 @@ def test_capture_gate(tmp_path,monkeypatch,fault):
     plan=tmp_path/'plan'
     plan.write_text(json.dumps(profile))
     args=SimpleNamespace(plan=plan,pin='bad' if fault=='pin' else digest(profile),capture_dir=incoming,lock=lock)
-    args.prepare_next=fault in ('next','wrong_base')
-    if fault=='next':
+    args.prepare_next=fault in ('next','wrong_base','produce_next')
+    parent=base
+    if fault in ('next','produce_next'):
         base=revision
-    if fault in ('produce','mismatch','existing'):
+    if fault in ('produce','mismatch','existing','produce_next'):
         from ozagia.integrations.ozma import sdk_premerge
         prior=tmp_path/'before.json'
         prior.write_text('[]')
@@ -34,20 +35,20 @@ def test_capture_gate(tmp_path,monkeypatch,fault):
         def retain(dest,capacity,**options):
             assert fault!='existing'
             options['guard']()
-            assert options['base']==base and options['merged']==revision and options['number']==66
+            assert options['base']==parent and options['merged']==revision and options['number']==66
             assert options['before']==([], 'branch_pin') and capacity==lock and dest==incoming
             name=digest(rows)+'-runs.json'
             (dest/'pending').write_text(json.dumps(rows))
             (dest/'pending').rename(dest/name)
             return dict(plan=profile,proposed_pin='wrong' if fault=='mismatch' else args.pin,run_file=name)
         monkeypatch.setattr(sdk_premerge,'retain',retain)
-    if fault not in ('missing','produce','mismatch'):
+    if fault not in ('missing','produce','mismatch','produce_next'):
         (incoming/(digest(rows)+'-runs.json')).write_text(json.dumps([] if fault=='wrong' else rows))
     if fault=='pause':
         (incoming/'PAUSE').touch()
     if fault=='public':
         incoming.chmod(0o755)
-    monkeypatch.setattr(event,'git',lambda *a:base.encode())
+    monkeypatch.setattr(event,'git',lambda *a:(revision+' '+parent if a[1]=='rev-list' else base).encode())
     monkeypatch.setattr(event.sdk_events,'_portfolio_tip',lambda h:base if fault=='tip' else revision)
     monkeypatch.setattr(event.sdk_portfolio_readers,'select',lambda *a:dict(snapshot='current',ranked=['task']))
     def inspect(items,**kwargs):
@@ -55,7 +56,7 @@ def test_capture_gate(tmp_path,monkeypatch,fault):
     monkeypatch.setattr(event.ci,'inspect',inspect)
     def run():
         return event.wait(args,root,controls,folder,lambda:None,timeout=.25 if fault=='missing' else 10)
-    if fault in ('none','produce','existing','next'):
+    if fault in ('none','produce','existing','next','produce_next'):
         result=run()
         assert result['base']==base and result['revision']==revision and result['capture']==digest(rows)
     else:
