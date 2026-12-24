@@ -33,6 +33,18 @@ HANDOFF_TESTS = [
     'resource_graph_lease::tests::renewal_receipts_must_bind_an_existing_lease_and_valid_cas_epoch',
 ]
 
+def failure_summary(proc, *, handoff=False):
+    """Keep counts and reviewed test names only. Cargo output can include local paths."""
+    text = proc.stdout.decode(errors='replace')
+    expected = set(TESTS + HANDOFF_TESTS if handoff else TESTS)
+    names = re.findall(r'^test (\S+) \.\.\. ok$', text, re.M)
+    failed = set(re.findall(r'^test (\S+) \.\.\. FAILED$', text, re.M))
+    return dict(exit_code=proc.returncode, output_sha256=leases.sha256(proc.stdout).hexdigest(),
+                passed_count=len(names), missing=sorted(expected.difference(names)),
+                failed=sorted(expected.intersection(failed)), unexpected_count=len(set(names) - expected),
+                duplicates=len(names) - len(set(names)))
+
+
 def completed(proc, *, handoff=False):
     text = proc.stdout.decode()
     expected = TESTS + HANDOFF_TESTS if handoff else TESTS
@@ -80,11 +92,20 @@ def follow(work, parent, revision, current, checkout, *, expected=None):
                 require(all(m.isfile() or m.isdir() for m in archive))
                 archive.extractall(tmp / "src", filter="data")
             guard()
-            if tip == HANDOFF_REVISION:
+            handoff = tip == HANDOFF_REVISION
+            if handoff:
                 proc = leases.execute(tmp, selectors=TESTS + HANDOFF_TESTS, scratch_cwd=True)
-                passed = completed(proc, handoff=True)
             else:
-                passed = completed(leases.execute(tmp, selectors=TESTS))
+                proc = leases.execute(tmp, selectors=TESTS)
+            guard()
+            try:
+                passed = completed(proc, handoff=True) if handoff else completed(proc)
+            except (PermissionError, UnicodeDecodeError):
+                diagnostic = failure_summary(proc, handoff=handoff)
+                guard()
+                return dict(status='held', reason='OS test inventory incomplete', revision=tip,
+                            sdk_revision=revision, archive=ARCHIVES[tip], diagnostic=diagnostic,
+                            host_lease=None, acceptance=None, dispatch_authorized=False, live_handover=False)
         guard()
         return dict(
             status="passed",

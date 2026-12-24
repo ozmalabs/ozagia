@@ -47,6 +47,15 @@ the explicit capture arguments above with the preserved files and digest.
 The observer never approves or merges a PR. Packed refs are supported even
 when the loose tracking directory does not exist at startup.
 
+Use `--follow --retain-capture` to resume with the original arguments after
+a STOP or restart. Before reporting a passing open PR, the observer stores
+a create-only link from the reviewed plan digest to the capture digest in
+the private plan directory. On restart it checks both files against the
+original job inventory, emits `status: resumed`, and waits for integration.
+It still checks the merged PR and hosted attempt. A corrupt link or missing
+capture file stops the comparison. This option retains premerge evidence
+only. Use `--replay-tests` for an already completed local test report.
+
 Optionally supply `--merge-notice FILE` on a dedicated clone of the public
 repository. Atomically publish a small JSON object containing `action: closed`,
 the integer PR `number`, `repository.full_name: ozmalabs/ozagia` and
