@@ -826,3 +826,13 @@ paired history and takes the final delivery only when it matches the local
 portfolio tracking tip. The manifest supplies no commands. To replay a
 completed run after tracking moves, use the original plan and its review
 pin with `--completed-pin`; no new capture is required.
+
+
+Use `--on-publication RUNTIME` with `--initialize` and `--reviewed-history`
+to subscribe before the offline watcher finishes a drain. The one-shot
+listener reserves the empty directory without occupying shared capacity.
+It accepts a current idle publication for the exact runtime, checking the
+watcher's exclusive lock, the paired queue and review, the tracking tip,
+and the next wake deadline. The receipt is part of the retained wake.
+STOP or PAUSE ends this wait. A completed readback omits `--on-publication`.
+This is a local input trigger only; the pinned workload remains fixed.
