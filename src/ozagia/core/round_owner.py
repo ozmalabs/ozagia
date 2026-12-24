@@ -45,3 +45,32 @@ class RoundOwner:
         check_lock(self.path, self.fd)
         if self.watcher <= 1 or os.getppid() != self.watcher:
             raise RuntimeError("round lost its watcher")
+
+
+def audit_failure(result):
+    """Describe a failed offline audit without recording model text, paths or stderr."""
+    from hashlib import sha256
+    import re
+
+    if type(result.returncode) is not int or result.returncode in (0, 75):
+        raise ValueError('expected a failed audit')
+    stderr = result.stderr or b''
+    stdout = result.stdout or b''
+    tail = stderr[-4096:].splitlines()
+    last = tail[-1] if tail else b''
+    reasons = {
+        b'ValueError: saved portfolio and fresh queue disagree': 'queue mismatch',
+        b'ValueError: round ledger snapshot mismatch': 'ledger mismatch',
+        b'ValueError: portfolio changed during audit': 'source changed',
+        b'ValueError: invalid packet': 'invalid packet',
+        b'ValueError: invalid case ID': 'invalid case',
+        b'ValueError: input digest mismatch': 'input mismatch',
+        b'ValueError: unexpected route or incomplete reply': 'route or reply mismatch',
+        b'ValueError: ambiguous citation line': 'ambiguous citation',
+    }
+    category = reasons.get(last, 'unclassified' if stderr else 'no stderr')
+    frames = re.findall(rb'File "[^"\n]*/offline_round_audit[.]py", line ([0-9]{1,6}),', stderr[-16384:])
+    return dict(exit_code=result.returncode, category=category,
+                audit_line=int(frames[-1]) if frames else None,
+                stderr_bytes=len(stderr), stderr_sha256=sha256(stderr).hexdigest(),
+                stdout_bytes=len(stdout), stdout_sha256=sha256(stdout).hexdigest())
