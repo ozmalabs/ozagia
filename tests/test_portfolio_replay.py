@@ -364,3 +364,52 @@ def test_private_completion_precedes_review_and_never_reenters_writer(tmp_path,m
     else:
         assert launch()['status']==('held' if mode=='held' else 'matched')
     assert starts==[1]
+
+
+@pytest.mark.parametrize('fault',['ok','missing','replaced','pin','held','stop','base','sdk','plan'])
+def test_predecessor_rechecked_without_launch(tmp_path,monkeypatch,fault):
+    from types import SimpleNamespace
+    import shutil
+    from ozagia.integrations.ozma import portfolio_handoff as h
+    from ozagia.core.work_generation import digest
+    if not shutil.which('inotifywait') or not shutil.which('setpriv'):
+        pytest.skip('Linux watcher tools')
+    controls,ledger,work,out,next_work=[tmp_path/n for n in ('state','ledger','prior','next','work')]
+    for d in (controls,ledger,work,out,next_work,work/'results',work/'sdk'):
+        d.mkdir(mode=0o700)
+    lock=tmp_path/'lock'
+    lock.touch()
+    revision='d'*40
+    history=dict(schema='org.ozagia.sdk-storage-history/2',rows=[dict(mergeCommit=dict(oid=revision),review_pin='a'*64)])
+    manifest=tmp_path/'history.json'
+    manifest.write_text(json.dumps(history))
+    source=['repo',str(manifest),digest(history)]
+    prior=dict(state=str(controls),lock=str(lock),revision='r',base='b',os_ci=['push'],on_publication='runtime',
+               reviewed_history=source,operation_dir=str(ledger),initialize=True,completed_pin=None,prepare_next=False,
+               follow_review=None,review=str(work),output=str(work/'results'),sdk=str(work/'sdk'),
+               bundle=str(work/'bundle'),coordinator=str(work/'coordinator'))
+    key=digest(dict(runtime='runtime',history=digest(history),revision='r',base='b',state=str(controls),os_ci=['push']))
+    raw=json.dumps(prior).encode()
+    pin=sha256(raw).hexdigest()
+    request=ledger/(key+'.request.json')
+    request.write_bytes(raw)
+    receipt=ledger/(key+'.completed.json')
+    if fault!='missing':
+        receipt.write_text(json.dumps(dict(operation=key,request=pin,review='a'*64,completed='c'*64,
+                        plan='wrong' if fault=='plan' else str(tmp_path/'sdk-dddddddd-review.json'))))
+    args=SimpleNamespace(after_operation=[str(ledger),key,'b'*64 if fault=='pin' else pin],state=str(controls),
+                         lock=str(lock),reviewed_history=source,on_publication='runtime',base='x' if fault=='base' else 'r',
+                         os_ci=['push'],operation_dir=str(out),review=str(next_work))
+    def completed(*args):
+        if fault=='replaced':
+            request.write_bytes(raw+b' ')
+        return dict(status='held' if fault=='held' else 'matched',reused=True,sdk='other' if fault=='sdk' else revision)
+    monkeypatch.setattr(h,'completed',completed)
+    if fault=='stop':
+        (ledger/'STOP').touch()
+    def run():return h.wait_predecessor(args,lambda:None,timeout=.25 if fault=='missing' else 5)
+    if fault=='ok':
+        assert run()==dict(operation=key,completed='c'*64,sdk=revision,review='a'*64)
+    else:
+        with pytest.raises(TimeoutError if fault=='missing' else PermissionError):
+            run()

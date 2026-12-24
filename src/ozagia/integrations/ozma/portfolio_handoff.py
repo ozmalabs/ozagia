@@ -210,6 +210,90 @@ def wait_review(directory, candidate, guard, *, watch=(), timeout=3600):
             monitor.terminate()
 
 
+def wait_predecessor(args,check,*,timeout=3600):
+    """Subscribe to a configured operation, then verify it without running its writer."""
+    from ozagia.core.consumer_intake import stamp
+    from ozagia.core.work_generation import digest
+    from .sdk_premerge import capacity_slot
+    import time
+    import re
+
+    directory,key,pin=args.after_operation
+    require(re.fullmatch('[a-f0-9]{64}',key) and re.fullmatch('[a-f0-9]{64}',pin))
+    directory=Path(directory).absolute()
+    require(directory!=Path(args.operation_dir).absolute() and directory.resolve(strict=True)==directory)
+    request=directory/(key+'.request.json')
+    receipt=directory/(key+'.completed.json')
+    info=directory.lstat()
+    start=stamp(request)
+    raw=load(request)
+    require(raw and sha256(raw).hexdigest()==pin and start==stamp(request))
+    prior=argparse.Namespace(**parse(raw))
+    require(not prior.prepare_next and not prior.follow_review and prior.initialize and not prior.completed_pin)
+    require(prior.operation_dir==str(directory) and prior.state==args.state and prior.lock==args.lock
+            and prior.reviewed_history==args.reviewed_history and prior.revision==args.base
+            and prior.on_publication==args.on_publication and prior.os_ci==args.os_ci)
+    require(key==digest(dict(runtime=prior.on_publication,history=prior.reviewed_history[2],
+                             revision=prior.revision,base=prior.base,state=prior.state,os_ci=prior.os_ci)))
+    folder,root,state=Path(prior.output),Path(prior.sdk),Path(prior.state)
+    work=Path(prior.review)
+    require(work.parent==directory.parent and work!=directory and work.resolve(strict=True)==work)
+    require(folder==work/'results' and root==work/'sdk' and Path(prior.bundle)==work/'bundle'
+            and Path(prior.coordinator)==work/'coordinator')
+    dirs={directory,work,state,state.parent,Path(args.operation_dir),Path(args.review)}
+    identities={p:p.lstat() for p in dirs}
+    deadline=time.monotonic()+timeout
+    def guard():
+        check()
+        for d,old in identities.items():
+            require(d.resolve(strict=True)==d and os.path.samestat(d.lstat(),old))
+            require(not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
+        now=directory.lstat()
+        require(os.path.samestat(now,info) and now.st_uid==os.geteuid() and not now.st_mode&0o077)
+        require(stamp(request)==start)
+    guard()
+    with subprocess.Popen(['setpriv','--pdeathsig','TERM','--','inotifywait','-m','-e',
+                           'create,moved_to,move_self,delete_self,attrib,delete,moved_from','--format','%e','--',*dirs],
+                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0,
+                          env={'PATH':'/usr/bin','LC_ALL':'C'}) as monitor:
+        try:
+            for _ in range(2):
+                require(select.select([monitor.stderr],[],[],10)[0])
+                line=monitor.stderr.readline()
+            require(line.strip()==b'Watches established.')
+            while True:
+                guard()
+                if time.monotonic()>=deadline:
+                    raise TimeoutError('predecessor incomplete')
+                saved=stamp(receipt)
+                if saved is not None:
+                    break
+                if not select.select([monitor.stdout],[],[],max(0,deadline-time.monotonic()))[0]:
+                    guard()
+                    raise TimeoutError('predecessor incomplete')
+                require(monitor.stdout.readline())
+        finally:
+            monitor.terminate()
+    lock=Path(args.lock)
+    with owner(folder),owner(root),capacity_slot(lock,folder,state,True) as capacity:
+        guard()
+        require(os.path.samestat(lock.lstat(),capacity) and stamp(receipt)==saved)
+        record=parse(load(receipt))
+        require(record['operation']==key and record['request']==pin)
+        manifest=Path(args.reviewed_history[1]).absolute()
+        history=parse(load(manifest))
+        require(digest(history)==args.reviewed_history[2] and history['schema']=='org.ozagia.sdk-storage-history/2')
+        last=history['rows'][-1]
+        prior.pin,prior.plan=record['review'],record['plan']
+        require(prior.pin==last['review_pin'] and prior.plan==str(
+            manifest.parent/('sdk-'+last['mergeCommit']['oid'][:8]+'-review.json')))
+        summary=completed(prior,root,state,folder,record['completed'])
+        require(summary['status']=='matched' and summary['reused'] is True and summary['sdk']==last['mergeCommit']['oid'])
+        require(stamp(receipt)==saved and load(request)==raw)
+        guard()
+        return dict(operation=key,completed=record['completed'],sdk=summary['sdk'],review=prior.pin)
+
+
 def durable_run(args):
     """One coordinator reservation per reviewed operation, including failed attempts."""
     from ozagia.core.work_generation import digest
@@ -252,6 +336,12 @@ def durable_run(args):
         prior=stamp(ledger/start)
         if prior is None:
             require(not os.path.lexists(ledger/finish) and not any(work.iterdir()))
+            secret=None
+            if getattr(args,'after_operation',None):
+                require(args.prepare_next)
+                secret=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
+                require(secret)
+                args.predecessor=wait_predecessor(args,check)
             retain(ledger,start,request,check)
             prior=stamp(ledger/start)
             def record(summary,pin):
@@ -267,7 +357,7 @@ def durable_run(args):
                 retain(ledger,finish,json.dumps(receipt,sort_keys=True).encode(),check)
             if args.prepare_next:
                 args.record_private=record
-            result=run(args)
+            result=run(args,local_key=secret) if secret else run(args)
             check()
             if not args.prepare_next:
                 record(result,sha256(json.dumps(result,sort_keys=True).encode()).hexdigest())
@@ -306,12 +396,12 @@ def durable_run(args):
         return dict(result,operation=identity,completed_pin=args.completed_pin)
 
 
-def run(args):
+def run(args,*,local_key=None):
     require(sys.flags.isolated and sys.flags.dont_write_bytecode)
     root,controls,folder=[Path(p).absolute() for p in (args.sdk,args.state,args.output)]
     require(root!=folder and root not in folder.parents and folder not in root.parents)
     require(args.os_ci[1]=='push')
-    key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
+    key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None) or local_key
     if getattr(args,'on_publication',None):
         from . import portfolio_event
         require(args.initialize and args.reviewed_history and not args.completed_pin and key)
@@ -324,6 +414,9 @@ def run(args):
         portfolio_event.reviewed_delivery(args,controls)
         if publication:
             require(parse(load(Path(args.plan)))['revision']==publication['revision'])
+            if getattr(args,'predecessor',None):
+                require(args.predecessor['sdk']==publication['revision'] and args.predecessor['review']==args.pin)
+                publication['predecessor']=args.predecessor
     cmd=[sys.executable,'-IB','-m','ozagia.check','--sdk-roles','--watch','--once','--heavy-lock',args.lock,
          '--prepare-storage','--local-review','--review-dir',args.review,'--coordinator-checkout',args.coordinator,
          '--portfolio-readers',str(controls.parent),'--schema-readers',args.packages,
@@ -479,6 +572,7 @@ if __name__=='__main__':
     for name in ('revision','base'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--after-operation',nargs=3,metavar=('DIRECTORY','OPERATION','REQUEST_SHA256'))
     parser.add_argument('--operation-dir',help='separate private directory for one-shot admission and completed restart')
     parser.add_argument('--on-publication',metavar='RUNTIME',help='wait for the pinned watcher to publish an idle portfolio')
     parser.add_argument('--initialize',action='store_true',help='populate an empty private review directory from the pinned portfolio SDK')
@@ -490,6 +584,8 @@ if __name__=='__main__':
     parser.add_argument('--completed-pin',help='verify a completed comparison by SHA256 without launching workers')
     parser.add_argument('--os-ci',nargs=4,required=True)
     args=parser.parse_args()
+    if args.after_operation and not (args.operation_dir and args.prepare_next):
+        parser.error('--after-operation requires private durable work')
     if not args.reviewed_history and not (args.plan and args.pin):
         parser.error('specify --plan and --pin or --reviewed-history')
     print(json.dumps(durable_run(args) if args.operation_dir else run(args),sort_keys=True))

@@ -857,3 +857,14 @@ repeat the identical command without the gateway credential. The supervisor
 rechecks the private result and resumes waiting for the separate review;
 it cannot repeat implementation. A returned `held` is still a hold. The
 published successor is compared anew on each readback.
+
+
+`--after-operation DIRECTORY OPERATION REQUEST_SHA256` gates a new private
+workload on an independently selected comparison. Pin the SHA-256 of the
+exact predecessor request file, including the paths. Use a separate
+operation directory for the dependent. Ozagia waits up to one hour for the
+completion record without holding shared capacity. It checks the predecessor
+revision against the new base, verifies the completed work and reviewed SDK
+input, and records the dependency in the wake report. The event carries no
+commands or authority. Missing or changed proof stops admission. An already
+completed private workload continues to use its recorded restart path.
