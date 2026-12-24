@@ -1,5 +1,39 @@
 import pytest
+import json
+from hashlib import sha256
 from ozagia.integrations.ozma import delivery_cycle as cycle
+
+
+@pytest.mark.parametrize('fault', ['none', 'binding', 'changed', 'replaced', 'approval', 'missing'])
+def test_completed_readback_is_bound_to_original_cycle(tmp_path, fault):
+    for name in ('operation', 'sdk/.ozagia', 'paired', 'captures'):
+        (tmp_path / name).mkdir(parents=True)
+    for name in ('owner-start', 'owner-transfer', 'owner-return', 'handoff-brief', 'publication'):
+        (tmp_path / (name + '.json')).write_text('{}')
+    packet = dict(head='head', base='base', source='source', sdk='sdk', tests=12, ownership_return={})
+    first = dict(status='review_required', reused=False, stage={}, private_merge={}, suite={},
+                 review_packet=packet, review_pin=cycle.digest(packet))
+    second = dict(first, reused=True, **{k: {'reused': True} for k in ('stage', 'private_merge', 'suite')})
+    raw, replay = (json.dumps(r).encode() for r in (first, second))
+    (tmp_path / 'first.json').write_bytes(raw)
+    (tmp_path / 'restart.json').write_bytes(replay)
+    files = cycle.snapshot(tmp_path)
+    summary = dict(packet, binding='request', status='review_required', files=len(files), inventory=cycle.digest(files),
+                   first=sha256(raw).hexdigest(), second=sha256(replay).hexdigest(), review_pin=cycle.digest(packet),
+                   approval=True if fault=='approval' else None, acceptance=None, publication_authorized=False,
+                   dispatch_authorized=False, live_handover=False)
+    (tmp_path / 'cycle.json').write_text(json.dumps(summary))
+    if fault == 'changed':
+        (tmp_path / 'operation/new').touch()
+    if fault == 'replaced':
+        (tmp_path / 'owner-start.json').write_text('{}')
+    if fault == 'missing':
+        (tmp_path / 'captures').rmdir()
+    if fault == 'none':
+        assert cycle.completed(tmp_path, 'request', lambda: None) == summary
+    else:
+        with pytest.raises((PermissionError, FileNotFoundError)):
+            cycle.completed(tmp_path, 'other' if fault=='binding' else 'request', lambda: None)
 
 
 @pytest.mark.parametrize('fault', ['none', 'extra', 'claim', 'suite', 'initial', 'dropped'])

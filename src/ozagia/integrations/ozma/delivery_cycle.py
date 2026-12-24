@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 
@@ -71,6 +72,47 @@ def replayed(first, restart):
     require(digest(restart) == digest(expected))
 
 
+def execute(cmd, initial):
+    env = delivery_run.environment(reader=True) if initial else delivery_run.environment()
+    env.update({k: os.environ[k] for k in ('CARGO_HOME', 'RUSTUP_HOME') if k in os.environ})
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, env=env, start_new_session=True) as proc:
+        try:
+            data = proc.communicate(timeout=9300)[0]
+        except BaseException:
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait(timeout=15)
+                except ProcessLookupError:
+                    proc.wait(timeout=15)
+            raise
+        return proc.pid, proc.returncode, data
+
+
+def completed(scope, binding, guard):
+    guard()
+    summary = parse(load(scope / 'cycle.json'))
+    require(summary['binding'] == binding and summary['status'] == 'review_required')
+    require(summary['publication_authorized'] is summary['dispatch_authorized'] is summary['live_handover'] is False
+            and summary['approval'] is summary['acceptance'] is None)
+    raw = load(scope / 'first.json')
+    first = parse(raw)
+    restart = load(scope / 'restart.json')
+    replayed(first, parse(restart))
+    packet = first['review_packet']
+    require(summary['first'] == sha256(raw).hexdigest() and summary['second'] == sha256(restart).hexdigest()
+            and summary['review_pin'] == first['review_pin'] == digest(packet)
+            and summary['ownership_return'] == packet['ownership_return'] == parse(load(scope / 'owner-return.json'))
+            and all(summary[k] == packet[k] for k in ('head', 'base', 'source', 'sdk', 'tests')))
+    files = snapshot(scope)
+    require(summary['files'] == len(files) and summary['inventory'] == digest(files))
+    guard()
+    return summary
+
+
 def cycle(template, pin, objects, incoming, runtime, reservation, revision, base):
     source = Path(__file__).resolve().parents[4]
     scope = reservation / 'delivery'
@@ -92,9 +134,15 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
         require(load(template) == raw and original(source, 'rev-parse', 'HEAD').decode().strip() == revision)
         require(not any(os.path.lexists(scope / k) for k in ('STOP', 'PAUSE')))
 
+    binding = digest([str(template), pin, str(objects), str(incoming), runtime, str(reservation), revision, base])
     guard()
     with sdk_events.owner(reservation), capacity_slot(lock, reservation, controls, True):
         guard()
+        if os.path.lexists(scope):
+            require(scope.resolve(strict=True) == scope and scope.stat().st_uid == os.geteuid()
+                    and not scope.stat().st_mode & 0o077 and (scope / 'cycle.json').is_file())
+            with sdk_events.owner(scope):
+                return completed(scope, binding, guard)
         require(not any(reservation.iterdir()))
         require(not original(source, '--no-optional-locks', 'status', '--porcelain'))
         require(original(source, 'merge-base', base, revision).decode().strip() == base)
@@ -106,26 +154,20 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
     first_path = scope / 'first.json'
     for index in range(2):
         guard()
-        with subprocess.Popen(cmd, stdout=subprocess.PIPE, env=delivery_run.environment(reader=True) if not index
-                              else delivery_run.environment()) as proc:
-            try:
-                data = proc.communicate(timeout=9300)[0]
-            finally:
-                if proc.poll() is None:
-                    proc.terminate()
+        pid, code, data = execute(cmd, not index)
         guard()
         result = parse(data)
         require(scope.resolve(strict=True) == scope and scope.stat().st_uid == os.geteuid()
                 and not scope.stat().st_mode & 0o077)
         with sdk_events.owner(scope), capacity_slot(lock, scope, controls, True):
             guard()
-            if proc.returncode == 2 and result['status'] == 'held':
+            if code == 2 and result['status'] == 'held':
                 retain(scope, 'held.json', data, guard)
                 return result
-            require(proc.returncode == 0 and result['delivery'] == sdk and result['publication']['runtime'] == runtime)
+            require(code == 0 and result['delivery'] == sdk and result['publication']['runtime'] == runtime)
             if not index:
                 first = result
-                require(first['review_packet']['claim']['prior'] == proc.pid)
+                require(first['review_packet']['claim']['prior'] == pid)
                 retain(scope, first_path.name, data, guard)
                 before = snapshot(scope)
             else:
@@ -136,11 +178,14 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
     guard()
     require(packet == first['review_packet'] and digest(packet) == first['review_pin'])
     summary = dict(status='review_required', review_pin=digest(packet), head=packet['head'], base=base,
-                   source=revision, sdk=sdk, restart=proc.pid, ownership_return=packet['ownership_return'],
+                   source=revision, sdk=sdk, restart=pid, ownership_return=packet['ownership_return'],
+                   binding=binding, second=sha256(data).hexdigest(),
                    files=len(before), inventory=digest(before), tests=packet['tests'], template=pin,
                    first=sha256(load(first_path)).hexdigest(), publication_authorized=False,
                    acceptance=None, approval=None, dispatch_authorized=False, live_handover=False)
-    with sdk_events.owner(scope):
+    with sdk_events.owner(scope), capacity_slot(lock, scope, controls, True):
+        guard()
+        require(snapshot(scope) == before and load(scope / 'restart.json') == data)
         retain(scope, 'cycle.json', json.dumps(summary, sort_keys=True).encode(), guard)
     return summary
 
