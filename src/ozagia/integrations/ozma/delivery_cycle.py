@@ -132,7 +132,8 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
             require(path.resolve(strict=True) == path and os.path.samestat(info, path.lstat()) and path.is_dir())
             require(not any(os.path.lexists(path / k) for k in ('STOP', 'PAUSE')))
         require(load(template) == raw and original(source, 'rev-parse', 'HEAD').decode().strip() == revision)
-        require(not any(os.path.lexists(scope / k) for k in ('STOP', 'PAUSE')))
+        require(not any(os.path.lexists(d / k) for d in (scope, scope / 'operation', scope / 'sdk',
+                source / '.ozagia', objects / '.ozagia') for k in ('STOP', 'PAUSE')))
 
     binding = digest([str(template), pin, str(objects), str(incoming), runtime, str(reservation), revision, base])
     guard()
@@ -144,6 +145,7 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
             with sdk_events.owner(scope):
                 return completed(scope, binding, guard)
         require(not any(reservation.iterdir()))
+        require(request['route'] == str(controls.parent / 'ozagia-round-runtime/rust/noncore/route-policy/Cargo.toml'))
         require(not original(source, '--no-optional-locks', 'status', '--porcelain'))
         require(original(source, 'merge-base', base, revision).decode().strip() == base)
         proposed = parse(load(incoming / 'proposed.json'))

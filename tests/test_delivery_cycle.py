@@ -26,7 +26,9 @@ def test_completed_readback_is_bound_to_original_cycle(tmp_path, fault):
     if fault == 'changed':
         (tmp_path / 'operation/new').touch()
     if fault == 'replaced':
-        (tmp_path / 'owner-start.json').write_text('{}')
+        replacement = tmp_path / 'replacement'
+        replacement.write_text('{}')
+        replacement.replace(tmp_path / 'owner-start.json')
     if fault == 'missing':
         (tmp_path / 'captures').rmdir()
     if fault == 'none':
