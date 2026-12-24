@@ -584,8 +584,9 @@ class ScopeBusy(ValueError):
 def dependent_owner(checkout):
     path=Path(checkout).absolute()
     require(path.resolve(strict=True)==path)
+    identity=path.lstat()
     with owner(path) as claimed:
-        identity=claimed.lstat()
+        require(claimed==path)
         def check(current):
             require(path.resolve(strict=True)==path and os.path.samestat(identity,path.lstat()))
             require(not any(os.path.lexists(d/n) for d in (path,path/'.ozagia') for n in ('STOP','PAUSE')))

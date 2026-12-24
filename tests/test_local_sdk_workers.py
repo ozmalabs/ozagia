@@ -1808,3 +1808,23 @@ def test_local_restart(folder, monkeypatch, fault):
         assert db.execute(
             "SELECT count(*) FROM role_current WHERE lease IS NOT NULL"
         ).fetchone() == (0,)
+
+
+@pytest.mark.parametrize('change',['replace','symlink','STOP','PAUSE'])
+def test_dependent_checkout_guard(tmp_path,change):
+    from ozagia.integrations.ozma import sdk_events as events
+    path=tmp_path/'checkout'
+    path.mkdir()
+    with events.dependent_owner(path) as check:
+        assert check(lambda:'ready')=='ready'
+        if change in ('replace','symlink'):
+            prior=path.rename(tmp_path/'prior')
+            if change=='replace':
+                path.mkdir()
+            else:
+                path.symlink_to(prior)
+        else:
+            (path/'.ozagia').mkdir()
+            (path/'.ozagia'/change).touch()
+        with pytest.raises(PermissionError):
+            check(lambda:pytest.fail('changed checkout admitted'))
