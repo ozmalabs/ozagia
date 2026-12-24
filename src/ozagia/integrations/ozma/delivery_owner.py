@@ -37,6 +37,15 @@ def line(stream, timeout=30):
 
 def brief(result, claim):
     local = result['private_merge']
+    audit = result['audit']
+    for row in (result, local, audit):
+        require(row['approval'] is row['acceptance'] is None
+                and row['dispatch_authorized'] is row['live_handover'] is False)
+    if 'products' in result:
+        products = result['products']
+        require(products['approval'] is products['acceptance'] is None and products['dispatch_authorized'] is False
+                and products['publication'] == 'awaiting_contributor' and products['sdk'] == result['delivery']
+                and products['private_merge'] == local['revision'] and products['records'] == audit['records'])
     require(result['status'] == 'review_required' and local['status'] == 'local_match'
             and local['published'] is False and local['dispatch_authorized'] is False)
     require(result['audit']['status'] == 'matched' and result['audit']['revision'] == result['delivery'])
@@ -80,6 +89,7 @@ def transfer(args, argv, *, successor=False):
         def reconcile(result, check):
             guard()
             check()
+            require(bool(args.gateway_packet) == ('products' in result))
             receipt = parse(load(finish))
             require(receipt['successor'] == os.getpid() and receipt['prior'] == os.getppid())
             record = brief(result, receipt)

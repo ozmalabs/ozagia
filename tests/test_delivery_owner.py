@@ -15,18 +15,23 @@ def test_truncated_notice_does_not_block_on_open_pipe():
             handoff.line(source, 0.1)
 
 
-@pytest.mark.parametrize('fault', ['none', 'revision', 'published', 'dispatch_authorized', 'status'])
+@pytest.mark.parametrize('fault', ['none', 'revision', 'published', 'dispatch_authorized', 'status',
+                                   'approval', 'acceptance', 'live_handover', 'records', 'publication'])
 def test_return_brief_requires_completed_private_result(fault):
     claim = dict(scope='scope', prior=12, successor=15)
-    local = dict(status='local_match', revision='merge', ledger='roles', published=False, dispatch_authorized=False)
-    result = dict(private_merge=local, delivery='sdk', status='review_required', result='report',
-                  audit=dict(status='matched', revision='sdk', records='checks'))
+    limits = dict(approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
+    local = dict(limits, status='local_match', revision='merge', ledger='roles', published=False)
+    products = dict(limits, sdk='sdk', publication='awaiting_contributor', records='checks', private_merge='merge')
+    result = dict(limits, private_merge=local, delivery='sdk', status='review_required', result='report',
+                  products=products, audit=dict(limits, status='matched', revision='sdk', records='checks'))
     if fault == 'none':
         record = handoff.brief(result, claim)
         assert record['incumbent'] == 12 and record['successor'] == 15 and record['merge'] == 'merge'
         return
     if fault == 'revision':
         result['audit']['revision'] = 'changed'
+    elif fault in ('records', 'publication', 'approval'):
+        products[fault] = 'changed'
     else:
         local[fault] = 'changed'
     with pytest.raises(PermissionError):

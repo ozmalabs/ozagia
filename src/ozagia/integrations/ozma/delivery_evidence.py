@@ -50,14 +50,15 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, type=lambda p: Path(p).absolute(), required=True)
     for name in ('base', 'source-revision', 'sdk-revision', 'review-pin', 'hosted-pin'):
         parser.add_argument('--' + name, required=True)
+    parser.add_argument('--historical-without-return', dest='require_return', action='store_false')
     args = parser.parse_args()
     packet = delivery_review.proposal(args.scope, args.controls, args.lock, args.base,
-                                      args.source_revision, args.sdk_revision)
+                                      args.source_revision, args.sdk_revision, require_return=args.require_return)
     hosted = parse(load(args.integration))
     require(digest(packet) == args.review_pin and digest(hosted) == args.hosted_pin)
     queue, _ = bootstrap_review.read_pair(args.controls)
     result = compare(packet, hosted, queue)
     require(delivery_review.proposal(args.scope, args.controls, args.lock, args.base,
-                                     args.source_revision, args.sdk_revision) == packet)
+                                     args.source_revision, args.sdk_revision, require_return=args.require_return) == packet)
     require(bootstrap_review.read_pair(args.controls)[0] == queue and parse(load(args.integration)) == hosted)
     print(json.dumps(result, sort_keys=True))

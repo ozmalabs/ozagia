@@ -44,7 +44,7 @@ def reconcile(result, packet):
     return dict(result, review_packet=packet, review_pin=digest(packet))
 
 
-def proposal(scope, controls, lock, base, source_revision, sdk_revision, *, require_return=False):
+def proposal(scope, controls, lock, base, source_revision, sdk_revision, *, require_return=True):
     root = scope / 'operation'
     maintenance = root / 'maintenance'
     private = maintenance / 'private'
@@ -119,7 +119,9 @@ def proposal(scope, controls, lock, base, source_revision, sdk_revision, *, requ
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--require-return', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--require-return', action='store_true', default=True)
+    mode.add_argument('--historical-without-return', dest='require_return', action='store_false')
     for name in ('scope', 'controls', 'lock'):
         parser.add_argument('--' + name, type=lambda p: Path(p).absolute(), required=True)
     for name in ('base', 'source-revision', 'sdk-revision'):
