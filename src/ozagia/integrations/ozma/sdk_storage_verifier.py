@@ -16,6 +16,9 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d': (
+        'ec55c2f9cab9b24109e9dae2101e68123392e88e', 20, 'test_denied_commit_leaves_request_unused',
+    ),
     'fe18a542b374abb89ba0d682f9572ab99cb61482': (
         'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d', 19, 'test_conflict_preserves_rejected_receipt',
     ),
@@ -70,7 +73,13 @@ CASES = {
 
 
 def control(source, count, name=None):
-    if name == 'test_conflict_preserves_rejected_receipt':
+    if name == 'test_denied_commit_leaves_request_unused':
+        require(count == 20)
+        old = b"        self.check(caller, 'commit', item)\n"
+        new = b"""        if (caller, request_id) not in self.receipts and self.authorize(caller, 'commit', item) is False:
+            self.receipts[caller, request_id] = ((item, expected, media_type, encoding, value), ('quota', None))
+""" + old
+    elif name == 'test_conflict_preserves_rejected_receipt':
         require(count == 19)
         old = b"                raise Refused('conflict')\n"
         new = b"                if outcome[0] == 'quota':\n                    self.receipts[key] = content, outcome\n" + old
