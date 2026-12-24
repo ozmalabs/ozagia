@@ -194,6 +194,35 @@ QUOTA_CASE = """
 """
 
 STALE_BLOB = '9071eff29ff1f9a65f773ccf7bd0db584cfc3039'
+DENIED_TEST = MODULE + '.StorageSupplement.test_denied_commit_leaves_request_unused'
+DENIED_CASE = '''
+    def test_denied_commit_leaves_request_unused(self):
+        self.store.authorize = lambda caller, op, item: op != 'commit'
+        with self.assertRaisesRegex(Refused, '^denied$'):
+            self.store.commit('a', 'id', 'item', None, b'x')
+        self.store.authorize = lambda *_: True
+        try:
+            with self.assertRaisesRegex(Refused, '^not_found$'):
+                self.store.receipt('a', 'id')
+            self.assertEqual(self.store.page('a', None), ((), None))
+            self.assertEqual(self.store.commit('a', 'id', 'item', None, b'y'), ('committed', '1'))
+            self.assertEqual(self.store.receipt('a', 'id'), ('committed', '1'))
+        except (KeyError, Refused) as exc:
+            self.fail(f'first authorized commit or receipt lookup failed: {exc}')
+'''
+
+
+def denied_control(model):
+    anchor = b"        self.check(caller, 'commit', item)\n"
+    require(model.count(anchor)==1)
+    return model.replace(anchor, b"""        try:
+            self.check(caller, 'commit', item)
+        except Refused:
+            self.receipts.setdefault((caller, request_id), ((item, expected, media_type, encoding, value), ('denied', None)))
+            raise
+""")
+
+
 CONFLICT_TEST = MODULE + '.StorageSupplement.test_conflict_preserves_rejected_receipt'
 CONFLICT_CASE = '''
     def test_conflict_preserves_rejected_receipt(self):
@@ -247,7 +276,9 @@ LOOKUP_TEST = MODULE + '.StorageSupplement.test_receipt_request_authority'
 LOOKUP_BLOB = '4aacb9f3b1514b10c47d63d728c7cc875526c8a9'
 REJECTED_BLOB = 'fe18a542b374abb89ba0d682f9572ab99cb61482'
 CONFLICT_BLOB = 'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d'
-LOOKUP_BLOBS = (LOOKUP_BLOB, REJECTED_BLOB, CONFLICT_BLOB)
+DENIED_BLOB = '79fa2a3630f340185de890a03e7155bbc0eac801'
+CONFLICT_BLOBS = (CONFLICT_BLOB, DENIED_BLOB)
+LOOKUP_BLOBS = (LOOKUP_BLOB, REJECTED_BLOB, *CONFLICT_BLOBS)
 LOOKUP_CASE = """
     def test_receipt_request_authority(self):
         self.seed()
@@ -414,7 +445,10 @@ def retry_proposal(root, revision, current, storage, folder, original, model, *,
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
     extending = storage["files"][TARGET] == ITEM_BLOB
-    if storage['files'][TARGET] == REJECTED_BLOB:
+    if storage['files'][TARGET] == CONFLICT_BLOB:
+        test, addition, kind = DENIED_TEST, DENIED_CASE, 'denied-commit-unused-request'
+        changed = denied_control(model)
+    elif storage['files'][TARGET] == REJECTED_BLOB:
         test, addition, kind = CONFLICT_TEST, CONFLICT_CASE, 'conflict-preserves-rejected-receipt'
         changed = conflict_control(model, rejection)
     elif storage['files'][TARGET] == LOOKUP_BLOB:
@@ -552,6 +586,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         LOOKUP_BLOB: ('lookup_check', LOOKUP_TEST),
         REJECTED_BLOB: ('rejected_check', REJECTED_TEST),
         CONFLICT_BLOB: ('conflict_check', CONFLICT_TEST),
+        DENIED_BLOB: ('denied_check', DENIED_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -751,7 +786,7 @@ def propose(root, revision, current, storage):
                     ):
                         # Removing the stored item also misdirects the receipt authority check.
                         item_hits = [ITEM_TEST]
-                        if storage['files'][TARGET] in (REJECTED_BLOB,CONFLICT_BLOB):
+                        if storage['files'][TARGET] in (REJECTED_BLOB,*CONFLICT_BLOBS):
                             item_hits.append(REJECTED_TEST)
                         require(scan['status'] == 'observed' and sorted(scan['detected']['item']) == sorted(item_hits))
                         extra["item_check"] = dict(followup, detected=[ITEM_TEST])
@@ -790,7 +825,7 @@ def propose(root, revision, current, storage):
                                         terminal = rejection_scan(operation, baseline['tests'], probe)
                                         extra['rejection_scan'] = terminal
                                         quota_hits = [QUOTA_TEST]
-                                        if storage['files'][TARGET] == CONFLICT_BLOB:
+                                        if storage['files'][TARGET] in CONFLICT_BLOBS:
                                             quota_hits.append(CONFLICT_TEST)
                                         require(sorted(terminal['detected']['quota']) == sorted(quota_hits))
                                         extra['quota_check'] = dict(followup, detected=terminal['detected']['quota'])
@@ -816,7 +851,7 @@ def propose(root, revision, current, storage):
                                                 changed = rejected_control(model)
                                                 rejected = run(True)
                                                 require(rejected['tests'] == baseline['tests'])
-                                                if storage['files'][TARGET] in (REJECTED_BLOB,CONFLICT_BLOB):
+                                                if storage['files'][TARGET] in (REJECTED_BLOB,*CONFLICT_BLOBS):
                                                     require(rejected['failed_tests'] == [REJECTED_TEST] and rejected['failures'] == 1)
                                                     extra['rejected_check'] = dict(followup, detected=[REJECTED_TEST])
                                                     require('conflict and unavailable do not create or replace receipts' in operation['guarantees'][3])
@@ -827,9 +862,18 @@ def propose(root, revision, current, storage):
 
                                                     conflicts = rejection_scan(operation,baseline['tests'],conflict_probe)
                                                     extra['conflict_scan'] = conflicts
-                                                    if storage['files'][TARGET] == CONFLICT_BLOB:
+                                                    if storage['files'][TARGET] in CONFLICT_BLOBS:
                                                         require(all(hits==[CONFLICT_TEST] for hits in conflicts['detected'].values()))
                                                         extra['conflict_check'] = dict(followup,detected=[CONFLICT_TEST])
+                                                        require('Denied, invalid_value, too_large, conflict and unavailable do not create or replace receipts' in operation['guarantees'][3])
+                                                        changed = denied_control(model)
+                                                        denied = run(True)
+                                                        require(denied['tests']==baseline['tests'])
+                                                        if storage['files'][TARGET]==DENIED_BLOB:
+                                                            require(denied['failed_tests']==[DENIED_TEST] and denied['failures']==1)
+                                                            extra['denied_check'] = dict(followup,detected=[DENIED_TEST])
+                                                        elif not denied['failures']:
+                                                            extra['denied_check'] = retry_proposal(root,revision,current,storage,folder,original,model)
                                                     elif conflicts['selected']:
                                                         extra['conflict_check'] = retry_proposal(
                                                             root,revision,current,storage,folder,original,model,
