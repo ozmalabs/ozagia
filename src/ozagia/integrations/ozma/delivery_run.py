@@ -13,8 +13,14 @@ from .capture_check import wait_capture
 from .local_authority import require
 
 
-def environment():
-    return {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'CARGO_HOME', 'RUSTUP_HOME', 'TMPDIR')
+def environment(*, reader=False):
+    allowed = ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR')
+    if reader:
+        allowed += ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_CONFIG_DIR', 'XDG_CONFIG_HOME',
+                    'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS')
+    else:
+        allowed += ('CARGO_HOME', 'RUSTUP_HOME')
+    return {k: os.environ[k] for k in allowed
             if k in os.environ} | dict(GH_PROMPT_DISABLED='1', GIT_TERMINAL_PROMPT='0', CARGO_NET_OFFLINE='true',
                                        CARGO_BUILD_JOBS='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
 
@@ -60,7 +66,7 @@ def run(args, argv):
                 guard()
                 if not os.path.lexists(Path(captures) / 'verified.json'):
                     require(worker.poll() is None)
-                    result = parse(subprocess.check_output(reader, timeout=600))
+                    result = parse(subprocess.check_output(reader, timeout=600, env=environment(reader=True)))
                     require(result == parse(load(Path(captures) / 'verified.json')))
                 raw = worker.communicate(timeout=4500)[0]
                 require(worker.returncode in (0, 2))
