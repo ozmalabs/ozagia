@@ -652,9 +652,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--wait-publication',action='store_true',help='with --watch --once --hosted-ci, wait up to 30 minutes for missing portfolio evidence')
     ap.add_argument('--overview-bundle',metavar='DIR',help='export a rehearsed overview fix into a private directory')
     ap.add_argument('--lease-comparison', action='store_true', help='compare pinned G08 resource lease models offline')
+    ap.add_argument('--g08', action='store_true', help='compare pinned G08 lease and dependency replacement semantics')
     args = ap.parse_args(argv)
-    if args.lease_comparison and not (args.sdk_roles and (args.watch or args.events)):
-        ap.error('--lease-comparison requires --sdk-roles and --watch or --events')
+    if (args.lease_comparison or args.g08) and not (args.sdk_roles and (args.watch or args.events)):
+        ap.error('--lease-comparison and --g08 require --sdk-roles and --watch or --events')
     if args.overview_bundle is not None and not (args.ozagia and args.overview_bundle and (args.watch or args.events)):
         ap.error('--overview-bundle requires --ozagia with --watch or --events and a private directory')
     if args.overview_successor is not None and not (args.ozagia and re.fullmatch('[a-f0-9]{40}',args.overview_successor)):
@@ -788,6 +789,8 @@ def main(argv: list[str] | None = None) -> int:
                     options['bundle_dir']=args.overview_bundle
                 if args.lease_comparison:
                     options['lease_comparison']=True
+                if args.g08:
+                    options['g08']=True
                 if args.watch:
                     if args.wait_publication:
                         options['wait_publication']=True

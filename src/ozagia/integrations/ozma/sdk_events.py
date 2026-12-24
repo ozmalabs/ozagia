@@ -29,6 +29,7 @@ def _listener_sources():
         sdk_os,
         sdk_self_check,
         sdk_lease_comparison,
+        sdk_aperture,
     )
 
     return tuple(
@@ -55,6 +56,7 @@ def _listener_sources():
             sdk_self_check.overview_verifier,
             sdk_self_check.overview_bundle,
             sdk_lease_comparison,
+            sdk_aperture,
         )
     ) + (Path(__file__),)
 
@@ -262,7 +264,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None, bundle_dir=None, lease_comparison=False):
+def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None, bundle_dir=None, lease_comparison=False, g08=False):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -464,25 +466,27 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
             except (OSError, subprocess.SubprocessError):
                 os_check = dict(status="held", reason="OS checkout unavailable or paused")
         lease_result = {}
-        if lease_comparison and task == 'verify':
-            from . import sdk_lease_comparison as leases
+        if (lease_comparison or g08) and task == 'verify':
+            from . import sdk_aperture, sdk_lease_comparison
 
-            def compare_leases():
+            def compare_model(module, kind):
                 def guard():
                     require(current() == revision)
 
-                return leases.compare(root, guard)
+                job = scratch(kind, [module.BASE, module.CURRENT,
+                    digest(Path(module.__file__).read_bytes().hex())],
+                    lambda: module.compare(root, guard), parents=[key])
+                ran = work.execute()
+                guard()
+                if job in work.results:
+                    evidence = work.results[job]
+                    require(digest(evidence) == digest(module.assess(evidence['observations'])))
+                    return dict(evidence, record=job, reused=not ran)
+                return dict(status='held', record=job, reason=work.records[job]['status'], dispatch_authorized=False)
 
-            lease_key = scratch('lease-comparison', [leases.BASE, leases.CURRENT,
-                digest(Path(leases.__file__).read_bytes().hex())], compare_leases, parents=[key])
-            ran = work.execute()
-            if lease_key in work.results:
-                evidence = work.results[lease_key]
-                require(evidence == leases.assess(evidence['observations']))
-                lease_result['lease_comparison'] = dict(evidence, record=lease_key, reused=not ran)
-            else:
-                lease_result['lease_comparison'] = dict(status='held', record=lease_key,
-                    reason=work.records[lease_key]['status'], dispatch_authorized=False)
+            lease_result['lease_comparison'] = compare_model(sdk_lease_comparison, 'lease-comparison')
+            if g08:
+                lease_result['aperture_comparison'] = compare_model(sdk_aperture, 'aperture-comparison')
         own = None
         if ozagia and task == "verify" and result.get("consumer"):
             from . import sdk_self_check
@@ -1128,6 +1132,7 @@ def _watch(
     repair_revision=None,
     bundle_dir=None,
     lease_comparison=False,
+    g08=False,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -1268,9 +1273,10 @@ def _watch(
                                 result = (
                                     wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia,
                                          **({'lease_comparison':True} if lease_comparison else {}),
+                                         **({'g08':True} if g08 else {}),
                                          **({'bundle_dir':bundle_dir} if bundle_dir else {}),
                                          **({'repair_revision':repair_revision} if repair_revision else {}))
-                                    if media is not None or ozmaos is not None or ozagia or lease_comparison
+                                    if media is not None or ozmaos is not None or ozagia or lease_comparison or g08
                                     else wake(root)
                                 )
                                 if prepare:

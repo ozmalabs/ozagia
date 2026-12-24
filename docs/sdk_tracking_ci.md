@@ -174,6 +174,16 @@ refuses and preserves the revision. The schema is unchanged. This is one
 offline semantic rollback difference; host enforcement and broader wire
 compatibility remain unassessed. Inspect `lease_comparison` separately.
 
+`--g08` runs the lease comparison and a separate `aperture_comparison`
+for the `aperture.replace` obligation. It checks the same Git trees for
+the contract, schema and protocol sources across the two revisions. For
+each model, it exercises all 147 combinations of two nonempty sets of
+three dependencies followed by one revocation. In 36 cases the older
+model still invalidates the target after a dependency was removed. For
+example, replace `{grant}` with `{link}`, then revoke `grant`. The newer
+model keeps the target active. The comparison only observes the reference
+model's dispatch boolean. Neither result grants dispatch or acceptance.
+
 `ozagia check --sdk-roles --watch --media /path/to/controller` follows
 both local Git checkouts. Use `--events` instead of `--watch` to send wake
 lines. After SDK role and consumer verification, Ozagia compares the committed
