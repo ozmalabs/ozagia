@@ -653,6 +653,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--overview-bundle',metavar='DIR',help='export a rehearsed overview fix into a private directory')
     ap.add_argument('--verify-overview-bundle',action='store_true',help='verify the repaired integration range privately during SDK watch')
     ap.add_argument('--overview-route-manifest',help='supply reviewed offline B4 inputs for private overview verification')
+    ap.add_argument('--overview-transfer',metavar='CONTROLS',help='exercise a private leased repair ref after overview verification')
     ap.add_argument('--lease-comparison', action='store_true', help='compare pinned G08 resource lease models offline')
     ap.add_argument('--g08', action='store_true', help='compare pinned G08 lease and dependency replacement semantics')
     ap.add_argument('--schema-readers',metavar='PACKAGES',help='run pinned C0 migration readers with the reviewed offline Python packages')
@@ -664,6 +665,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error('--schema-readers requires --sdk-roles and --watch or --events')
     if (args.lease_comparison or args.g08) and not (args.sdk_roles and (args.watch or args.events)):
         ap.error('--lease-comparison and --g08 require --sdk-roles and --watch or --events')
+    if args.overview_transfer is not None and not (args.verify_overview_bundle and args.overview_transfer):
+        ap.error('--overview-transfer requires --verify-overview-bundle and a controls directory')
     if args.overview_route_manifest and not args.verify_overview_bundle:
         ap.error('--overview-route-manifest requires --verify-overview-bundle')
     if args.verify_overview_bundle and not (args.overview_bundle and args.watch and args.heavy_lock):
@@ -811,6 +814,7 @@ def main(argv: list[str] | None = None) -> int:
                     if args.verify_overview_bundle:
                         options['verify_bundle']=True
                         options['overview_route']=args.overview_route_manifest
+                        options['transfer_controls']=args.overview_transfer
                     if args.wait_publication:
                         options['wait_publication']=True
                     if args.compare_tracking:

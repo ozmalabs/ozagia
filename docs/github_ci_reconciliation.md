@@ -203,6 +203,23 @@ If the original range skipped only `test_bootstrap_b4_mr1_cli`, supply
 the standalone verifier. The repaired run must pass the entire original
 inventory, including B4, using the reviewed offline inputs described above.
 
+For a local transfer drill add `--overview-transfer CONTROLS` to that watch
+command. The listener checks the controls directory for STOP and PAUSE and
+retains the heavy lock through the drill. A private bare repository receives
+the exact repair. The first writer stages it, a concurrent claim is refused,
+and the successor claims only after release. The previous lease is checked
+for rejection before rollback and restoration. A separate local checker
+compares the private ref. Six role transitions and three ref changes are
+required, with both roles vacant at the end. Replay checks the saved ledger
+and reflog. A partial transfer requires inspection and cannot start over in
+the same directory. The identities are local mocks under one account. This
+drill grants no operational authority and never updates a remote branch.
+
+For a separately reviewed listener report use `python -IB -m
+ozagia.integrations.ozma.overview_transfer --transfer ROOT BUNDLE_DIR REPORT
+SHA256 CONTROLS LOCK`. The original checkout must still be clean at the
+rehearsed base. The report must include the matching private integration.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one
