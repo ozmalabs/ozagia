@@ -27,7 +27,7 @@ def environment(*, reader=False):
 
 def run(args, argv, *, claimed=None, before_release=None):
     require(args.private_merge and args.web_subject and args.interaction and args.extend_history)
-    candidate, captures, evidence, branch, plan = args.web_subject
+    candidate, captures, evidence, branch, plan = args.decoded_snapshot or args.web_subject
     request = args.folder / 'request.json'
     dirs = {d: d.lstat() for d in (args.controls, args.controls.parent, args.folder, args.folder.parent,
                                   args.source, args.sdk, Path(captures), Path(candidate))}
@@ -56,6 +56,11 @@ def run(args, argv, *, claimed=None, before_release=None):
         expected = {k: str(v) for k, v in vars(args).items()}
         for key in ('interaction', 'web_subject', 'extend_history'):
             expected[key] = list(getattr(args, key))
+        if args.decoded_snapshot:
+            expected['decoded_snapshot'] = list(args.decoded_snapshot)
+            reader.append('--snapshot-reader')
+        else:
+            expected.pop('decoded_snapshot')
         expected['profile'] = digest(Path(catalog_follow.__file__).read_text())
         if os.path.lexists(request):
             require(parse(load(request)) == expected)

@@ -308,7 +308,7 @@ def test_reviewed_delivery(tmp_path,monkeypatch,mode):
 
 
 @pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
-@pytest.mark.parametrize('mode',['idle','transition','paused','expired','unlocked','wrong_tip','changed','busy','timeout'])
+@pytest.mark.parametrize('mode',['idle','transition','paused','expired','unlocked','wrong_tip','changed','busy','timeout','next'])
 def test_await_watcher_publication(tmp_path,monkeypatch,mode):
     import fcntl
     import os
@@ -325,6 +325,9 @@ def test_await_watcher_publication(tmp_path,monkeypatch,mode):
     monkeypatch.setattr(sdk_tip,'tracking',lambda _:tip)
     status=controls/'event-status.json'
     def pair(path):
+        if mode=='next' and not (controls/'published').exists():
+            (controls/'published').touch()
+            return dict(sdk_tip=dict(tracking='c'*40)),{}
         if mode=='changed':
             status.write_text('{}')
         return dict(pins=dict(runtime=runtime),snapshot='s',sdk_tip=dict(tracking=('c' if mode=='wrong_tip' else 'b')*40)),{}
@@ -352,8 +355,9 @@ def test_await_watcher_publication(tmp_path,monkeypatch,mode):
                 return raw
             monkeypatch.setattr(event,'load',load)
         def run():
-            return event.await_publication(controls,reserve,runtime,timeout=.3 if mode=='timeout' else 5)
-        if mode in ('idle','transition'):
+            return event.await_publication(controls,reserve,runtime,timeout=.3 if mode=='timeout' else 5,
+                                           expected_revision='b'*40 if mode=='next' else None)
+        if mode in ('idle','transition','next'):
             result=run()
             assert result['watcher']==os.getpid() and result['revision']=='b'*40
             assert not result['dispatch_authorized'] and not list(reserve.iterdir())

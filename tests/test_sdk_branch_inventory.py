@@ -3,6 +3,30 @@ import pytest
 from ozagia.integrations.ozma import sdk_branch_inventory as branch
 
 
+@pytest.mark.parametrize('fault', ['none', 'merge', 'parent', 'tree', 'files'])
+def test_snapshot_provider_requires_exact_merge(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma import sdk_os, sdk_premerge
+    rev = '1b2a03ff7bb1cbb579761e2cf21c21a42157cf26'
+    base = 'c0c8636cd927a49347de0bc691f25a369d14a201'
+    tree = 'a76a4ac44c07f49d8744c309706c71b333cb05b5'
+    head = '4476d531bc751d4cc18937d6592dc0d2bdc76a9d'
+    paths = sdk_premerge.reviewed_paths(base, head, tree, 'decoded-snapshot')
+    with pytest.raises(PermissionError):
+        sdk_premerge.reviewed_paths(base, head, tree, 'web-subject')
+    row = [rev, base, tree]
+    if fault in ('merge', 'parent', 'tree'):
+        row[['merge', 'parent', 'tree'].index(fault)] = '0' * 40
+    if fault == 'files':
+        paths += b'other\0'
+    monkeypatch.setattr(sdk_os.leases.delivery, 'original', lambda path, cmd, *args:
+                        ' '.join(row).encode() if cmd == 'show' else paths)
+    if fault == 'none':
+        assert sdk_os.provider_archive(tmp_path, rev) == sdk_os.CURSOR_ARCHIVE
+    else:
+        with pytest.raises(PermissionError):
+            sdk_os.provider_archive(tmp_path, rev)
+
+
 def test_web_subject_profile_is_separate():
     from ozagia.integrations.ozma.sdk_premerge import reviewed_paths
     pins = ('1052cb7241d7934eb8a0612f1c85417f9ffd4aac', 'da66098f46f1144d684844269a2c2fc3c39daac1',

@@ -15,12 +15,19 @@ from .sdk_branch_inventory import inventory
 from .sdk_premerge import reviewed_paths
 
 
-def successor(prior, result, *, web=False):
+def successor(prior, result, *, web=False, snapshot=False):
     """Join C2 to the exact storage predecessor, keeping their CI receipts distinct."""
-    if web:
+    if snapshot:
+        require(web and prior['task'] == 'web-subject')
+        previous = prior['predecessor']
+        require(previous['task'] == 'C2')
+        for row in (prior, previous):
+            require(set(row['main']['runs'] + row['branch']['runs']).isdisjoint(
+                result['main']['runs'] + result['branch']['runs']))
+    elif web:
         require(prior['task'] == 'C2' and set(prior['main']['runs'] + prior['branch']['runs']).isdisjoint(
             result['main']['runs'] + result['branch']['runs']))
-    require(result['task'] == ('web-subject' if web else 'C2') and result['status'] == prior['status'] == 'matched'
+    require(result['task'] == ('decoded-snapshot' if snapshot else 'web-subject' if web else 'C2') and result['status'] == prior['status'] == 'matched'
             and result['base'] == prior['merged'] and result['vacant'] is prior['vacant'] is True
             and result['branch']['revision'] == result['head'] and result['main']['revision'] == result['merged']
             and result['main']['verified'] is True and result['approval'] is result['acceptance'] is None
@@ -28,27 +35,41 @@ def successor(prior, result, *, web=False):
     return dict(result, predecessor=prior, history=prior['history'])
 
 
-def reopen(sdk, comparison, inputs, guard, web_inputs=None):
+def reopen(sdk, comparison, inputs, guard, web_inputs=None, snapshot_inputs=None):
     candidate, captures, evidence_pin, branch_pin, plan_pin = inputs
     result = compare(sdk, Path(candidate), Path(captures), evidence_pin, branch_pin, plan_pin, guard)
-    interaction = comparison['predecessor'] if web_inputs else comparison
+    require(not snapshot_inputs or web_inputs)
+    latest = comparison['predecessor'] if snapshot_inputs else comparison
+    interaction = latest['predecessor'] if web_inputs else latest
     require(successor(interaction['predecessor'], result) == interaction)
     if web_inputs:
         candidate, captures, evidence_pin, branch_pin, plan_pin = web_inputs
         web = compare(sdk, Path(candidate), Path(captures), evidence_pin, branch_pin, plan_pin, guard, web=True)
-        require(successor(interaction, web, web=True) == comparison)
+        require(successor(interaction, web, web=True) == latest)
+    if snapshot_inputs:
+        candidate, captures, evidence_pin, branch_pin, plan_pin = snapshot_inputs
+        snapshot = compare(sdk, Path(candidate), Path(captures), evidence_pin, branch_pin, plan_pin,
+                           guard, web=True, snapshot=True)
+        require(successor(latest, snapshot, web=True, snapshot=True) == comparison)
     return interaction['predecessor']
 
 
-def validate(proofs, pr, merged, *, web=False):
+def validate(proofs, pr, merged, *, web=False, snapshot=False):
     writer, review, final = (p['value'] for p in proofs)
-    branch = 'dev/web-subject-comparison' if web else 'dev/native-interaction-replay'
+    require(not snapshot or web)
+    branch = ('dev/decoded-snapshot-subject' if snapshot else 'dev/web-subject-comparison'
+              if web else 'dev/native-interaction-replay')
     require(pr['state'] == 'MERGED' and pr['isCrossRepository'] is False and pr['baseRefName'] == 'main'
             and pr['mergeCommit']['oid'] == merged and pr['headRefOid'] == final
             and pr['baseRefOid'] == writer['base'] and pr['headRefName'] == branch)
     require(writer['tree'] == review['tree'] and writer['pid'] != review['pid']
             and review['approval'] is None)
-    if web:
+    if snapshot:
+        require(pr['number'] == 75 and review['passed'] == 6 and review['cases'] == 32 and review['rejected'] == 16
+                and review['matrix'] == '01831583fa9a570b59bc6786e59131431f1479ebc51df992f83ca411d8c7cb06'
+                and review['mutation'] == ['rendered_console_snapshots', 'route_distinguishes_snapshots_from_control_frames',
+                                            'route_uses_configured_subject_inside_frame_only'])
+    elif web:
         require(pr['number'] == 74 and review['passed'] == 4 and review['cases'] == 32 and review['rejected'] == 16
                 and review['matrix'] == '01831583fa9a570b59bc6786e59131431f1479ebc51df992f83ca411d8c7cb06'
                 and review['mutation'] == ['inspect_and_snapshot_match_only_the_requested_run',
@@ -56,12 +77,12 @@ def validate(proofs, pr, merged, *, web=False):
     else:
         require(review['passed'] == 7 and review['cases'] == 43 and review['rejected'] == 24 and review['matrix'] ==
                 '75bd0f927a5e73d61fb592a4286599d5750770ab62296433a9a319cc2d189457')
-    paths = reviewed_paths(writer['base'], final, writer['tree'], 'web-subject' if web else True)
+    paths = reviewed_paths(writer['base'], final, writer['tree'], 'decoded-snapshot' if snapshot else 'web-subject' if web else True)
     require(sorted(writer['files']) == paths.decode().split('\0')[:-1])
     return paths
 
 
-def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *, web=False):
+def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *, web=False, snapshot=False):
     candidate = folder / ('detached' if web else 'sdk')
     dirs = (root, root / '.git', folder, candidate, captures)
     identities = {d: d.lstat() for d in dirs}
@@ -105,7 +126,7 @@ def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *
             and capture['approval'] is capture['acceptance'] is None and capture['dispatch_authorized'] is False
             and capture['run_file'] == plan['capture'] + '-runs.json')
     pr = capture['pr']
-    paths = validate(proofs, pr, merged, web=web)
+    paths = validate(proofs, pr, merged, web=web, snapshot=snapshot)
     base, head, tree = pr['baseRefOid'], pr['headRefOid'], proofs[0]['value']['tree']
     for repo, revision in ((root, head), (root, merged), (candidate, head)):
         stable()
@@ -123,7 +144,7 @@ def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *
             and set(main['runs']).isdisjoint(branch['runs']))
     stable()
     details = dict(comparisons=32, rejected=16, mutation=proofs[1]['value']['mutation']) if web else dict(traces=43, rejected=24)
-    return dict(status='matched', task='web-subject' if web else 'C2', base=base, head=head, tree=tree, merged=merged,
+    return dict(status='matched', task='decoded-snapshot' if snapshot else 'web-subject' if web else 'C2', base=base, head=head, tree=tree, merged=merged,
                 branch=branch, main=main, matrix=proofs[1]['value']['matrix'], **details,
                 provider='local-mock', transitions=6, vacant=True, live_handover=False, approval=None,
                 acceptance=None, dispatch_authorized=False)

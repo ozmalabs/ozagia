@@ -3,13 +3,15 @@ from ozagia.integrations.ozma.delivery_intake import validate
 
 
 @pytest.mark.parametrize('fault', ['none', 'pause', 'wrong', 'changed', 'occupied', 'restart'])
-def test_confirm_once(tmp_path, monkeypatch, fault):
+@pytest.mark.parametrize('snapshot', [False, True])
+def test_confirm_once(tmp_path, monkeypatch, fault, snapshot):
     from types import SimpleNamespace
     from ozagia.integrations.ozma import delivery_intake as intake, sdk_premerge, sdk_events
     import shutil
     if not all(shutil.which(n) for n in ('inotifywait', 'setpriv')):
         pytest.skip('requires Linux watcher tools')
     args = SimpleNamespace(lock=tmp_path / 'capacity', branch_pin='branch', plan_pin='plan', evidence_pin='candidate')
+    args.snapshot_reader = snapshot
     args.lock.touch()
     for field in ('captures', 'candidate', 'sdk', 'controls'):
         path = tmp_path / field
@@ -26,7 +28,7 @@ def test_confirm_once(tmp_path, monkeypatch, fault):
         return 9 if fault == 'wrong' else calls[-1]
 
     def compare(*a, **kw):
-        assert kw['web'] is True
+        assert kw['web'] is True and kw['snapshot'] is snapshot
         return dict(row, changed=True) if fault == 'changed' and calls else row
 
     monkeypatch.setattr(sdk_premerge, 'github', github)
