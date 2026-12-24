@@ -330,7 +330,17 @@ def recover_inventory(checkout,sdk,folder,controls,report,pin,lock,coordinates):
         if parent not in work.results:
             work.execute()
         require(parent in work.results)
-        local=follow(work,parent,revision,current,checkout,expected=HANDOFF_REVISION)
+        selections=prior_selections(output,recovery)
+        require(selections[parent]==1 and sum(selections.values())<=2)
+        if len(selections)==2:
+            replacement,=set(selections)-{parent}
+            saved=read_record(work.folder,replacement,recovery)
+            require(work.history.check(replacement,saved,readonly=True)==saved)
+            require(saved['scope']['kind']=='sdk-os-lease-check' and saved['scope']['project']=='ozmaos'
+                    and saved['scope']['parents']=={parent:digest(work.results[parent])})
+            local=dict(saved['result'],record=replacement,reused=True,interrupted=[])
+        else:
+            local=follow(work,parent,revision,current,checkout,expected=HANDOFF_REVISION)
         require(local['status']=='passed' and local['tests']==sorted(TESTS+HANDOFF_TESTS))
         current()
         runs={}
@@ -340,3 +350,58 @@ def recover_inventory(checkout,sdk,folder,controls,report,pin,lock,coordinates):
         current()
         return dict(original=key,source=pin,merge=data['merge'],local=local,runs=runs,
                     approval=None,acceptance=None,dispatch_authorized=False,live_handover=False)
+
+
+
+def reconcile_inventory(merged,receipt):
+    """Keep the original hold visible while replacing only the verified OS checks."""
+    dependent=merged['dependents']
+    checks=dependent['checks']
+    prior=checks['ozmaos']
+    missing_inventory(prior,checks['revision'])
+    require(merged['integration']=='matched' and merged['merge']==receipt['merge']==dependent['merge']
+            and prior['record']==receipt['original'] and receipt['dispatch_authorized'] is False
+            and receipt['approval'] is None and receipt['acceptance'] is None)
+    local=receipt['local']
+    require(local['record']!=prior['record'] and local['status']=='passed'
+            and local['revision']==prior['revision'] and local['sdk_revision']==checks['revision']
+            and local['archive']==prior['archive'] and local['host_lease'] is None
+            and local['tests']==sorted(TESTS+HANDOFF_TESTS) and not local['interrupted']
+            and local['dispatch_authorized'] is False and local['acceptance'] is None)
+    holds=dict(dependent['holds'])
+    require(holds.pop('ozmaos')['status']=='held')
+    runs=dict(checks['os_runs'])
+    require(set(receipt['runs'])==set(runs) and set(runs)<= {'push','pull_request'})
+    for kind,row in receipt['runs'].items():
+        require(row['revision']==HANDOFF_REVISION and row['event']==kind
+                and row['dispatch_authorized'] is False and row['approval'] is None
+                and row['acceptance'] is None and type(row['verified']) is bool)
+        require(runs[kind]['status']=='held' and holds['os_'+kind]['status']=='held')
+        if row['verified']:
+            require(not row['held_jobs'])
+            del holds['os_'+kind]
+        runs[kind]=dict(row,status='passed' if row['verified'] else 'held')
+    return dict(merged,dependents=dict(dependent,status='held' if holds else 'passed',holds=holds,
+                checks=dict(checks,ozmaos=local,os_runs=runs),os_recovery=dict(
+                    source=receipt['source'],original=prior,replacement=local['record'])))
+
+
+if __name__=='__main__':
+    import argparse
+    import json
+    import sys
+    from .sdk_self_check import pinned_report
+    from ozagia.core.consumer_intake import parse
+    parser=argparse.ArgumentParser(description=recover_inventory.__doc__)
+    for name in ('checkout','sdk','folder','controls','report','pin','lock'):
+        parser.add_argument(name)
+    parser.add_argument('--os-ci',action='append',nargs=4,default=[],dest='coordinates')
+    args=parser.parse_args()
+    require(sys.flags.isolated and sys.flags.dont_write_bytecode)
+    def active():
+        require(not any(os.path.lexists(Path(d)/n) for d in (args.checkout,args.sdk,args.controls)
+                        for n in ('STOP','PAUSE')))
+    raw,stable=pinned_report(Path(args.report),args.pin,active)
+    recovery=recover_inventory(**vars(args))
+    stable()
+    print(json.dumps(reconcile_inventory(parse(raw),recovery),sort_keys=True))
