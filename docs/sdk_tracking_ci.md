@@ -847,3 +847,13 @@ without a gateway credential, a hosted request or a writer. A different
 work directory for the same reservation is refused. An interrupted request
 without a completion record stays held, including after a lost response.
 This same-account ledger is local to the configured directory.
+
+
+For private work combine `--operation-dir` and `--prepare-next` with
+`--follow-review` pointing to a third private sibling directory. The
+completion record covers only the private comparison. It is installed
+before announcing the candidate. If the supervisor stops during review,
+repeat the identical command without the gateway credential. The supervisor
+rechecks the private result and resumes waiting for the separate review;
+it cannot repeat implementation. A returned `held` is still a hold. The
+published successor is compared anew on each readback.

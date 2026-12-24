@@ -218,7 +218,8 @@ def durable_run(args):
     import re
 
     require(args.on_publication and args.initialize and args.reviewed_history and not args.completed_pin)
-    require(not (args.prepare_next or args.reconcile_sdk or args.follow_review or args.plan or args.pin
+    require(bool(args.prepare_next)==bool(args.follow_review))
+    require(not (args.reconcile_sdk or args.plan or args.pin
                  or args.capture_merged) and args.capture_dir)
     state=Path(args.state).absolute()
     ledger=Path(args.operation_dir).absolute()
@@ -238,6 +239,11 @@ def durable_run(args):
     check()
     identity=digest(dict(runtime=args.on_publication,history=args.reviewed_history[2],
                          revision=args.revision,base=args.base,state=str(state),os_ci=args.os_ci))
+    if args.prepare_next:
+        inbox=Path(args.follow_review).absolute()
+        require(inbox.parent==work.parent and inbox not in (work,ledger) and inbox.resolve(strict=True)==inbox)
+        require(inbox.is_dir() and inbox.stat().st_uid==os.geteuid() and not inbox.stat().st_mode&0o077)
+        identity=digest(['private',identity])
     request=json.dumps(vars(args),sort_keys=True,allow_nan=False).encode()
     start=identity+'.request.json'
     finish=identity+'.completed.json'
@@ -248,14 +254,27 @@ def durable_run(args):
             require(not os.path.lexists(ledger/finish) and not any(work.iterdir()))
             retain(ledger,start,request,check)
             prior=stamp(ledger/start)
+            def record(summary,pin):
+                check()
+                require(stamp(ledger/start)==prior and load(ledger/start)==request)
+                raw=load(Path(args.output)/'comparison.json')
+                require(raw==json.dumps(summary,sort_keys=True).encode() and pin==sha256(raw).hexdigest())
+                require(summary['status']==('review_required' if args.prepare_next else 'matched'))
+                if args.prepare_next:
+                    require(summary['sdk'] is None and summary['sdk_capture'] is None)
+                receipt=dict(operation=identity,request=sha256(request).hexdigest(),completed=pin,
+                             review=args.pin,plan=args.plan)
+                retain(ledger,finish,json.dumps(receipt,sort_keys=True).encode(),check)
+            if args.prepare_next:
+                args.record_private=record
             result=run(args)
             check()
-            require(result['status']=='matched' and stamp(ledger/start)==prior and load(ledger/start)==request)
-            raw=load(Path(args.output)/'comparison.json')
-            require(raw==json.dumps(result,sort_keys=True).encode())
-            receipt=dict(operation=identity,request=sha256(request).hexdigest(),completed=sha256(raw).hexdigest(),
-                         review=args.pin,plan=args.plan)
-            retain(ledger,finish,json.dumps(receipt,sort_keys=True).encode(),check)
+            if not args.prepare_next:
+                record(result,sha256(json.dumps(result,sort_keys=True).encode()).hexdigest())
+            receipt=parse(load(ledger/finish))
+            require(receipt['operation']==identity and receipt['request']==sha256(request).hexdigest())
+            if args.prepare_next:
+                require(receipt['completed']==args.completed_pin)
             return dict(result,operation=identity,completed_pin=receipt['completed'])
         require(load(ledger/start)==request)
         saved=stamp(ledger/finish)
@@ -279,7 +298,10 @@ def durable_run(args):
         check()
         result=run(args)
         check()
-        require(result['reused'] is True and result['status']=='matched')
+        if args.prepare_next:
+            require(result['status'] in ('matched','held') and args.completed_pin==receipt['completed'])
+        else:
+            require(result['reused'] is True and result['status']=='matched')
         require(stamp(ledger/start)==prior and stamp(ledger/finish)==saved)
         return dict(result,operation=identity,completed_pin=args.completed_pin)
 
@@ -338,6 +360,9 @@ def run(args):
             require(all(stamp(path)==prior for path,prior in locked.items()))
             require(not any(os.path.lexists(d/n) for d in (directory,controls.parent,root/'.ozagia') for n in ('STOP','PAUSE')))
         check()
+        if getattr(args,'record_private',None):
+            args.record_private(summary,pin)
+            check()
         print(json.dumps(dict(summary,completed_pin=pin),sort_keys=True),flush=True)
         args.reconcile_sdk=wait_review(directory,summary['candidate'],check,watch=(controls,controls.parent,root,root/'.ozagia',folder))
         plan,review_pin=args.reconcile_sdk
