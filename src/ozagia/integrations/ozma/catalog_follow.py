@@ -54,6 +54,13 @@ def run(args):
     paths = (folder, args.controls, args.controls.parent, sdk, args.source, args.candidate, args.history.parent.parent)
     identities = {d: d.lstat() for d in paths}
     request = {k: str(v) for k, v in vars(args).items()}
+    require(not args.gateway_packet or args.private_merge)
+    if args.extend_history:
+        require(args.web_subject and all(Path(args.extend_history[i]).is_absolute() for i in (0, 2, 4)))
+        require(all(re.fullmatch('[a-f0-9]{64}', args.extend_history[i]) for i in (1, 3)))
+        request['extend_history'] = list(args.extend_history)
+    else:
+        request.pop('extend_history')
     if args.web_subject:
         require(args.interaction and all(Path(p).is_absolute() for p in args.web_subject[:2]))
         require(all(re.fullmatch('[a-f0-9]{64}', pin) for pin in args.web_subject[2:]))
@@ -90,6 +97,9 @@ def run(args):
         identities[maintenance] = maintenance.lstat()
         current()
         require(load(folder / 'request.json') == encode(request))
+        if args.extend_history:
+            from .delivery_intake import prepare
+            prepare(args, current)
         receipt = catalog_cursor.reconcile(sdk, args.candidate, args.history, args.history_pin,
                                            args.evidence_pin, args.controls, args.lock)
         if args.interaction:
@@ -153,19 +163,29 @@ def run(args):
                                   route=args.route)
                 stable()
                 summary = dict(summary, private_merge=local)
+            if args.gateway_packet:
+                from . import delivery_products
+                products = delivery_products.follow(args, check, local, stable)
+                summary = dict(summary, products=products)
         return dict(summary, event=event_pin, audit=check, comparison=pin)
 
 
-if __name__ == '__main__':
+def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('folder', 'sdk', 'candidate', 'history', 'source', 'controls', 'lock', 'controller', 'system', 'packages'):
         parser.add_argument('--' + name, type=lambda value: Path(value).absolute(), required=True)
     parser.add_argument('--route', type=lambda value: Path(value).absolute())
+    parser.add_argument('--gateway-packet', type=lambda value: Path(value).absolute())
     parser.add_argument('--private-merge', action='store_true', help='test a two-parent integration locally without publication')
     parser.add_argument('--interaction', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
     parser.add_argument('--web-subject', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
+    parser.add_argument('--extend-history', nargs=5, metavar=('MANIFEST', 'PIN', 'PROPOSED', 'REVIEW_PIN', 'BRANCH'))
     for name in ('revision', 'base', 'history-pin', 'evidence-pin'):
         parser.add_argument('--' + name, required=True)
-    result = run(parser.parse_args())
+    return parser.parse_args()
+
+
+if __name__ == '__main__':
+    result = run(arguments())
     print(json.dumps(result), flush=True)
     raise SystemExit(2 if result['status'] == 'held' else 0)
