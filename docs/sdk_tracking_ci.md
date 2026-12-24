@@ -527,6 +527,17 @@ or staged receipt directory cannot select the active portfolio.
 
 ## Historical storage deliveries
 
+For a combined local run and a complete restart, use `python -IB -m
+ozagia.integrations.ozma.portfolio_replay FIRST SHA256 REPLAY SHA256 CONTROLS`
+under the shared capacity lock. Supply the original listener reports, including
+all eight ranked comparisons, the SDK candidate and coordinator, media, OS
+push and private overview transfer. When both reports match but lack the
+portfolio publication, add `--returned REPORT SHA256` from a later replay.
+Only the missing hosted comparison and coordinator readback can change.
+This validates retained reports. Verify the actual Git refs and journal
+separately; no OS pull request, task acceptance or operational handover is
+implied.
+
 Run `python -IB -m ozagia.integrations.ozma.sdk_history_check SDK MANIFEST PIN`
 to reopen up to 32 contiguous single-parent storage changes without moving
 HEAD or contacting a provider. Independently check the GitHub PR metadata,
