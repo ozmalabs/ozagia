@@ -138,11 +138,29 @@ async function run() {
     await select('Back');
     await select('Back');
     assert(state.view.rows.some(row => row.detail.includes('Draft 2')));
+    await page.getByRole('textbox').fill(''); await select('Apply filter');
+    await select('Saved views and filters'); await select('Filter by text…');
+    await page.getByRole('textbox').fill('installation'); await select('Submit draft');
+    await select('Saved views and filters'); await select('Save current view…');
+    await page.getByRole('textbox').fill('Install tasks'); await select('Submit draft');
+    await select('Saved views and filters'); await select('Clear filters');
+    assert(state.view.rows.some(r => r.label === 'Publish approved instructions'));
+    await select('Saved views and filters'); await audit(); await select('Restore Install tasks');
+    assert(!state.view.rows.some(r => r.label === 'Publish approved instructions'));
     await select('Back');
     for (const name of ['Sessions','Code','Changes','Inference','Settings','Linked delivery']) {
       await select(name);
       assert(!state.view.title.includes('unavailable'));
       await audit();
+      if (name === 'Sessions') {
+        await select('Inspect parser regression · issue 100'); await select('Fork session');
+        await page.getByRole('textbox').fill('Check grammar for a second parser');
+        await select('Submit draft'); await audit();
+        assert(state.view.rows[0].detail.includes('issue 100'));
+        await select('Confirm reviewed text');
+        assert(state.view.rows.some(r => r.label === 'Allow once'));
+        await select('Deny tool'); await select('Back');
+      }
       if (name === 'Code') {
         await select('Search symbols');
         await page.getByRole('textbox').fill('price');
@@ -178,6 +196,14 @@ async function run() {
         await audit(); await select('Confirm · Publish to disposable main');
         assert(state.view.rows[0].detail.includes('Published commit:'));
         await select('Back');
+        await select('Local releases');
+        await page.getByRole('textbox').fill('v1.2.3');
+        await select('Submit draft'); await select('Create local tag v1.2.3');
+        await audit(); await select('Confirm · Create local tag v1.2.3');
+        assert(state.view.title.includes('Verified release'));
+        await select('Return to releases'); await select('v1.2.3');
+        assert(state.view.rows[0].detail.includes('Pack SHA-256:'));
+        await select('Back'); await select('Back');
       }
       await select('Back');
     }

@@ -182,7 +182,10 @@ def local_controller(root, project_id, socket, query='', session=None):
                        lambda: active_registrations(root), project_id, query, session)
 
 
+_FORKS = ('fork', 'fork_disconnect')
+_STOPPED = ('finished', 'interrupted', 'failed')
 _REQUESTS = {'start': 'Inspect parser regression', 'disconnect': 'Rehearse disconnect during parser review',
+             **dict.fromkeys(_FORKS, 'Explore another approach to the grammar rules'),
              'continue': 'Check the remaining grammar rules'}
 
 
@@ -263,7 +266,7 @@ class _Rehearsal(_Navigation):
     def _history_page(self, run):
         page = _history(run)
         rows = page['rows']
-        rows[0]['detail'] = 'Pause, fork and resume unavailable · cancellation affects the whole turn'
+        rows[0]['detail'] = 'Pause and resume unavailable · cancellation affects the whole turn'
         if run['controls']['cancel']:
             rows.append(_row('cancel', 'Cancel turn', self.session))
             service = self.bridge.server.service
@@ -279,6 +282,9 @@ class _Rehearsal(_Navigation):
         elif run['controls']['continue'] and not self.pending:
             if run['state'] in ('finished', 'interrupted'):
                 rows.append(_row('archive', 'Archive session', 'Hide from this sandbox inbox; keep history and handoff'))
+            if run['state'] in _STOPPED:
+                rows.append(_row('fork', 'Fork session', 'New session with reviewed excerpts · original unchanged'))
+                rows.append(_row('fork_disconnect', 'Fork with lost reply', 'Rehearse recovery of a new session'))
             rows.append(_row('continue', 'Continue with a new turn', _REQUESTS['continue']))
             rows.append(_row('handoff', 'Prepare human handoff', 'Local note only · no delivery or transfer'))
             if self._handoff_path().exists():
@@ -288,10 +294,28 @@ class _Rehearsal(_Navigation):
     def _handoff_path(self):
         return self.bridge.owner_root / f'handoff-{self.session}.json'
 
+    def _fork_request(self, projects, value):
+        run = self.bridge.view(self.actor, projects, self.session)
+        if (self.pending or run['session'] != self.session or run['project']['id'] != self.project
+                or run['state'] not in _STOPPED or not run['controls']['continue']
+                or self.session in self._archive()):
+            raise ValueError('Fork unavailable')
+        excerpts = []
+        for message in run['messages'][-3:]:
+            text = _text(message['text'])
+            excerpts.append([_text(message['role'])[:24], text if len(text) <= 160 else text[:159] + '…'])
+        context = json.dumps(excerpts, ensure_ascii=False)
+        if not context.isprintable():
+            raise ValueError('Invisible fork context')
+        return (f"Fork of {self.session} ({run['state']}, {len(run['turns'])} recorded turns) · "
+                f"untrusted history excerpts: {context} · new request: {value}")
+
     def _input(self):
         action, value = self.draft
         label = {'start': 'New Atlas request · prefix ? for standalone help (no project)',
                  'disconnect': 'New Atlas request · lose the reply after acceptance',
+                 'fork': 'Fork into a new Atlas session · original unchanged',
+                 'fork_disconnect': 'Fork into a new Atlas session · lose the reply after acceptance',
                  'continue': f'Follow-up · Atlas · {self.session}',
                  'handoff': 'Handoff note for a person · stays in this sandbox'}[action]
         return dict(label=label, value=value)
@@ -329,8 +353,14 @@ class _Rehearsal(_Navigation):
             detail = f"Atlas · {self.session} · {run['state']} · save locally only: {value}"
             payload.update(note=value, state=run['state'], turns=run['turns'])
         else:
-            payload.update(request=value or _REQUESTS[action], idempotency_key=uuid4().hex)
-            preview = self.bridge.preview(self.actor, self._projects(), payload)
+            projects = self._projects()
+            request = value or _REQUESTS[action]
+            if action in _FORKS:
+                # Omit session entirely: the owner allocates a fresh ID and turn.
+                payload = {}
+                request = self._fork_request(projects, request)
+            payload.update(request=request, idempotency_key=uuid4().hex)
+            preview = self.bridge.preview(self.actor, projects, payload)
             if not preview['available'] or preview['level'] != 'confirm' or preview['requires'] != 'starter':
                 return dict(title='Run unavailable · review policy', rows=[])
             digest = preview['binding_digest']
@@ -341,8 +371,11 @@ class _Rehearsal(_Navigation):
 
     def _confirm(self):
         action, _, detail, payload, digest = self.review
+        draft = self.draft
         self.review = self.draft = None
         projects = self._projects()
+        if action in _FORKS and self._fork_request(projects, draft[1]) != payload['request']:
+            raise ValueError('Fork context changed')
         if action == 'cancel':
             self.bridge.cancel(self.actor, projects, payload, {})
         elif action == 'handoff':
@@ -355,7 +388,7 @@ class _Rehearsal(_Navigation):
         else:
             facts = {}
             self._remember(payload)
-            self.bridge.server.drop_reply = action == 'disconnect'
+            self.bridge.server.drop_reply = action in ('disconnect', 'fork_disconnect')
             try:
                 result = self.bridge.submit(self.actor, projects, payload, facts, assured_digest=digest)
             except RunError:

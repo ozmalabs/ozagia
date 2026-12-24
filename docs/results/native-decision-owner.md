@@ -49,19 +49,57 @@ writer was added. Public local inspection still uses its registration guard.
   intent, revision, decision and detail. A missing or mismatched record, lost
   authorization or unavailable journal leaves the result unknown. Check
   journal again only reads. No retry occurs, even after reopening the view.
-- The operation key is held in memory. This drill does not establish durable
-  recovery across host restart, distributed fencing, or atomic revocation
-  through append. The console retains its own authorization and concurrency
-  semantics. Keep this integration confined to disposable state.
+
+## Restart drill
+
+Before the POST, the owner exclusively creates `native-decision-owner.v1`
+beside the registered outcome journal, then syncs the file and directory.
+This consumes **one submission per disposable outcome store**, including
+across competing owners, other principals and process restarts. The marker
+stays in place even after verification. A crash before the POST may therefore
+leave an unknown outcome indefinitely. Never delete the marker to retry.
+
+After losing the host, reopen the same registration and registry and sign in
+again with the original issuer and subject. In the fixture, use `sign_in`
+directly: `_signed` grants access again and changes the registry revision.
+
+```python
+cookies, _, _ = host.sign_in(site, idp)
+recovered = DecisionOwner(site, 'proj', cookies[host.console.SESSION_COOKIE])
+receipt = recovered.readback()  # exact record ID or None
+view = recovered().view()      # Check journal again is the only recovery action
+```
+
+The mode-0600 marker contains a schema, operation key, assurance policy
+version and SHA-256 digest. The digest binds the request (including assurance
+binding), gate record, registration paths, registry path and revision, exact
+OIDC identity and journal actor. Session cookies, CSRF values and review text
+stay out of the marker. Recovery reconstructs the request from the keyed
+decision and current gate and instructions. It checks the live session and
+approver access again before returning the receipt. A different principal,
+any registry revision change, stale binding, or malformed or unsafe marker
+prevents verification. Missing access can also prevent owner construction.
+
+Use trusted local POSIX state with exclusive creation and directory sync.
+The digest detects mismatches; it cannot protect against a local writer
+forging, removing or rolling back the marker. Missing state is indistinguishable
+from a new drill. This provides neither distributed fencing nor atomic
+revocation through append. Keep this integration confined to disposable state.
 
 ## Verification
 
 ```sh
-OZAGIA_NATIVE_TEST=1 xvfb-run -a .venv/bin/python -m pytest -q tests/test_native_decision_owner.py tests/test_native_projects_decisions.py tests/test_native_workspace.py
+OZAGIA_NATIVE_TEST=1 xvfb-run -a .venv/bin/python -m pytest -q -rs tests/test_native_decision_owner.py tests/test_native_projects_decisions.py tests/test_native_workspace.py tests/test_console_oidc.py
+OZAGIA_LIVE_LSP=1 .venv/bin/python -m pytest -q tests/test_native_workspace.py -k pyright
 .venv/bin/ruff check src/ozagia/native_decision_owner.py tests/test_native_decision_owner.py
 ```
 
-46 passed; the separate live Pyright test was skipped. Ruff passed. Coverage
-includes Qt keyboard activation, stale review, policy change, revocation and
-regrant, expired reauthentication, disarm, competing operator, dropped reply
-before and after append, and delayed readback after a temporary outage.
+144 passed in the Qt and OIDC run. The skipped live Pyright test passed
+separately. Ruff passed.
+
+The process test exits a spawned console and host immediately before sending
+or after the console commits, then uses another console and fresh sign-in on
+the same state. Recovery forbids POSTs and checks journal bytes. Other tests
+cover Qt keyboard activation, stale review, policy change, revocation and
+regrant, expired reauthentication, disarm, competing operators and owners,
+unsafe markers, sync failure, revision changes and temporary outages.

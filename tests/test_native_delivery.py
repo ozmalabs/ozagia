@@ -74,6 +74,17 @@ def test_linked_delivery(concurrent):
             assert commit in str(published)
             click(shell, 'Verify publication again')
             assert commit in str(click(shell, 'Confirm · Verify publication again'))
+            shell.back()
+            click(shell, 'Local releases')
+            assert 'Cannot preview' in shell.submit('main')['title']
+            shell.submit('v1.2.3')
+            click(shell, 'Create local tag v1.2.3')
+            click(shell, 'Cancel')
+            click(shell, 'Create local tag v1.2.3')
+            result = click(shell, 'Confirm · Create local tag v1.2.3')
+            assert 'Verified release' in result['title'] and commit in str(result)
+            shell.back()
+            assert 'Verified release' in click(shell, 'v1.2.3')['title']
 
 
 def test_expired_delivery_clears_context():

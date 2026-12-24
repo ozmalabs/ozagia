@@ -4,7 +4,7 @@
 
 Screens captured under Xvfb using synthetic data: [Home](../ui/preview/native-home.png) · [Board](../ui/preview/native-projects.png) · [Sessions](../ui/preview/native-sessions.png) · [Code graph](../ui/preview/native-code.png) · [Discussion](../ui/preview/native-changes.png) · [Inference](../ui/preview/native-inference.png) · [Settings](../ui/preview/native-settings.png).
 
-**Current:** [Fifth integration run](native-workspace-fifth.md) · [Linked delivery and release gates](native-workspace-fourth.md) · [Linked delivery screenshot](../ui/preview/native-delivery.png). [Third integration run](native-workspace-third.md) covers the individual sections. The delivery table below is historical.
+**Current:** [Sixth integration run](native-workspace-sixth.md) · [Search, routing comparison and comments](native-workspace-fifth.md) · [Linked delivery and release gates](native-workspace-fourth.md). [Third integration run](native-workspace-third.md) covers the individual sections. The delivery table below is historical.
 
 ## Run
 

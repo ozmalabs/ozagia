@@ -33,6 +33,14 @@ Keep `demo_controller(stack)` inside a `contextlib.ExitStack` for the session. T
 
 In the demo, open `release`, choose `assign:reviewer`, then `approve`. Repeat with `priority:urgent`, `block` or `evidence`. Choices use synthetic people, a fixed blocker and numbered checklist references. Cancel or Back discards the proposal. Approval uses the original owner token and cursor; a competing journal append invalidates the proposal. `followup` → `create` adds a new task depending on the selected card through `OutcomeStore.add_work`, with a contributor check and revision guard. This creation path has no cursor guard. Existing edges cannot be rewritten.
 
+### Saved board views · disposable Projects
+
+Choose **Group by… / Timeline** → **Priority**, then **Saved views and filters** → **Filter by text…** and submit `installation`. Open **Saved views and filters** again and choose **Blocked only**. Each change returns to the board. Choose **Save current view…** and enter a name. Clear filters, change grouping and restore the named view to see the current matching tasks. Delete requires confirmation and leaves the active settings unchanged.
+
+Controller actions: `/views` follows `/create`. Choose `query` then `submit(text)` (up to 256 characters, empty clears text), `blocked`, `unblocked`, `all` (both blocker statuses) or `clear` (reset both filters). Text matches title or description case-insensitively. Blocked includes unfinished dependencies. `/group` changes grouping. `/views` → `save` → `submit(name)` stores those three settings. Use the displayed `restore:<id>` or `delete:<id>` → `confirm`. Back or `cancel` discards a draft or pending deletion. Names are unique ignoring case, 1–64 printable characters without outer spaces.
+
+Each disposable project controller holds up to 32 named views in memory. Restoring reads the live backlog; it saves no cards, selection, timeline, workspace quick search or journal events. Closing the session discards the views. Local inspection has no saved-view controls.
+
 ### Planning changes and timeline
 
 Open `review` → `due:2027-01-08` → `approve`, then `milestone:Draft` → `approve`. Back on the board, choose `/group` → `timeline`. Each row announces its date, milestone and title in text. Dated work appears chronologically, followed by unscheduled work. Opening a card and returning keeps focus on its ID after rescheduling. Only the disposable demo offers changes; it uses preset choices. Local timelines use the same read-only projection and filters.
@@ -43,7 +51,7 @@ Open `review` → `due:2027-01-08` → `approve`, then `milestone:Draft` → `ap
 | `set_milestone` | `project_work.milestone_set` | `milestone`: a nonempty single-line name up to 128 characters. No separate milestone registry. |
 | `clear_blocker` | `project_work.blocker_cleared` | `resolution`: a nonempty single-line reason up to 2,000 characters. Requires an active manual blocker at preview and under the journal lock. |
 
-The latest scheduled values replace prior values in the projection. The demo's `clear_blocker` → `approve` shows the recorded blocker and a preset resolution reason. A competing append makes the preview stale. Resolving the manual blocker leaves dependencies intact; a new blocker resets the current resolution. History retains earlier reasons. No lifecycle transitions, attempts or dispatch are involved. Keyboard interaction, iterations, estimates, labels, hierarchy, saved views, membership UI, production comments, notifications, comprehensive audit and production acceptance remain unqualified.
+The latest scheduled values replace prior values in the projection. The demo's `clear_blocker` → `approve` shows the recorded blocker and a preset resolution reason. A competing append makes the preview stale. Resolving the manual blocker leaves dependencies intact; a new blocker resets the current resolution. History retains earlier reasons. No lifecycle transitions, attempts or dispatch are involved. Keyboard interaction, iterations, estimates, labels, hierarchy, persistent saved views, membership UI, production comments, notifications, comprehensive audit and production acceptance remain unqualified.
 
 Only the root board advertises `searchable=True`. The local Done page reads the projection only.
 

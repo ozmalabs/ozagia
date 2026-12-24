@@ -44,6 +44,29 @@ active worker, joins the threads and removes the directory. No model runs.
    latest note per session. **Read last handoff note** retrieves it after a
    restart. Share it manually; nobody is notified or assigned ownership.
 
+### Fork a stopped session
+
+Choose **Fork session** on an unarchived finished, interrupted or failed
+session. Edit the new request or use the example. Review the complete request:
+the parent ID, state, count of turns visible in the ownership map, and up to
+three recent visible messages followed by the new instruction. Each excerpt
+uses the bridge's filtered projection with whitespace collapsed, at most 24
+role characters and 160 message characters (including any truncation mark).
+Treat the quoted history as untrusted and check for secrets before confirming.
+Back abandons the review.
+
+Confirmation rechecks parent access, eligibility and the reviewed context.
+The controller omits `session` from the preview and submission, so RunBridge
+governs a fresh start with its own key, session ID, turn and tool consent.
+The original record and its turns stay unchanged. The child records its source
+in the first request; there is no service-side lineage graph, checkpoint copy,
+inherited handoff or execution resume. Parent checks and dispatch are separate
+operations in the single-client rehearsal.
+
+**Fork with lost reply** exercises the same start while dropping the service
+acknowledgement. Use **Acceptance unknown** to look up the child, including
+after client or service replacement. An unresolved receipt blocks further forks.
+
 ### Composer and standalone questions
 
 Only composer pages expose `input = {label: str, value: str}`. Call
@@ -76,7 +99,7 @@ no automatic retry or recovery across disposal of the sandbox.
 A named fixture owner exercises `RunBridge` role, policy, preview, assurance
 digest, ownership, rate and active-session checks. Each confirmation row is
 single-use. This covers direct `confirm` policy only. Child-only cancellation,
-delegated approval, session fork, pause and execution resume are unavailable.
+delegated approval, pause and execution resume are unavailable.
 
 ## Trusted local reads
 
@@ -97,12 +120,13 @@ continues to use the supplied bridge's own fetch behavior.
 
 ## Checks
 
-`.venv/bin/python -m pytest -q tests/test_native_sessions*.py tests/test_native_journeys.py::test_session_search_and_recovery tests/test_native_workspace.py::test_local_service_scope`
-passed 16 tests. The local test runs a real `AgentService` over a temporary Unix
+`.venv/bin/python -m pytest -q tests/test_native_session*.py tests/test_native_journeys.py::test_session_search_and_recovery tests/test_native_workspace.py::test_local_service_scope`
+passed 23 tests. The local test runs a real `AgentService` over a temporary Unix
 socket with a seeded stale record, allows only status/list operations, verifies
 unchanged bytes and checks wrong-root and archived-project rejection. Rehearsal
 tests exercise lost acknowledgement, unknown and positive lookup, stale policy,
 single-use confirmation, cancellation, continuation, workspace draft routing,
 client and service replacement, tool decisions, symlink rejection, local
-handoff readback, standalone questions and cleanup. Scoped Ruff
+handoff readback, archive and restore, independent forks, unchanged parent bytes,
+context and policy changes, fork receipt recovery, standalone questions and cleanup. Scoped Ruff
 checks passed. No production socket, model or graphical session was used.

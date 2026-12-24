@@ -2,6 +2,7 @@
 
 import contextlib
 import hashlib
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,6 +12,7 @@ from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_backlog import project_backlog
 from ozagia.core.project_registry import active_registrations, add_project
 from ozagia.human_acceptance import HumanAcceptance
+from ozagia.native_projects_views import SavedViews, Settings
 from ozagia.project_backlog import _safe
 from ozagia.project_work_owner import approve_project_work_change, preview_project_work_change
 
@@ -357,7 +359,9 @@ def _completion_drill(owner, card):
 class _Board:
     def __init__(self, root, project_id, group_by, query, blocked):
         self._root, self._project = root, project_id
-        self._group, self._query, self._blocked = group_by, query, blocked
+        self._settings = Settings(group_by, query, blocked)
+        self._views = None
+        self._created = None
         self._selected = self._focus = self._preview = None
         self._page = "board"
         self._origin = "board"
@@ -365,11 +369,19 @@ class _Board:
         self._acceptance = None
 
     def _read(self):
-        return _snapshot(self._root, self._project, self._group, self._query, self._blocked)
+        settings = self._settings
+        return _snapshot(self._root, self._project, settings.group, settings.query, settings.blocked)
+
+    def _view_menu(self):
+        if not self._demo or self._views.project != self._project:
+            raise ValueError('Saved views unavailable for this project')
+        return self._views
 
     def view(self) -> dict:
         board, cards, state = self._read()
         mode = "Disposable demo" if self._demo else "Read only"
+        if self._page == 'views':
+            return self._view_menu().page(self._settings)
         if self._page == "board":
             rows = board["rows"]
             for row in rows:
@@ -384,12 +396,17 @@ class _Board:
                 _row(
                     "/group",
                     "Group by… / Timeline",
-                    f"Current grouping: {self._group}",
+                    f"Current grouping: {self._settings.group}",
                     group="View",
                 )
             )
             if self._demo:
                 rows.append(_row('/create', 'New task', 'Enter a title for a task in the publish goal', group='View'))
+                rows.append(_row('/views', 'Saved views and filters', self._settings.describe(), group='View'))
+                if self._settings.query or self._settings.blocked is not None:
+                    board['title'] += ' · Filtered'
+                if self._created and self._created not in cards:
+                    board['title'] += ' · Task created outside this view. Clear filters to see it.'
             return {
                 **board,
                 "title": board["title"],
@@ -402,7 +419,7 @@ class _Board:
             return {
                 "title": "Group by",
                 "show_details": True,
-                "focus": self._group,
+                "focus": self._settings.group,
                 "rows": [
                     _row(key, key.capitalize(), "Keep filters and work IDs")
                     for key in (
@@ -575,6 +592,12 @@ class _Board:
         return {"title": title, "rows": rows, "show_details": True}
 
     def submit(self, value):
+        if self._page == 'views' and self._view_menu().pending in ('query', 'save'):
+            result = self._views.submit(value, self._settings)
+            if isinstance(result, str):
+                return dict(self.view(), title=result)
+            self._settings, self._page = result, 'board'
+            return self.view()
         if not self._demo or self._page not in ('input', 'create'):
             raise ValueError("No editable input")
         if (
@@ -614,8 +637,11 @@ class _Board:
         if row_id not in {r["id"] for r in self.view()["rows"]}:
             raise ValueError("Unknown or unavailable planning row")
         if self._page in ("board", "timeline"):
+            self._created = None
             if row_id == "/group":
                 self._page = "group"
+            elif row_id == '/views' and self._demo:
+                self._page = 'views'
             elif row_id == '/create' and self._demo:
                 self._input_cursor = self._read()[2].cursor
                 self._page = 'create'
@@ -623,11 +649,15 @@ class _Board:
                 self._origin = self._page
                 self._selected = self._focus = row_id
                 self._page = "card"
+        elif self._page == 'views':
+            settings = self._view_menu().open(row_id, self._settings)
+            if settings is not None:
+                self._settings, self._page = settings, 'board'
         elif self._page == "group":
             if row_id in ('timeline', 'summary'):
                 self._page = row_id
             else:
-                self._group, self._page = row_id, "board"
+                self._settings, self._page = replace(self._settings, group=row_id), 'board'
         elif self._page == "card":
             if row_id == 'reopen' and self._demo:
                 self._acceptance = self._acceptance.reopen()
@@ -685,6 +715,7 @@ class _Board:
                                     revision_hash=state.intent('publish').revision_hash,
                                     actor=f'oidc:{_EDITOR[1]}@{_EDITOR[0]}')
             self._focus, self._page = result['work_id'], 'board'
+            self._created = self._focus
         elif self._page == "followup" and row_id == "create" and self._demo:
             revision = self._preview
             self._preview, self._page = None, "card"
@@ -702,6 +733,7 @@ class _Board:
                 actor=f"oidc:{_EDITOR[1]}@{_EDITOR[0]}",
             )
             self._focus, self._page = result["work_id"], "board"
+            self._created = self._focus
         elif self._page == "preview" and row_id == "approve" and self._demo:
             proposal = self._preview
             self._preview, self._page = None, "card"
@@ -720,6 +752,8 @@ class _Board:
                 approval_token=token,
                 idempotency_key=f"demo-{token}",
             )
+            if self._settings.blocked is not None and self._selected not in self._read()[1]:
+                self._page = self._origin
         else:
             return self.back()
         return self.view()
@@ -728,7 +762,12 @@ class _Board:
         if self._page == "board":
             return None
         self._preview = None
-        if self._page == "card":
+        if self._page == 'views':
+            if self._view_menu().pending:
+                self._views.pending = None
+            else:
+                self._page = 'board'
+        elif self._page == "card":
             self._page = self._origin
         else:
             self._page = "board" if self._page in ("group", "timeline", 'summary', 'create', 'create-review') else "card"
@@ -765,4 +804,5 @@ def demo_controller(stack: contextlib.ExitStack):
     access.grant(board._root, *_APPROVER, "launch", "approver", actor="local-operator")
     board._acceptance = _demo_acceptance(board._root, seed=True)
     board._demo = True
+    board._views = SavedViews(board._project)
     return board

@@ -14,6 +14,7 @@ from .native_changes import Browser, Package, forge_controller
 from .native_code import _Controller as Explorer, index_texts
 from .native_forge import Client, initialize
 from .native_forge_publication import Publication, provision
+from .native_release import Releases
 from .native_inference import demo_view as route
 from .native_projects import local_controller as planning
 from .native_sessions import _Navigation
@@ -75,7 +76,7 @@ class Delivery:
     def client(self, actor):
         grants = {'ada': ('read', 'propose'), 'check': ('read', 'check'), 'bea': ('read', 'review', 'comment'),
                   'cy': ('read', 'review', 'comment'), 'integrator': ('read', 'integrate'),
-                  'publisher': ('read', 'publish')}
+                  'publisher': ('read', 'publish', 'release')}
         return Client(self.directory, actor, authorize=lambda who, op: op in grants.get(who, ()))
 
     def _verify(self):
@@ -139,6 +140,8 @@ class Delivery:
             rows.append(row('receipt', 'Verify integration receipt', receipt['point']))
             if self.expected:
                 rows.append(row('publication', 'Inspect Git publication', 'Disposable local main · no network'))
+                if self.publication and self.publication.result:
+                    rows.append(row('releases', 'Local releases', 'Create or verify a version tag on the published commit'))
         return dict(title='Atlas · Issue 42 · Linked delivery', rows=rows, show_details=True, focus=self.focus)
 
     def _decorate(self, page):
@@ -164,6 +167,8 @@ class Delivery:
             self.child = self._explorer()
             return self.view()
         if self.child:
+            if self.focus == 'releases' and key == 'return' and not self.child.version:
+                return self.back()
             return self._decorate(self.child.open(key))
         if self.page == 'receipt' and key == 'record':
             self.preview = receipt['point'], self.store.read_snapshot().cursor
@@ -197,6 +202,8 @@ class Delivery:
             from .native_changes import local_controller
             self.child = local_controller(self.child_stack, self.directory / (self.change + '.ozma'),
                                           at=self.head, base=self.base)
+        elif key == 'releases':
+            self.child = Releases(self.client('publisher'), self.publication.result)
         elif key == 'publication':
             if self.publication is None:
                 self.publication = Publication(self.client('publisher'), self.expected, receipt,

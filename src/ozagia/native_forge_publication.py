@@ -41,43 +41,50 @@ def _authorize(store, item, receipt):
     client.require("publish")
 
 
+def _publication(store, integration, expected):
+    client = store.client
+    if len(store.receipts) != 1:
+        raise ValueError("one integrated round required")
+    receipt = next(iter(store.receipts.values()))
+    item = store.current(receipt["decision"], "accepted")
+    if (
+        integration != receipt["point"]
+        or store.target["point"] != receipt["target"]
+        or store.base != receipt["generation"]
+    ):
+        raise ValueError("stale integration receipt")
+    _authorize(store, item, receipt)
+    repo = _Bare(store.root)
+    base = _seed(repo, store.root / "source.ozma", receipt["base"], store.package)
+    if type(expected) is not str or expected != base:
+        raise ValueError("wrong pre-review Git base")
+    with Package.open(store.source) as pack:
+        store.verify_source(pack, receipt["base"])
+        tree = repo.tree(pack)
+    if tree == repo.git("rev-parse", base + "^{tree}"):
+        raise ValueError("empty publication")
+    record = dict(
+        kind="orchard-publication-v1",
+        publisher=client.actor,
+        integration=receipt,
+        package=store.package,
+        ref=MAIN,
+        base=base,
+        tree=tree,
+        reviewers=sorted(item["votes"]),
+    )
+    commit = repo.commit(tree, record, base)
+    current = repo.head()
+    repo.git("fsck", "--strict", "--no-dangling", commit)
+    _authorize(store, item, receipt)
+    return repo, item, dict(record, commit=commit), current
+
+
 def publish(client, *, integration, expected):
     """Publish or reconcile the exact integration point against the pre-review Git OID."""
     with client._session("publish") as store:
-        if len(store.receipts) != 1:
-            raise ValueError("one integrated round required")
-        receipt = next(iter(store.receipts.values()))
-        item = store.current(receipt["decision"], "accepted")
-        if (
-            integration != receipt["point"]
-            or store.target["point"] != receipt["target"]
-            or store.base != receipt["generation"]
-        ):
-            raise ValueError("stale integration receipt")
-        _authorize(store, item, receipt)
-        repo = _Bare(store.root)
-        base = _seed(repo, store.root / "source.ozma", receipt["base"], store.package)
-        if type(expected) is not str or expected != base:
-            raise ValueError("wrong pre-review Git base")
-        with Package.open(store.source) as pack:
-            store.verify_source(pack, receipt["base"])
-            tree = repo.tree(pack)
-        if tree == repo.git("rev-parse", base + "^{tree}"):
-            raise ValueError("empty publication")
-        record = dict(
-            kind="orchard-publication-v1",
-            publisher=client.actor,
-            integration=receipt,
-            package=store.package,
-            ref=MAIN,
-            base=base,
-            tree=tree,
-            reviewers=sorted(item["votes"]),
-        )
-        commit = repo.commit(tree, record, base)
-        current = repo.head()
-        repo.git("fsck", "--strict", "--no-dangling", commit)
-        _authorize(store, item, receipt)
+        repo, _, result, current = _publication(store, integration, expected)
+        base, commit = result["base"], result["commit"]
         if current == base:
             repo.advance(base, commit)
         elif current != commit:
@@ -85,7 +92,7 @@ def publish(client, *, integration, expected):
         current = repo.head()
         if current != commit:
             raise StalePublication(base, current, commit)
-        return dict(record, commit=commit)
+        return result
 
 
 def _grants(actor, action):
@@ -131,7 +138,15 @@ def rehearsal(stack):
 class Publication:
     at_root = True
 
-    def __init__(self, client, expected, receipt, *, summary='README.md: Orchard → Apple orchard', project='Orchard'):
+    def __init__(
+        self,
+        client,
+        expected,
+        receipt,
+        *,
+        summary="README.md: Orchard → Apple orchard",
+        project="Orchard",
+    ):
         self.summary, self.project = summary, project
         self.client, self.expected, self.receipt = client, expected, receipt
         self.result = None
