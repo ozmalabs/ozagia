@@ -127,7 +127,18 @@ def test_real_local_service_navigation_is_read_only(monkeypatch):
         direct = local_controller(root, 'atlas', sock, session=sid)
         assert direct.open('cancel') == history
         assert path.read_bytes() == before and set(calls) == {'status', 'list'}
+        from ozagia.native_workspace import SessionMonitor, Workspace
+        monitor = Workspace({}, 'Local', factories={'sessions': lambda: SessionMonitor(direct)})
+        page = monitor.browse('sessions')
+        monitor.open(next(r['id'] for r in page['rows'] if r['label'] == 'Watch session'))
+        assert monitor.tick() is None
+        updated = dict(record, messages=[['You', 'Updated session']])
+        path.write_text(json.dumps(updated))
+        fresh = monitor.tick()
+        assert 'Updated session' in str(fresh) and 'Parser check' not in str(fresh)
+        assert json.loads(path.read_bytes()) == updated and set(calls) == {'status', 'list'}
         path.write_text(json.dumps(dict(record, root=str(root / 'other'))))
+        assert 'unavailable' in monitor.tick()['title'] and monitor.tick() is None
         assert direct.view()['rows'] == []
         calls.clear()
         project_registry.archive_project(root, 'atlas')

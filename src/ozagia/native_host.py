@@ -204,7 +204,7 @@ def _frame(
     add(
         "status",
         "label",
-        "Rehearsal · temporary workspace" if rehearsal else "Read-only · local snapshot",
+        "Rehearsal · temporary workspace" if rehearsal else "Local inspection · project data read-only",
     )
     add("heading", "label", title)
     initial = None
@@ -367,7 +367,7 @@ def _run(
             )
             if view.get('watching') and on_tick is not None:
                 if not hasattr(host.lib, 'host_step_v4'):
-                    raise RuntimeError('Rebuild the native host for timeline monitoring')
+                    raise RuntimeError('Rebuild the native host for live monitoring')
                 step = host.lib.host_step_v4
                 step.argtypes = [c.c_char_p] * 5 + [_Tick]
                 step.restype = c.c_char_p

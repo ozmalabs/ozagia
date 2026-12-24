@@ -1,4 +1,4 @@
-"""Local, read-only project inbox. Only the controller remembers read receipts."""
+"""Local project inbox with optional private settings outside the project."""
 
 from collections import deque
 from pathlib import Path
@@ -7,9 +7,9 @@ from ozagia import native_projects_comments as comments
 from ozagia import native_projects_iterations as iterations
 from ozagia import native_projects_taxonomy as taxonomy
 from ozagia.core.outcomes import OutcomeStore
+from ozagia.native_notifications_preferences import CATEGORIES, LIMIT, Preferences
 from ozagia.project_work_owner import _project
 
-_LIMIT = 50
 _CHANGES = {
     "project_work.person_assigned": ("person_ref", "Assignment changed"),
     "project_work.priority_set": ("priority", "Priority changed"),
@@ -21,6 +21,14 @@ _CHANGES = {
     "project_work.artifact_approved": ("artifact_digest", "Artifact approval recorded"),
 }
 _GATES = {"gate.created": "Gate created", "decision.recorded": "Gate decision recorded"}
+_CATEGORY = {
+    comments.KIND: "comments",
+    "project_work.person_assigned": "assignments",
+    "project_work.blocker_recorded": "blockers",
+    "project_work.blocker_cleared": "blockers",
+    "project_work.evidence_attached": "evidence",
+    "project_work.artifact_approved": "evidence",
+}
 
 
 def _change(work, kind, data):
@@ -66,7 +74,7 @@ def _notices(state, project):
         revision = state.intent(intent).revision_hash
         if record.event in _GATES:
             if intent not in shared and payload.get("revision_hash") == revision:
-                yield record, _GATES[record.event], f"Project link #{first_link[intent]}"
+                yield "gates", record, _GATES[record.event], f"Project link #{first_link[intent]}"
             continue
         if record.event == "work.added":
             work = state.work[payload["work_id"]]
@@ -90,7 +98,7 @@ def _notices(state, project):
             continue
         change = hierarchy.get(work_id, {}).get('taxonomy_history', {}).get(record.seq)
         if change:
-            yield record, f'{change[0].capitalize()} changed', f'Task created at #{tasks[work_id]}'
+            yield "planning", record, f'{change[0].capitalize()} changed', f'Task created at #{tasks[work_id]}'
             continue
         planning = iterations.change(record, work)
         label = f'{planning[0].capitalize()} changed' if planning else (
@@ -99,7 +107,9 @@ def _notices(state, project):
             else _change(work, payload.get("kind"), data)
         )
         if label:
-            yield record, label, f"Task created at #{tasks[work_id]}"
+            category = ("state" if record.event == "work.transitioned"
+                        else _CATEGORY.get(payload.get("kind"), "planning"))
+            yield category, record, label, f"Task created at #{tasks[work_id]}"
 
 
 def _row(key, label, detail):
@@ -107,13 +117,32 @@ def _row(key, label, detail):
 
 
 class _Inbox:
-    def __init__(self, root, project):
+    def __init__(self, root, project, preferences):
         self.root, self.project = Path(root).resolve(), project
         self.registration = _project(self.root, project)
         self.cursor, self.head = 0, None
-        self.read = set()
+        self.preferences = None
+        self.muted, self.read = set(), set()
+        if preferences is not None:
+            self.preferences = Preferences(preferences, self.root, self.registration)
+            self.muted, self.read = self.preferences.load()
+        self.subscriptions = False
         self.unread_only = False
         self.selected = None
+
+    def _save(self, muted, read):
+        if self.preferences:
+            self.preferences.write(muted, read)
+        self.muted, self.read = muted, read
+
+    def _subscriptions(self):
+        rows = [_row("back", "Return to inbox", "Show subscribed categories")]
+        for key, label in CATEGORIES.items():
+            action = "Subscribe" if key in self.muted else "Mute"
+            rows.append(_row("category:" + key, f"{action} · {label}",
+                             "Muted" if key in self.muted else "Subscribed"))
+        scope = "Saved locally" if self.preferences else "This session only"
+        return {"title": f"Notification subscriptions · {scope}", "rows": rows, "show_details": True}
 
     def _snapshot(self):
         if _project(self.root, self.project) != self.registration:
@@ -144,17 +173,27 @@ class _Inbox:
                 "rows": [refresh],
             }
 
-        latest = deque(_notices(state, self.project), maxlen=_LIMIT + 1)
-        partial = len(latest) > _LIMIT
+        if self.subscriptions:
+            return self._subscriptions()
+        latest = deque(maxlen=LIMIT + 1)
+        # Muting a category must not erase its receipts or crowd out other notices.
+        recent = {key: deque(maxlen=LIMIT) for key in CATEGORIES}
+        for category, record, label, subject in _notices(state, self.project):
+            recent[category].append(record.record_hash)
+            if category not in self.muted:
+                latest.append((record, label, subject))
+        partial = len(latest) > LIMIT
         if partial:
             latest.popleft()
-        self.read.intersection_update(r.record_hash for r, _, _ in latest)
-        count = len(latest) - len(self.read)
+        self.read.intersection_update(key for group in recent.values() for key in group)
+        count = sum(r.record_hash not in self.read for r, _, _ in latest)
         title = f"Notifications · {count} unread"
         if partial:
-            title += f" in latest {_LIMIT}"
+            title += f" in latest {LIMIT}"
         toggle = "Show all" if self.unread_only else "Show unread only"
-        rows = [refresh, _row("filter", toggle, "Read status lasts for this session")]
+        duration = "Read status saved locally" if self.preferences else "Read status lasts for this session"
+        rows = [refresh, _row("filter", toggle, duration),
+                _row("subscriptions", "Subscriptions", f"{len(CATEGORIES) - len(self.muted)} of {len(CATEGORIES)} categories")]
         for record, label, subject in reversed(latest):
             key = record.record_hash
             unread = key not in self.read
@@ -165,7 +204,8 @@ class _Inbox:
                     self.task = payload['work_id']
                 actions = [_row("back", "Return to inbox", detail)]
                 if unread:
-                    actions.insert(0, _row("read:" + key, "Mark read", "This session only"))
+                    scope = "Saved locally" if self.preferences else "This session only"
+                    actions.insert(0, _row("read:" + key, "Mark read", scope))
                 return {"title": f"{label} · {detail}", "rows": actions}
             if unread or not self.unread_only:
                 status = "Unread" if unread else "Read"
@@ -173,7 +213,7 @@ class _Inbox:
         if self.selected:
             self.selected = None
             title += " · Selection expired"
-        if len(rows) == 2:
+        if len(rows) == 3:
             title += " · No matching notifications"
         return {"title": title, "rows": rows, "show_details": True}
 
@@ -183,24 +223,30 @@ class _Inbox:
             return current
         if row_id == "filter":
             self.unread_only = not self.unread_only
+        elif row_id == "subscriptions":
+            self.subscriptions = True
+        elif row_id.startswith("category:"):
+            self._save(self.muted ^ {row_id.removeprefix("category:")}, self.read)
         elif row_id.startswith("notice:"):
             self.selected = row_id.removeprefix("notice:")
         elif row_id.startswith("read:"):
-            self.read.add(self.selected)
+            self._save(self.muted, self.read | {self.selected})
             self.selected = None
         elif row_id == "back":
             self.selected = None
+            self.subscriptions = False
         else:
             return current
         return self.view()
 
     def back(self) -> dict | None:
-        if self.selected is None:
+        if self.selected is None and not self.subscriptions:
             return None
+        self.subscriptions = False
         self.selected = None
         return self.view()
 
 
-def controller(root: Path, project_id: str):
+def controller(root: Path, project_id: str, *, preferences: Path | None = None):
     """Bind one inbox session to an active registration at the trusted owner root."""
-    return _Inbox(root, project_id)
+    return _Inbox(root, project_id, preferences)

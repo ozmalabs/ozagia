@@ -158,6 +158,11 @@ async function run() {
     assert(state.view.rows.some(row => row.detail.includes('Draft 2')));
     await page.getByRole('textbox').fill(''); await select('Apply filter');
     await select('Project notifications'); await audit();
+    await select('Subscriptions'); await audit();
+    await select('Mute · Comments'); await select('Return to inbox');
+    assert(!state.view.rows.some(r => r.label.includes('Comment added')));
+    await select('Subscriptions'); await select('Subscribe · Comments'); await select('Return to inbox');
+    assert(state.view.rows.some(r => r.label.includes('Comment added')));
     await select('Unread · Estimate changed'); await select('Open task');
     assert(state.view.title.includes('Review installation instructions'));
     await select('Back'); await select('Mark read'); await select('Show unread only');
@@ -223,6 +228,22 @@ async function run() {
         await select('Submit draft'); await select('Propose revised instructions');
         await select('Confirm · Propose revised instructions');
         await select('Run fixture check'); await select('Confirm · Run fixture check');
+        for (const actor of ['Bea · Reviewer', 'Cy · Reviewer', 'Local integrator']) {
+          await select(actor);
+          const integrating = actor === 'Local integrator';
+          await select('Revise harvest instructions · ' + (integrating ? 'accepted' : 'open'));
+          if (actor === 'Bea · Reviewer') {
+            await select('Comment on file:README.md');
+            await page.getByRole('textbox').fill('Check the revised instruction.');
+            await select('Submit draft'); await audit();
+            assert(state.view.rows.some(r => r.detail.includes('Check the revised instruction.')));
+            await select('Resolve'); await select('Back');
+          }
+          const op = integrating ? 'Create new local Pack' : 'Approve';
+          await select(op); await select('Confirm · '+op);
+          if (integrating) assert(state.view.rows.some(r => r.label === 'Verified local Pack'));
+          await select('Back'); await select('Back');
+        }
         await select('Back');
       }
       if (name === 'Inference') {

@@ -44,7 +44,7 @@ class ReviewWorkspace:
 
     def view(self):
         if self.client_view:
-            return self.client_view.view()
+            return self._connected(self.client_view.view)
         if not self.clients:
             return self._home(self.rounds.view())
         state = self._client('ada').view()
@@ -59,7 +59,7 @@ class ReviewWorkspace:
                         rows=[dict(id='resubmit', label='Propose revised instructions', detail=detail + '\nHarvest\n' + text)],
                         reviews={'resubmit': detail})
         page = dict(title='Choose a rehearsal identity', show_details=True, rows=[
-            dict(id=key, label=label, detail='Reopen the same temporary ledger with this identity.')
+            dict(id=key, label=label, detail='Authenticated loopback · same temporary ledger · fixture identity')
             for key, label in [('bea', 'Bea · Reviewer'), ('cy', 'Cy · Reviewer'), ('host', 'Local integrator')]])
         if current['status'] == 'rejected':
             page['rows'].append(dict(id='revise', label='Revise as Ada',
@@ -73,7 +73,7 @@ class ReviewWorkspace:
 
     def open(self, key):
         if self.client_view:
-            return self.client_view.open(key)
+            return self._connected(self.client_view.open, key)
         if self.clients:
             if self.revision and key == 'discard':
                 return self.back()
@@ -98,8 +98,10 @@ class ReviewWorkspace:
             if key not in ('bea', 'cy', 'host'):
                 raise ValueError('unknown rehearsal identity')
             self.client_stack = self.stack.enter_context(ExitStack())
-            self.client_view = forge_controller(self.client_stack, self._client(key))
-            return self.view()
+            from .native_forge_transport import connect
+            remote = connect(self.client_stack, self._client(key))
+            self.client_view = forge_controller(self.client_stack, remote)
+            return self._connected(self.client_view.view)
         if key == 'clients' and self.rounds.at_root:
             if self.root is None:
                 self._initialize()
@@ -115,14 +117,31 @@ class ReviewWorkspace:
                                 dict(id='discard', label='Discard revision', detail='Return to the review')])
             self.revision = self.revision[0], value
             return self.view()
-        return (self.client_view or self.rounds).submit(value)
+        if self.client_view:
+            return self._connected(self.client_view.submit, value)
+        return self.rounds.submit(value)
+
+    def _connected(self, operation, *args):
+        try:
+            return operation(*args)
+        except OSError:
+            # A lost reply may follow a committed vote. Return to identity selection
+            # without replacing the ledger, replaying the operation or retaining drafts.
+            self.client_view = None
+            self.client_stack.close()
+            return dict(self.view(), title='Connection lost · reopen the review and check history before retrying')
+
+    def close(self):
+        if self.client_view is not None:
+            self.client_view = None
+            self.client_stack.close()
 
     def back(self):
         if self.revision is not None:
             self.revision = None
             return self.view()
         if self.client_view:
-            page = self.client_view.back()
+            page = self._connected(self.client_view.back)
             if page is not None:
                 return page
             self.client_view = None

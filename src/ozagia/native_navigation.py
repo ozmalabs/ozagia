@@ -113,7 +113,7 @@ class Workspace:
             title += f' · {self.page + 1}/{last + 1}'
         view = dict(title=title, rows=[])
         if data.get('watching') is True:
-            if self.demo or self.section != 'code' or 'input' in data or self.pending or searchable:
+            if self.demo or self.section not in ('code', 'projects', 'sessions') or 'input' in data or self.pending or searchable:
                 raise ValueError('invalid timeline monitor')
             view['watching'] = True
         if self.demo:
@@ -192,7 +192,9 @@ class Workspace:
 
     def _unavailable(self):
         # Never keep a stale row, confirmation, query or raw exception visible.
-        self.controllers.pop(self.section, None)
+        discarded = self.controllers.pop(self.section, None)
+        if self.section == 'changes' and self.demo and hasattr(discarded, 'close'):
+            discarded.close()
         self.pending = None
         self.depth = self.page = 0
         self.query = ''
@@ -221,11 +223,11 @@ class Workspace:
         return self.interact(self.frame.interaction('draft', value))
 
     def tick(self):
-        if not self.current.get('watching') or self.section != 'code' or self.demo:
+        if not self.current.get('watching') or self.section not in ('code', 'projects', 'sessions') or self.demo:
             return None
         try:
             self._check()
-            data = self.controllers['code'].tick()
+            data = self.controllers[self.section].tick()
             return self._render(data) if data is not None else None
         except Exception:
             return self._unavailable()

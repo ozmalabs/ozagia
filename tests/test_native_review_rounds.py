@@ -3,6 +3,31 @@ from contextlib import ExitStack
 from ozagia.native_workspace import demo_workspace
 
 
+def test_dropped_rpc_vote_reply_reopens_original_ledger(monkeypatch):
+    from ozagia.native_forge_transport import _ReviewClient
+    review = _ReviewClient.review
+
+    def lost(self, *args, **kwargs):
+        review(self, *args, **kwargs)
+        raise ConnectionError('reply dropped')
+
+    monkeypatch.setattr(_ReviewClient, 'review', lost)
+    with ExitStack() as stack:
+        ws = demo_workspace(stack)
+
+        def click(label):
+            return ws.open(next(r['id'] for r in ws.current['rows'] if r['label'] == label))
+
+        for label in ('Changes', 'Shared review rehearsal', 'Bea · Reviewer',
+                      'Add harvest instructions · open', 'Approve', 'Confirm · Approve'):
+            click(label)
+        assert 'Connection lost' in ws.current['title']
+        click('Bea · Reviewer')
+        page = click('Add harvest instructions · open')
+        assert '1/2 votes: bea' in str(page)
+        assert not any(r['label'] == 'Approve' for r in page['rows'])
+
+
 def test_review_disagreement_and_new_round():
     with ExitStack() as stack:
         ws = demo_workspace(stack)

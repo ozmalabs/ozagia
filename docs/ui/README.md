@@ -1,6 +1,6 @@
 # Ozagia interface reference · 01
 
-**24 December 2026:** [Run the native workspace](../results/native-workspace.md) · [ninth integration run](../results/native-workspace-ninth.md) · [roadmap and product comparisons](../plans/2026-12-24_native_intent_workspace.md) · [baseline checks](../results/native-intent-workspace-baseline.md). U4 remains blocked.
+**24 December 2026:** [Run the native workspace](../results/native-workspace.md) · [tenth integration run](../results/native-workspace-tenth.md) · [roadmap and product comparisons](../plans/2026-12-24_native_intent_workspace.md) · [baseline checks](../results/native-intent-workspace-baseline.md). U4 remains blocked.
 
 **Terminal: an adaptive dashboard containing a conversation. Web: find what needs you, inspect the evidence, act and return.** Both should answer three questions without opening a log: What am I working on? What changed? What can I do next?
 

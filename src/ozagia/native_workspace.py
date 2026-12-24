@@ -131,33 +131,112 @@ class Rehearsal:
         return dict(self.queue(), focus=previous)
 
 
-def _controller(section, mode, *args, **kwargs):
+def _controller(section, mode, *args, notification_preferences=None, **kwargs):
     module = import_module(f'.native_{section}', __package__)
     controller = getattr(module, mode + '_controller')(*args, **kwargs)
-    return ProjectWorkspace(controller) if section == 'projects' else controller
+    if section == 'sessions' and mode == 'local':
+        return SessionMonitor(controller)
+    return ProjectWorkspace(controller, preferences=notification_preferences) if section == 'projects' else controller
+
+
+class SessionMonitor:
+    """Refresh a selected local history without following another active session."""
+
+    def __init__(self, controller):
+        self.controller = controller
+        self.watched = self.previous = None
+
+    def _page(self, page):
+        if not page or not self.controller.session or not page['rows']:
+            self.watched = None
+            return page
+        if self.controller.child is not None:
+            return page
+        watching = self.watched == self.controller.session
+        toggle = dict(id='watch-session', label='Stop watching' if watching else 'Watch session',
+                      detail='Check this session every two seconds while its history is open in Qt')
+        rows = list(page['rows'])
+        rows.insert(1, toggle)
+        self.previous = dict(page, rows=rows, watching=watching)
+        return self.previous
+
+    def view(self):
+        return self._page(self.controller.view())
+
+    def open(self, key):
+        if key == 'watch-session':
+            self.watched = None if self.watched else self.controller.session
+            return dict(self.view(), focus=key)
+        return self._page(self.controller.open(key))
+
+    def back(self):
+        return self._page(self.controller.back())
+
+    def tick(self):
+        if not self.watched or self.watched != self.controller.session or self.controller.child is not None:
+            return None
+        previous = self.previous
+        page = self.view()
+        return None if previous == page else page
 
 
 class ProjectWorkspace:
     """Keep one session inbox per active board; never carry read state across projects."""
 
-    def __init__(self, board):
+    def __init__(self, board, *, preferences=None):
         self.board = board
+        self.preferences = preferences
+        self.watching = False
+        self.last_inbox = None
+        self.last_stamp = None
         self.inbox = None
         self.capacity = None
         self.reading = False
         self.from_notice = False
 
     def _inbox_page(self, page):
+        if self.preferences is not None:
+            page = dict(page, title=page['title'] + ' · Private preferences enabled')
+        if not self.board._demo and any(r['id'] == 'filter' for r in page['rows']):
+            toggle = dict(id='watch-inbox', label='Stop watching' if self.watching else 'Watch notifications',
+                          detail='Check the project journal every two seconds while this list is open in Qt')
+            rows = list(page['rows'])
+            rows.insert(2, toggle)
+            page = dict(page, rows=rows, watching=self.watching, show_details=True)
+            self.last_inbox = page
         if self.inbox.task and any(r['id'] == self.inbox.task for r in self.board.view()['rows']):
             return dict(page, show_details=True, rows=[*page['rows'], dict(
                 id='open-notified-task', label='Open task', detail='Inspect the current card on this board')])
         return dict(page, show_details=True)
 
+    def _stamp(self):
+        registration = self.inbox.registration
+        path = OutcomeStore(registration.root, state_dir=registration.state_dir).journal
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return ('absent',)
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+    def tick(self):
+        if not self.reading or not self.watching or self.board._demo:
+            return None
+        stamp = self._stamp()
+        if stamp == self.last_stamp:
+            return None
+        previous = self.last_inbox
+        page = self._inbox_page(self.inbox.view())
+        self.last_stamp = stamp
+        if page == previous:
+            return None
+        return page
+
     def _decorate(self, page):
         if page is not None and page.get('layout') == 'board':
             self.from_notice = False
             entry = dict(id='/notifications', label='Project notifications', group='View',
-                         detail='Inspect recent project events · read marks last for this session')
+                         detail='Read marks and categories saved privately' if self.preferences else
+                                'Inspect recent project events · read marks last for this session')
             capacity = dict(id='/capacity', label='Iteration capacity', group='View',
                             detail='Compare estimated work with planned limits by iteration')
             return dict(page, rows=[*page['rows'], entry, capacity])
@@ -172,6 +251,10 @@ class ProjectWorkspace:
         if self.capacity:
             return self.capacity.open(key) or self.back()
         if self.reading:
+            if key == 'watch-inbox' and not self.board._demo:
+                self.watching = not self.watching
+                self.last_stamp = None
+                return dict(self.view(), focus=key)
             if key == 'open-notified-task':
                 task = self.inbox.task
                 self.inbox.view()
@@ -188,7 +271,7 @@ class ProjectWorkspace:
         if key == '/notifications' and self.board.view().get('layout') == 'board':
             from .native_notifications import controller
             if self.inbox is None:
-                self.inbox = controller(self.board._root, self.board._project)
+                self.inbox = controller(self.board._root, self.board._project, preferences=self.preferences)
             self.reading = True
             return self.view()
         return self._decorate(self.board.open(key))
@@ -216,6 +299,7 @@ class ProjectWorkspace:
             if page is not None:
                 return self._inbox_page(page)
             self.reading = False
+            self.watching = False
             return dict(self.view(), focus='/notifications')
         page = self.board.back()
         if self.from_notice and page and page.get('layout') == 'board':
@@ -316,12 +400,17 @@ def local_workspace(stack, args):
     registry = None
     if args.root:
         registry = Registry(args.root, args.project)
+        preferences = getattr(args, 'notification_preferences', None)
+        if preferences is not None:
+            from .native_notifications_preferences import Preferences
+            Preferences(preferences, args.root.resolve(), registry.active).load()
         factories['decisions'] = lambda: Inspection(partial(decision_queue, args.root, registry.active.project_id))
         factories['settings'] = lambda: _controller('settings', 'local', registry.active.root,
                                                     registry.root, registry.active.project_id)
         factories['projects'] = lambda: _controller(
             'projects', 'local', args.root, registry.active.project_id, group_by=args.group_by or 'state',
-            query=args.query or '', blocked=True if args.blocked else None)
+            query=args.query or '', blocked=True if args.blocked else None,
+            notification_preferences=preferences)
         if args.agent_service:
             factories['sessions'] = partial(_controller, 'sessions', 'local', args.root, args.project,
                                            args.agent_service, query=args.query or '', session=args.session)
@@ -382,7 +471,7 @@ def run_terminal(ws, *, read=input, write=print):
             if 'input' in view:
                 write(text(view['input']['label']) + ' · prefix your entry with >')
             if view.get('watching'):
-                write('Terminal monitoring is manual · r checks for timeline updates')
+                write('Terminal monitoring is manual · r checks for updates')
             raw = read('Number, /filter, b back, q quit: ')
             command = raw.strip()
         except (EOFError, KeyboardInterrupt):
@@ -412,6 +501,8 @@ def main(argv=None):
     parser.add_argument('--view-preferences', type=Path, metavar='DIR',
                         help='persist demo Projects view names, filters and grouping in an existing absolute private directory (0700)')
     parser.add_argument('--root', type=Path, help='trusted local operator registry')
+    parser.add_argument('--notification-preferences', type=Path, metavar='DIR',
+                        help='save local notification settings and read marks in a private absolute directory (0700)')
     parser.add_argument('--pack', type=Path, help='trusted local .ozma file with full read access')
     parser.add_argument('--source', type=Path, nargs='+', help='selected relative UTF-8 source files')
     parser.add_argument('--symbol', help='exact path::symbol to focus')
@@ -434,6 +525,10 @@ def main(argv=None):
     output.add_argument('--intent', action='store_true', help='print authored SDK records only and exit')
     output.add_argument('--terminal', action='store_true', help='interactive linear text presentation')
     args = parser.parse_args(argv)
+    if args.notification_preferences is not None:
+        directory = args.notification_preferences
+        if not args.root or not args.project or not directory.is_absolute() or '..' in directory.parts:
+            parser.error('--notification-preferences requires --root, --project and an absolute directory')
     if args.view_preferences is not None and not args.demo:
         parser.error('--view-preferences requires --demo')
     if args.demo == bool(args.root or args.source or args.pack):
@@ -456,6 +551,8 @@ def main(argv=None):
         try:
             ws = demo_workspace(stack, preferences=args.view_preferences) if args.demo else local_workspace(stack, args)
         except (ValueError, OSError):
+            if args.notification_preferences is not None:
+                parser.error('check registration and use a private notification directory outside project roots and state')
             if args.view_preferences is not None:
                 parser.error('cannot load demo board views; check the absolute private directory and saved data')
             parser.error('cannot open local workspace')
