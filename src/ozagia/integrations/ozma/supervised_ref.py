@@ -37,6 +37,7 @@ def observe(
     route_manifest=None,
     native_fixtures=None,
     merge_notice=None,
+    retain_capture=False,
 ):
     require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
     require(route_manifest is None or (tests is not None and replay_tests is None))
@@ -153,6 +154,13 @@ def observe(
         scope.callback(os.close, owner)
         fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
         guard()
+        if retain_capture:
+            from .merge_capture import retained
+            require(merged is None)
+            merged = retained(plan, pin, path.parent, guard)
+            if merged and on_capture is not None:
+                on_capture(dict(status='resumed', plan_digest=pin, capture_digest=merged[2],
+                                approval=None, acceptance=None, dispatch_authorized=False))
         if merged is None:
 
             def before_merge():
@@ -169,6 +177,8 @@ def observe(
                 path.parent / captured["jobs_file"],
                 captured["capture_digest"],
             )
+            if retain_capture:
+                require(retained(plan, pin, path.parent, guard, save=captured) == merged)
             if on_capture is not None:
                 on_capture(dict(captured))
             guard()
@@ -323,6 +333,7 @@ if __name__ == "__main__":
         parser.add_argument(name)
     parser.add_argument("inputs", nargs="+")
     parser.add_argument("--follow", action="store_true")
+    parser.add_argument('--retain-capture', action='store_true', help='resume --follow from a retained passing capture after restart')
     parser.add_argument('--merge-notice', help='import a verified merge on a local PR closed event')
     parser.add_argument(
         "--wait-capacity",
@@ -381,6 +392,8 @@ if __name__ == "__main__":
     parser.add_argument('--native-fixtures',nargs=4,metavar=('BRIDGE','SHA256','V74','SDK'),
                         help='stage reviewed native lifecycle and SDK authority fixtures in private storage')
     args = parser.parse_args()
+    if args.retain_capture and not args.follow:
+        parser.error('--retain-capture requires --follow')
     if args.native_fixtures and (not args.verify_tests or args.replay_tests):
         parser.error('--native-fixtures requires fresh --verify-tests')
     if args.route_manifest and (not args.verify_tests or args.replay_tests):
@@ -424,6 +437,7 @@ if __name__ == "__main__":
         route_manifest=args.route_manifest,
         native_fixtures=args.native_fixtures,
         merge_notice=args.merge_notice,
+        retain_capture=args.retain_capture,
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,
         sdk_hosted=args.sdk_hosted,

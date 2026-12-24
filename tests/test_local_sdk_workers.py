@@ -141,7 +141,23 @@ def test_os_event_unsupported_or_paused(tmp_path, monkeypatch):
         sdk_os.follow(None, "key", "sdk", lambda: "sdk", tmp_path)
 
 
-@pytest.mark.parametrize("mode", ["recover", "twice", "blocked", "pause"])
+def test_os_failure_summary_is_bounded():
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import sdk_os
+    from hashlib import sha256
+
+    known = sdk_os.HANDOFF_TESTS[0]
+    text = (f'test {known} ... FAILED\ntest private-name ... FAILED\n'
+            'test unknown ... ok\ntest unknown ... ok\n/tmp/local/path').encode() + b'\xff'
+    row = sdk_os.failure_summary(SimpleNamespace(stdout=text, returncode=101), handoff=True)
+    assert row['failed'] == [known] and row['exit_code'] == 101
+    assert row['output_sha256'] == sha256(text).hexdigest()
+    assert row['duplicates'] == row['unexpected_count'] == 1
+    assert len(row['missing']) == 18 and row['passed_count'] == 2
+    assert all(word not in str(row) for word in ('private-name', 'unknown', '/tmp/local'))
+
+
+@pytest.mark.parametrize("mode", ["recover", "twice", "blocked", "pause", "failed_suite"])
 def test_os_check_interruption(tmp_path, monkeypatch, mode):
     import io
     import tarfile
@@ -167,10 +183,14 @@ def test_os_check_interruption(tmp_path, monkeypatch, mode):
         calls.append(tmp)
         if mode == "blocked":
             raise ValueError("failed")
+        if mode == 'failed_suite':
+            from types import SimpleNamespace
+            return SimpleNamespace(stdout=b'failed to compile', returncode=101)
         return selectors
 
     monkeypatch.setattr(sdk_os.leases, "execute", execute)
-    monkeypatch.setattr(sdk_os, "completed", lambda names: sorted(names))
+    if mode != 'failed_suite':
+        monkeypatch.setattr(sdk_os, "completed", lambda names: sorted(names))
     selected = []
 
     def allocate(jobs, done):
@@ -186,6 +206,12 @@ def test_os_check_interruption(tmp_path, monkeypatch, mode):
     def interrupt(*args):
         raise InterruptedError()
 
+    if mode == 'failed_suite':
+        first, again = run(), run()
+        assert first['status'] == 'held' and first['diagnostic']['exit_code'] == 101
+        assert first['host_lease'] is None and first['acceptance'] is None
+        assert again == dict(first, reused=True) and len(calls) == 1
+        return
     if mode != "blocked":
         with monkeypatch.context() as patch:
             patch.setattr(StartHistory, "complete", interrupt)
