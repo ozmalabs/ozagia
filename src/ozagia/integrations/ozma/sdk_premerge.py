@@ -1,4 +1,4 @@
-"""Capture the four live SDK checks for a pinned open storage PR. Read only."""
+"""Capture the live SDK checks for a pinned storage or interaction PR. Read only."""
 
 import argparse
 from contextlib import contextmanager
@@ -29,7 +29,16 @@ def github(*args):
             cwd=tmp, env=dict(os.environ,GH_PROMPT_DISABLED='1'), timeout=45))
 
 
-def capture(root, number, base, head, tree, controls, *, merged=None, before=None, checkpoint=None):
+def reviewed_paths(base, head, tree, interaction):
+    if not interaction:
+        return change_paths(base, tree)
+    require((base, head, tree) == ('cd8ac6cdf83321c35fdd50e0b4814a4b1fc162cb',
+                                  '0405f4c70e772e468f4c56bac903be5e5575c40b',
+                                  '5c10fa3d7f38001853c041c062e4e96e55074894'))
+    return b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/hosts.rs\0'
+
+
+def capture(root, number, base, head, tree, controls, *, merged=None, before=None, checkpoint=None, interaction=False):
     root, controls = Path(root).absolute(), Path(controls).absolute()
     require(type(number) is int and number>0 and all(re.fullmatch('[a-f0-9]{40}',s) for s in (base,head,tree)))
     require((merged is None and before is None) or (isinstance(merged,str) and re.fullmatch('[a-f0-9]{40}',merged)
@@ -43,7 +52,7 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
             require(d.resolve(strict=True)==d and d.is_dir() and os.path.samestat(info,d.lstat()))
         require(not any(os.path.lexists(d/k) for d in (root,root.parent,root/'.ozagia',controls) for k in ('STOP','PAUSE')))
         require(git(root,'show','-s','--format=%H %P %T',head).decode().split()==[head,base,tree])
-        require(git(root,'diff','--no-renames','--name-only','-z',base,head)==change_paths(base,tree))
+        require(git(root,'diff','--no-renames','--name-only','-z',base,head)==reviewed_paths(base,head,tree,interaction))
         if merged:
             require(git(root,'show','-s','--format=%H %P %T',merged).decode().split()==[merged,base,tree])
 
@@ -181,6 +190,7 @@ if __name__=='__main__':
         parser.add_argument(name)
     parser.add_argument('--merged',nargs=3,metavar=('REVISION','BRANCH_CAPTURE','BRANCH_PIN'))
     parser.add_argument('--wait-capacity',action='store_true',help='wait at most five minutes while monitoring controls')
+    parser.add_argument('--interaction',action='store_true',help='require the exact reviewed Rust interaction replay change')
     options=vars(parser.parse_args())
     if options['merged']:
         revision,path,pin=options['merged']
