@@ -29,6 +29,7 @@ def _listener_sources():
         sdk_os,
         sdk_self_check,
         overview_integration,
+        overview_transfer,
         sdk_lease_comparison,
         sdk_aperture,
         sdk_schema_readers,
@@ -61,6 +62,7 @@ def _listener_sources():
             overview_integration,
             overview_integration.merge_route,
             overview_integration.merge_tests,
+            overview_transfer,
             sdk_lease_comparison,
             sdk_aperture,
             sdk_schema_readers,
@@ -1187,6 +1189,7 @@ def _watch(
     bundle_dir=None,
     verify_bundle=False,
     overview_route=None,
+    transfer_controls=None,
     lease_comparison=False,
     g08=False,
     schema_packages=None,
@@ -1201,6 +1204,11 @@ def _watch(
     require(not wait_publication or (once and discover and hosted))
     require(not verify_bundle or (bundle_dir and ozagia and heavy_lock))
     require(overview_route is None or verify_bundle)
+    require(transfer_controls is None or verify_bundle)
+    if transfer_controls is not None:
+        transfer_controls = Path(transfer_controls).absolute()
+        require(transfer_controls.resolve(strict=True) == transfer_controls and transfer_controls.is_dir())
+        controls_identity = transfer_controls.lstat()
     binding = None
     if heavy_lock is not None:
         path = Path(heavy_lock).absolute()
@@ -1232,6 +1240,9 @@ def _watch(
 
     def inputs():
         primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
+        if transfer_controls is not None:
+            require(os.path.samestat(controls_identity, transfer_controls.lstat()))
+            primary = primary | {transfer_controls / n for n in ('STOP', 'PAUSE')}
         if binding:
             primary = primary | {binding[0]}
         secondary = {path for path, _ in reader_inputs()}
@@ -1374,6 +1385,8 @@ def _watch(
                                     def current_bundle():
                                         if check is not None:
                                             check()
+                                        if transfer_controls is not None:
+                                            require(os.path.samestat(controls_identity, transfer_controls.lstat()))
                                         require(not any(os.path.lexists(f) for f in paths if f.name in ('STOP', 'PAUSE')))
 
                                     try:
@@ -1382,6 +1395,14 @@ def _watch(
                                     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                                         result['overview_integration'] = dict(status='held', reason=type(exc).__name__,
                                                                               acceptance=None, published=False)
+                                    if transfer_controls is not None and result['overview_integration']['status'] == 'matched':
+                                        from . import overview_transfer
+                                        try:
+                                            result['overview_transfer'] = overview_transfer.follow(
+                                                ozagia[0], bundle_dir, result, transfer_controls, current_bundle)
+                                        except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                                            result['overview_transfer'] = dict(status='held', reason=type(exc).__name__,
+                                                                               acceptance=None, live_handover=False)
                                 if prepare:
                                     if check is not None:
                                         check()
