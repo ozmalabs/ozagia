@@ -25,15 +25,25 @@ TESTS = [
 ]
 
 
-def completed(proc):
+HANDOFF_REVISION = '68034c111e5843742560b9117e94358696d63408'
+HANDOFF_TESTS = [
+    'capability_lease_handoff::tests::handoff_crash_cuts_never_grant_before_fence_and_drain',
+    'capability_lease_handoff::tests::sdk_epoch_and_resource_fencing_epoch_are_independent',
+    'capability_lease_handoff::tests::recovery_requires_both_dispatch_and_resource_lease_journals',
+    'resource_graph_lease::tests::renewal_receipts_must_bind_an_existing_lease_and_valid_cas_epoch',
+]
+
+def completed(proc, *, handoff=False):
     text = proc.stdout.decode()
+    expected = TESTS + HANDOFF_TESTS if handoff else TESTS
+    count, filtered = (18, 822) if handoff else (14, 826)
     names = re.findall(r"^test (\S+) \.\.\. ok$", text, re.M)
     require(
         proc.returncode == 0
-        and sorted(names) == sorted(TESTS)
-        and re.findall(r"^running (\d+) tests?$", text, re.M) == ["14"]
+        and sorted(names) == sorted(expected)
+        and re.findall(r"^running (\d+) tests?$", text, re.M) == [str(count)]
         and re.findall(r"^test result: (.*?); finished in ", text, re.M)
-        == ["ok. 14 passed; 0 failed; 0 ignored; 0 measured; 826 filtered out"]
+        == [f"ok. {count} passed; 0 failed; 0 ignored; 0 measured; {filtered} filtered out"]
     )
     return sorted(names)
 
@@ -70,7 +80,11 @@ def follow(work, parent, revision, current, checkout, *, expected=None):
                 require(all(m.isfile() or m.isdir() for m in archive))
                 archive.extractall(tmp / "src", filter="data")
             guard()
-            passed = completed(leases.execute(tmp, selectors=TESTS))
+            if tip == HANDOFF_REVISION:
+                proc = leases.execute(tmp, selectors=TESTS + HANDOFF_TESTS, scratch_cwd=True)
+                passed = completed(proc, handoff=True)
+            else:
+                passed = completed(leases.execute(tmp, selectors=TESTS))
         guard()
         return dict(
             status="passed",
