@@ -9,6 +9,15 @@ When a hosted state is supplied, the listener also checks the state directory
 and both levels of operator markers before requesting discovery metadata.
 An unavailable or paused portfolio holds GitHub access for this SDK check.
 
+For a single assessment, add `--wait-publication` to `--watch --once
+--discover-ci --hosted-ci STATE PLAN PIN`. If the portfolio publication is
+missing, the listener retains checkout ownership and releases shared capacity.
+It waits up to 30 minutes for publication and capacity, then retries the
+comparison once, without rerunning local jobs, advisory review or staging.
+The listener rechecks the plan and checkout inputs. STOP, PAUSE or changed
+inputs interrupt recovery. With this option a held hosted comparison exits
+with status 2. A successful recovery reports `publication_retry: true`.
+
 For shared capacity, pass `--heavy-lock FILE` to `ozagia check --sdk-roles
 --watch` with an existing regular lock file. The checkout stays exclusively
 owned while idle. Only assessment and verification hold the heavy lock.
