@@ -194,6 +194,31 @@ QUOTA_CASE = """
 """
 
 STALE_BLOB = '9071eff29ff1f9a65f773ccf7bd0db584cfc3039'
+CONFLICT_TEST = MODULE + '.StorageSupplement.test_conflict_preserves_rejected_receipt'
+CONFLICT_CASE = '''
+    def test_conflict_preserves_rejected_receipt(self):
+        for status, expected in (('quota', None), ('stale_revision', '1')):
+            args = ('a', status, 'item', expected)
+            recorded = (status, None)
+            self.assertEqual(self.store.commit(*args, b'x', quota=(status == 'quota')), recorded)
+            with self.assertRaisesRegex(Refused, '^conflict$'):
+                self.store.commit(*args, b'y')
+            try:
+                self.assertEqual(self.store.receipt('a', status), recorded)
+                self.assertEqual(self.store.commit(*args, b'x'), recorded)
+            except (Refused, KeyError) as exc:
+                self.fail(f'conflict damaged the rejection receipt: {exc}')
+            self.assertEqual(self.store.page('a', None), ((), None))
+'''
+
+
+def conflict_control(model, status):
+    require(status in ('quota','stale_revision'))
+    anchor = b"                raise Refused('conflict')\n"
+    require(model.count(anchor)==1)
+    return model.replace(anchor, f"                if outcome[0] == {status!r}:\n                    del self.receipts[key]\n".encode()+anchor)
+
+
 REJECTED_TEST = MODULE + '.StorageSupplement.test_rejected_receipt_item_authority'
 REJECTED_CASE = '''
     def test_rejected_receipt_item_authority(self):
@@ -221,7 +246,8 @@ def rejected_control(model):
 LOOKUP_TEST = MODULE + '.StorageSupplement.test_receipt_request_authority'
 LOOKUP_BLOB = '4aacb9f3b1514b10c47d63d728c7cc875526c8a9'
 REJECTED_BLOB = 'fe18a542b374abb89ba0d682f9572ab99cb61482'
-LOOKUP_BLOBS = (LOOKUP_BLOB, REJECTED_BLOB)
+CONFLICT_BLOB = 'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d'
+LOOKUP_BLOBS = (LOOKUP_BLOB, REJECTED_BLOB, CONFLICT_BLOB)
 LOOKUP_CASE = """
     def test_receipt_request_authority(self):
         self.seed()
@@ -388,7 +414,10 @@ def retry_proposal(root, revision, current, storage, folder, original, model, *,
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
     extending = storage["files"][TARGET] == ITEM_BLOB
-    if storage['files'][TARGET] == LOOKUP_BLOB:
+    if storage['files'][TARGET] == REJECTED_BLOB:
+        test, addition, kind = CONFLICT_TEST, CONFLICT_CASE, 'conflict-preserves-rejected-receipt'
+        changed = conflict_control(model, rejection)
+    elif storage['files'][TARGET] == LOOKUP_BLOB:
         test, addition, kind = REJECTED_TEST, REJECTED_CASE, 'rejected-receipt-item-authority'
         changed = rejected_control(model)
     elif storage['files'][TARGET] == STALE_BLOB:
@@ -522,6 +551,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         STALE_BLOB: ('stale_check', STALE_TEST),
         LOOKUP_BLOB: ('lookup_check', LOOKUP_TEST),
         REJECTED_BLOB: ('rejected_check', REJECTED_TEST),
+        CONFLICT_BLOB: ('conflict_check', CONFLICT_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -721,7 +751,7 @@ def propose(root, revision, current, storage):
                     ):
                         # Removing the stored item also misdirects the receipt authority check.
                         item_hits = [ITEM_TEST]
-                        if storage['files'][TARGET] == REJECTED_BLOB:
+                        if storage['files'][TARGET] in (REJECTED_BLOB,CONFLICT_BLOB):
                             item_hits.append(REJECTED_TEST)
                         require(scan['status'] == 'observed' and sorted(scan['detected']['item']) == sorted(item_hits))
                         extra["item_check"] = dict(followup, detected=[ITEM_TEST])
@@ -759,8 +789,11 @@ def propose(root, revision, current, storage):
                                         operation = json.loads(git(root, 'show', revision + ':' + CONTRACT))['operations']['commit']
                                         terminal = rejection_scan(operation, baseline['tests'], probe)
                                         extra['rejection_scan'] = terminal
-                                        require(terminal['detected']['quota'] == [QUOTA_TEST])
-                                        extra['quota_check'] = dict(followup, detected=[QUOTA_TEST])
+                                        quota_hits = [QUOTA_TEST]
+                                        if storage['files'][TARGET] == CONFLICT_BLOB:
+                                            quota_hits.append(CONFLICT_TEST)
+                                        require(sorted(terminal['detected']['quota']) == sorted(quota_hits))
+                                        extra['quota_check'] = dict(followup, detected=terminal['detected']['quota'])
                                         if terminal['selected']:
                                             extra['stale_check'] = retry_proposal(
                                                 root, revision, current, storage, folder, original, model,
@@ -783,9 +816,24 @@ def propose(root, revision, current, storage):
                                                 changed = rejected_control(model)
                                                 rejected = run(True)
                                                 require(rejected['tests'] == baseline['tests'])
-                                                if storage['files'][TARGET] == REJECTED_BLOB:
+                                                if storage['files'][TARGET] in (REJECTED_BLOB,CONFLICT_BLOB):
                                                     require(rejected['failed_tests'] == [REJECTED_TEST] and rejected['failures'] == 1)
                                                     extra['rejected_check'] = dict(followup, detected=[REJECTED_TEST])
+                                                    require('conflict and unavailable do not create or replace receipts' in operation['guarantees'][3])
+                                                    def conflict_probe(status):
+                                                        nonlocal changed
+                                                        changed = conflict_control(model,status)
+                                                        return run(True)
+
+                                                    conflicts = rejection_scan(operation,baseline['tests'],conflict_probe)
+                                                    extra['conflict_scan'] = conflicts
+                                                    if storage['files'][TARGET] == CONFLICT_BLOB:
+                                                        require(all(hits==[CONFLICT_TEST] for hits in conflicts['detected'].values()))
+                                                        extra['conflict_check'] = dict(followup,detected=[CONFLICT_TEST])
+                                                    elif conflicts['selected']:
+                                                        extra['conflict_check'] = retry_proposal(
+                                                            root,revision,current,storage,folder,original,model,
+                                                            rejection=conflicts['selected'])
                                                 elif not rejected['failures']:
                                                     extra['rejected_check'] = retry_proposal(
                                                         root, revision, current, storage, folder, original, model
