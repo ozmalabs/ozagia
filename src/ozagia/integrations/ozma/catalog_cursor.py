@@ -88,8 +88,12 @@ def rollback(root, revision, current, storage):
     """Check the merged model against the prior model using the same new suite."""
     require(revision == current() == storage['revision'] and storage['status'] == 'passed')
     require(storage['tests'][:2] == RECEIPTS and storage['controls']['32'] == RECEIPTS)
-    require(original(root, 'show', '-s', '--format=%P %T', revision).decode().split() ==
-            [REVISION, '950e79acc57d979088fa4bf911345a8444faf472'])
+    binding = original(root, 'show', '-s', '--format=%P %T', revision).decode().split()
+    if binding == ['cd8ac6cdf83321c35fdd50e0b4814a4b1fc162cb', '5c10fa3d7f38001853c041c062e4e96e55074894']:
+        require(original(root, 'diff', '--name-only', '--no-renames', '-z', binding[0], revision) ==
+                b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/hosts.rs\0')
+    else:
+        require(binding == [REVISION, '950e79acc57d979088fa4bf911345a8444faf472'])
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         for name in (MODEL, TARGET):

@@ -27,7 +27,7 @@ def validate(row, delivery):
 
 
 def follow(source, revision, base, sdk, manifest, report, pin, folder, controls, lock, *, route=None,
-           dependents=None):
+           dependents=None, interaction=None):
     require(all(re.fullmatch('[0-9a-f]{40}', v) for v in (revision, base)) and revision != base)
     require(re.fullmatch('[0-9a-f]{64}', pin) and source.name == 'ozagia')
     dirs = {source, sdk, report.parent, folder, controls, controls.parent, manifest.parent.parent}
@@ -50,7 +50,12 @@ def follow(source, revision, base, sdk, manifest, report, pin, folder, controls,
             raw, stable = sdk_self_check.pinned_report(report, pin, guard)
             row = parse(raw)
             history = compare(sdk, manifest, row['history'])
-            validate(row, history['deliveries'][-1])
+            if interaction:
+                from .interaction_delivery import reopen
+                validate(row['predecessor'], history['deliveries'][-1])
+                reopen(sdk, row, interaction, stable)
+            else:
+                validate(row, history['deliveries'][-1])
             merged = row['merged']
 
             def current():

@@ -3,6 +3,19 @@ import pytest
 from ozagia.integrations.ozma import sdk_branch_inventory as branch
 
 
+def test_interaction_capture_requires_explicit_profile_and_exact_change():
+    from ozagia.integrations.ozma import sdk_premerge as capture
+    pins = ['cd8ac6cdf83321c35fdd50e0b4814a4b1fc162cb', '0405f4c70e772e468f4c56bac903be5e5575c40b',
+            '5c10fa3d7f38001853c041c062e4e96e55074894']
+    assert capture.reviewed_paths(*pins, False) == capture.TARGET.encode() + b'\0'
+    assert capture.reviewed_paths(*pins, True) == b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/hosts.rs\0'
+    for index in range(3):
+        changed = pins.copy()
+        changed[index] = 'a' * 40
+        with pytest.raises(PermissionError):
+            capture.reviewed_paths(*changed, True)
+
+
 @pytest.mark.parametrize('fault',['release','STOP','PAUSE'])
 def test_capture_capacity_events(tmp_path,monkeypatch,fault):
     import shutil

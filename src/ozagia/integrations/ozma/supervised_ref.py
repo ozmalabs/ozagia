@@ -15,7 +15,7 @@ from .supervised_ci import digest, hosted, load, parse, require
 REF = "refs/remotes/origin/dev/supervised-execution"
 
 
-def staged_tests(root,request,stage,proof,plan,pin,guard):
+def staged_tests(root,request,stage,proof,plan,pin,guard,*,maintenance=False):
     """Resolve the reviewed staged test pin without executing the staging checkout."""
     import re
     from hashlib import sha256
@@ -52,7 +52,8 @@ def staged_tests(root,request,stage,proof,plan,pin,guard):
                   approval=None,acceptance=None,independent_review=False,dispatch_authorized=False)
     require(digest(parse(load(marker)))==digest(expected))
     require(proof['report_file']==proof['report_sha256']+'-tests.json')
-    raw,check=pinned_report(root/'work/bundle'/proof['report_file'],proof['report_sha256'],stable)
+    bundle = root / ('bundle' if maintenance else 'work/bundle')
+    raw,check=pinned_report(bundle/proof['report_file'],proof['report_sha256'],stable)
     output,recheck=pinned_report(report,pin,check)
     before,after=[json.loads(data,object_pairs_hook=merge_tests.unique) for data in (raw,output)]
     inventories=[merge_tests.inventory(row,plan['base_revision'],plan['revision']) for row in (before,after)]
@@ -164,6 +165,7 @@ def observe(
     retain_capture=False,
     portfolio_guard=None,
     suite_dir=None,
+    extra_controls=(),
 ):
     require(suite_dir is None or (tests and not save_tests and replay_tests is None))
     require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
@@ -197,6 +199,10 @@ def observe(
     controls = Path(controls).absolute()
     require(controls.resolve(strict=True) == controls and controls.is_dir())
     dirs = {root, repo, parent, path.parent, Path.cwd(), controls}
+    for directory in extra_controls:
+        directory = Path(directory).absolute()
+        require(directory.resolve(strict=True) == directory and directory.is_dir())
+        dirs.add(directory)
     if merge_response:
         require(merge_notice is None)
         # Keep the dedicated observer's control directory in scope even
