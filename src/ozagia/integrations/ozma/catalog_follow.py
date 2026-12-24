@@ -165,7 +165,7 @@ def run(args):
         return dict(summary, event=event_pin, audit=check, comparison=pin)
 
 
-if __name__ == '__main__':
+def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('folder', 'sdk', 'candidate', 'history', 'source', 'controls', 'lock', 'controller', 'system', 'packages'):
         parser.add_argument('--' + name, type=lambda value: Path(value).absolute(), required=True)
@@ -176,6 +176,10 @@ if __name__ == '__main__':
     parser.add_argument('--extend-history', nargs=5, metavar=('MANIFEST', 'PIN', 'PROPOSED', 'REVIEW_PIN', 'BRANCH'))
     for name in ('revision', 'base', 'history-pin', 'evidence-pin'):
         parser.add_argument('--' + name, required=True)
-    result = run(parser.parse_args())
+    return parser.parse_args()
+
+
+if __name__ == '__main__':
+    result = run(arguments())
     print(json.dumps(result), flush=True)
     raise SystemExit(2 if result['status'] == 'held' else 0)
