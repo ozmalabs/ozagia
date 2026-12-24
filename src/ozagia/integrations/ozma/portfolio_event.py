@@ -31,7 +31,8 @@ def wait(args, root, controls, folder, guard, *, timeout=1800):
     lock=Path(args.lock).absolute()
     binding=lock,lock.lstat()
     base=git(root,'rev-parse','HEAD').decode().strip()
-    require(base!=revision)
+    private=getattr(args,'prepare_next',False)
+    require((base==revision) if private else (base!=revision))
     dirs={incoming,controls,controls.parent,root,folder,plan.parent}
     identities={d:d.lstat() for d in dirs}
 
@@ -57,6 +58,7 @@ def wait(args, root, controls, folder, guard, *, timeout=1800):
             # supplies the PR and branch capture. Never launch on a completed readback.
             if getattr(args,'capture_merged',None) and not os.path.lexists(target):
                 from . import sdk_premerge
+                require(not private)
                 history,number,head,tree,prior,branch_pin=args.capture_merged
                 current()
                 captured=sdk_premerge.retain(incoming,lock,wait_capacity=True,guard=current,
@@ -90,6 +92,10 @@ def wait(args, root, controls, folder, guard, *, timeout=1800):
 def match(wake, report):
     require(report['revision']==wake['base'] and report['portfolio_readers']['snapshot']==wake['snapshot']
             and report['portfolio_readers']['ranked']==wake['ranked'])
+    if wake['base']==wake['revision']:
+        require('tracking_comparison' not in report and 'hosted_ci' not in report)
+        require(report['prepared']['base']==wake['base'] and report['prepared']['coordinator']['published'] is False)
+        return json.dumps(wake,sort_keys=True).encode()
     hosted=report['tracking_comparison']['hosted']
     require(hosted['verified'] is True and hosted['revision']==wake['revision']
             and hosted['capture']==wake['capture'] and hosted['review_digest']==wake['plan'])

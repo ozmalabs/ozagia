@@ -101,17 +101,20 @@ def completed(args, root, controls, folder, pin):
     first,check_first=pinned_report(folder/'first.json',summary['first_pin'],guard)
     replay,check_replay=pinned_report(folder/'replay.json',summary['replay_pin'],guard)
     event=json.loads(first,object_pairs_hook=unique)
-    expected=compare(event,json.loads(replay,object_pairs_hook=unique))
+    private=getattr(args,'prepare_next',False)
+    expected=compare(event,json.loads(replay,object_pairs_hook=unique),**({'private':True} if private else {}))
     require(summary['first_pid']!=summary['standby_pid'])
     require(event['ozagia']['revision']==args.revision and event['ozagia']['base']==args.base
-            and event['tracking_comparison']['hosted']['review_digest']==args.pin)
+            and (private or event['tracking_comparison']['hosted']['review_digest']==args.pin))
     require(args.os_ci[1:]==['push',str(event['os_ci']['run']),str(event['os_ci']['attempt'])])
     require(Path(event['prepared']['review_checkout']['path']).parent==Path(args.review))
     require(overview_transfer.digest(parse(load(Path(args.plan))))==args.pin)
     require(git(root,'rev-parse','HEAD').decode().strip()==event['revision'])
     if args.capture_dir:
         wake,check_wake=pinned_report(folder/'wake.json',summary['wake_sha256'],guard)
-        require(portfolio_event.match(parse(wake),event)==wake)
+        trigger=parse(wake)
+        require(trigger['plan']==args.pin and private==(trigger['base']==trigger['revision']))
+        require(portfolio_event.match(trigger,event)==wake)
         expected['wake_sha256']=summary['wake_sha256']
         check_wake()
     hashes=evidence(root,Path(args.bundle),Path(args.coordinator),event,summary['first_pid'],guard)
@@ -141,8 +144,12 @@ def run(args):
          '--media',args.controller,'--ozmaos',args.os,'--os-ci',*args.os_ci,
          '--ozagia',args.source,args.revision,'--integration-base',args.base,
          '--overview-bundle',args.bundle,'--verify-overview-bundle','--overview-transfer',str(controls),
-         '--compare-tracking','--portfolio-tracking','--discover-ci','--hosted-ci',str(controls),args.plan,args.pin,
-         '--wait-publication']
+         ]
+    if args.prepare_next:
+        require(args.capture_dir and not args.capture_merged)
+    else:
+        cmd+=['--compare-tracking','--portfolio-tracking','--discover-ci','--hosted-ci',str(controls),args.plan,args.pin,
+              '--wait-publication']
     if args.route:
         cmd+=['--overview-route-manifest',args.route]
     key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
@@ -209,7 +216,7 @@ def run(args):
         guard()
         with owner(root):
             require('candidate_checks' in parse(raw) and before==snapshot(replay))
-            result=compare(json.loads(raw,object_pairs_hook=unique),json.loads(replay,object_pairs_hook=unique))
+            result=compare(parse(raw),parse(replay),private=args.prepare_next)
             if wake:
                 expected=portfolio_event.match(wake,json.loads(raw,object_pairs_hook=unique))
                 require(load(folder/'wake.json')==expected)
@@ -227,6 +234,7 @@ if __name__=='__main__':
     for name in ('revision','base','pin'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--prepare-next',action='store_true',help='use the captured revision as the base for a new private candidate')
     parser.add_argument('--capture-dir',help='wait for the reviewed SDK run array before starting the handoff')
     parser.add_argument('--capture-merged',nargs=6,metavar=('HISTORY','PR','HEAD','TREE','BRANCH_CAPTURE','BRANCH_PIN'))
     parser.add_argument('--completed-pin',help='verify a completed comparison by SHA256 without launching workers')
