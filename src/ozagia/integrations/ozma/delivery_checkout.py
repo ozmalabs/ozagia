@@ -159,12 +159,18 @@ if __name__ == '__main__':
     objects, incoming = [Path(p).absolute() for p in sys.argv[2:4]]
     runtime = sys.argv[4]
     del sys.argv[1:5]
+    expected_publication = None
+    if sys.argv[1:2] == ['--publication-pin']:
+        expected_publication = sys.argv[2]
+        require(re.fullmatch('[a-f0-9]{64}', expected_publication))
+        del sys.argv[1:3]
     args = catalog_follow.arguments()
     scope = args.folder.parent
     require(scope.name == 'delivery' and re.fullmatch('[a-f0-9]{40}', runtime))
     if not os.path.lexists(scope):
         expected = parse(load(incoming / 'proposed.json'))['plan']['revision']
         publication = await_publication(args.controls, scope.parent, runtime, expected_revision=expected)
+        require(expected_publication is None or digest(publication) == expected_publication)
         require(publication['revision'] == parse(load(incoming / 'proposed.json'))['plan']['revision'])
         initialize(args, objects, incoming)
         def guard():
@@ -174,6 +180,7 @@ if __name__ == '__main__':
     else:
         require(os.path.lexists(scope / 'owner-transfer.json'))
         publication = parse(load(scope / 'publication.json'))
+        require(expected_publication is None or digest(publication) == expected_publication)
         require(publication['runtime'] == runtime and publication['dispatch_authorized'] is False)
     result = delivery_owner.transfer(args, sys.argv[1:])
     if result['status'] == 'review_required':

@@ -64,7 +64,8 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base):
             publication = portfolio_event.await_publication(controls, reservation, runtime, expected_revision=sdk)
             with capacity_slot(lock, folder, controls, True):
                 guard()
-                status = json.loads(load(controls / 'event-status.json'), object_pairs_hook=unique)
+                status_raw = load(controls / 'event-status.json')
+                status = json.loads(status_raw, object_pairs_hook=unique)
                 portfolio_event.confirm_watcher(controls, status)
                 queue, review = bootstrap_review.read_pair(controls)
                 require(digest([queue, review]) == publication['publication'] and status['pid'] == publication['watcher'])
@@ -73,12 +74,14 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base):
                 ranking = sdk_portfolio_readers.select(controls.parent, guard)
                 intake = delivery_intake.validate(queue, status, ranking, sdk, record)
                 require(tuple(bootstrap_review.read_pair(controls)) == (queue, review))
+                require(load(controls / 'event-status.json') == status_raw)
+                portfolio_event.confirm_watcher(controls, status)
                 admitted = dict(key=key, binding=binding, publication=publication, intake=intake,
                                 priority=ranking['ranked'][0], dispatch_authorized=False, acceptance=None, approval=None)
                 retain(folder, started.name, json.dumps(admitted, sort_keys=True).encode(), guard)
         guard()
         require(parse(load(started)) == admitted)
-        result = delivery_cycle.cycle(**inputs, replay_only=not fresh)
+        result = delivery_cycle.cycle(**inputs, replay_only=not fresh, publication=admitted['publication'])
         guard()
         require(parse(load(started)) == admitted)
         if result['status'] == 'review_required':

@@ -113,7 +113,7 @@ def completed(scope, binding, guard):
     return summary
 
 
-def cycle(template, pin, objects, incoming, runtime, reservation, revision, base, *, replay_only=False):
+def cycle(template, pin, objects, incoming, runtime, reservation, revision, base, *, replay_only=False, publication=None):
     source = Path(__file__).resolve().parents[4]
     scope = reservation / 'delivery'
     raw = load(template)
@@ -136,6 +136,11 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
                 source / '.ozagia', objects / '.ozagia') for k in ('STOP', 'PAUSE')))
 
     binding = digest([str(template), pin, str(objects), str(incoming), runtime, str(reservation), revision, base])
+    if publication is not None:
+        require(publication['runtime'] == runtime and publication['dispatch_authorized'] is False)
+        argv_pin = digest(publication)
+        binding = digest([binding, argv_pin])
+        cmd[8:8] = ['--publication-pin', argv_pin]
     guard()
     with sdk_events.owner(reservation), capacity_slot(lock, reservation, controls, True):
         guard()
