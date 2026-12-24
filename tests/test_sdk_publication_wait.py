@@ -143,12 +143,16 @@ def test_once_retries_only_hosted(tmp_path, monkeypatch, capsys, mode):
 
     def run():
         return events.watch(
-            root, discover=True, hosted=(state, plan, "pin"), once=True, wait_publication=True
+            root, discover=True, hosted=(state, plan, "pin"), once=True, wait_publication=True,
+            handoff_report=True,
         )
 
     if mode == "changed_plan":
         with pytest.raises(PermissionError):
             run()
+        partial=json.loads(capsys.readouterr().out)
+        assert partial['publication_interrupted']=='PermissionError'
+        assert partial['hosted_ci']['verified'] is False
     else:
         assert run() == (0 if mode == "return" else 2)
         report = json.loads(capsys.readouterr().out)

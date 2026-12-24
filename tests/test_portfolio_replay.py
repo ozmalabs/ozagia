@@ -6,6 +6,51 @@ import pytest
 from ozagia.integrations.ozma.portfolio_replay import normalized, publication
 
 
+@pytest.mark.parametrize('fault',['none','changed','held','report','missing','pause'])
+def test_completed_handoff_never_launches_workers(tmp_path,monkeypatch,fault):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import portfolio_handoff as h
+    from ozagia.core.work_generation import digest
+    root=tmp_path/'sdk'
+    output=tmp_path/'output'
+    for folder in (root,output):
+        folder.mkdir(mode=0o700)
+    plan=tmp_path/'plan'
+    plan.write_bytes(b'{}')
+    args=SimpleNamespace(base='base',revision='revision',plan=plan,pin=digest({}),capture_dir=None,
+                         review=tmp_path,bundle=tmp_path,coordinator=tmp_path,os_ci=['x','push','1','1'])
+    suite=sha256(b'{}').hexdigest()
+    (tmp_path/(suite+'-tests.json')).write_bytes(b'{}')
+    first=dict(ozagia=dict(base='base',revision='revision'),tracking_comparison=dict(hosted=dict(review_digest=args.pin)),
+               prepared=dict(review_checkout=dict(path=str(tmp_path/'candidate'))),revision='parent',os_ci=dict(run=1,attempt=1),
+               overview_integration=dict(report_file=suite+'-tests.json',report_sha256=suite))
+    def save(name,row):
+        raw=json.dumps(row).encode()
+        (output/name).write_bytes(raw)
+        return sha256(raw).hexdigest()
+    files={str(i):str(i) for i in range(7)}
+    summary=dict(first_pin=save('first.json',first),replay_pin=save('replay.json',{}),first_pid=1,standby_pid=2,
+                 unchanged_files=7,evidence_digest=digest(files),status='matched')
+    pin=save('comparison.json',summary)
+    monkeypatch.setattr(h,'git',lambda *a:b'parent')
+    monkeypatch.setattr(h,'compare',lambda *a:dict(status='held' if fault=='held' else 'matched'))
+    monkeypatch.setattr(h,'evidence',lambda *a:files)
+    monkeypatch.setattr(h.subprocess,'Popen',lambda *a,**kw:pytest.fail('unexpected launch'))
+    if fault=='changed':
+        files['0']='changed'
+    if fault=='report':
+        (output/'first.json').write_bytes(b'{}')
+    if fault=='missing':
+        (output/'comparison.json').unlink()
+    if fault=='pause':
+        (tmp_path/'PAUSE').touch()
+    if fault=='none':
+        assert h.completed(args,root,tmp_path,output,pin)==dict(summary,reused=True)
+    else:
+        with pytest.raises((PermissionError,FileNotFoundError)):
+            h.completed(args,root,tmp_path,output,pin)
+
+
 @pytest.mark.parametrize('fault',['none','pause','replace','public','reuse'])
 def test_handoff_reservation(tmp_path,fault):
     from ozagia.integrations.ozma.portfolio_handoff import reserve,retain

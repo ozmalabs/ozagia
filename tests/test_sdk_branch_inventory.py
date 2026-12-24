@@ -3,6 +3,36 @@ import pytest
 from ozagia.integrations.ozma import sdk_branch_inventory as branch
 
 
+@pytest.mark.parametrize('fault',['release','STOP','PAUSE'])
+def test_capture_capacity_events(tmp_path,monkeypatch,fault):
+    import shutil
+    from ozagia.integrations.ozma import sdk_premerge as capture
+    if not shutil.which('inotifywait') or not shutil.which('setpriv'):
+        pytest.skip('Linux watcher tools')
+    lock=tmp_path/'capacity'
+    lock.touch()
+    launch=capture.subprocess.Popen
+    with lock.open('rb') as other:
+        capture.fcntl.flock(other,capture.fcntl.LOCK_EX)
+        def start(cmd,**kwargs):
+            proc=launch(cmd,**kwargs)
+            if '/usr/bin/flock' in cmd:
+                if fault=='release':
+                    capture.fcntl.flock(other,capture.fcntl.LOCK_UN)
+                else:
+                    (tmp_path/fault).touch()
+            return proc
+        monkeypatch.setattr(capture.subprocess,'Popen',start)
+        slot=capture.capacity_slot(lock,tmp_path,tmp_path,True)
+        if fault=='release':
+            with slot:
+                with pytest.raises(BlockingIOError):
+                    capture.fcntl.flock(other,capture.fcntl.LOCK_EX|capture.fcntl.LOCK_NB)
+        else:
+            with pytest.raises(PermissionError),slot:
+                pytest.fail('unexpected admission')
+
+
 @pytest.mark.parametrize('fault',['none','busy','changed','pause','public'])
 def test_retained_capture(tmp_path,monkeypatch,fault):
     from ozagia.integrations.ozma import sdk_premerge as capture

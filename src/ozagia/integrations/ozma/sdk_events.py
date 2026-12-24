@@ -957,6 +957,7 @@ def watch(root, *, standby=False, handoff_barrier=False, **options):
             require(options.get('once') and options.get('heavy_lock'))
             print('SDK checkout claimed',file=sys.stderr,flush=True)
             require(select.select([sys.stdin],[],[],60)[0] and os.read(sys.stdin.fileno(),32)==b'continue\n')
+            options['handoff_report']=True
         return _watch(checkout, **options)
 
 
@@ -1191,6 +1192,7 @@ def _watch(
     heavy_lock=None,
     once=False,
     wait_publication=False,
+    handoff_report=False,
     repair_revision=None,
     bundle_dir=None,
     verify_bundle=False,
@@ -1464,7 +1466,12 @@ def _watch(
                                     return updated
 
                                 print('SDK evidence missing; waiting for publication', file=sys.stderr, flush=True)
-                                updated = _await_publication(hosted, proc.stdout, binding, paths, verify, retry)
+                                try:
+                                    updated = _await_publication(hosted, proc.stdout, binding, paths, verify, retry)
+                                except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                                    if handoff_report:
+                                        print(json.dumps(dict(result,publication_interrupted=type(exc).__name__),sort_keys=True),flush=True)
+                                    raise
                                 result = dict(updated or result, publication_retry=updated is not None)
                                 report = result.get('tracking_comparison' if tracked else 'hosted_ci') or {}
                             if report.get('verified') is not True:

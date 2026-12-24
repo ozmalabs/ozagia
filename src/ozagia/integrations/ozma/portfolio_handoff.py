@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from ozagia.core.consumer_intake import unique, load
+from ozagia.core.consumer_intake import unique, load, parse
 from ozagia.core.media_delivery import git
 from ozagia.core.project_backup import _publish_no_replace
 from .local_authority import require
@@ -52,7 +52,7 @@ def evidence(root, bundle, coordinator, event, writer_pid, guard):
     return hashes
 
 
-def reserve(folder, controls, root):
+def controls_guard(folder, controls, root):
     identities={d:d.lstat() for d in (folder,controls,root)}
     def guard():
         for d,info in identities.items():
@@ -60,6 +60,11 @@ def reserve(folder, controls, root):
         require(folder.stat().st_uid==os.geteuid() and not folder.stat().st_mode & 0o077)
         require(not any(os.path.lexists(d/n) for d in (*identities,root/'.ozagia') for n in ('STOP','PAUSE')))
     guard()
+    return guard
+
+
+def reserve(folder, controls, root):
+    guard=controls_guard(folder,controls,root)
     require(not any(folder.iterdir()))
     (folder/'reserved').open('xb').close()
     return guard
@@ -85,6 +90,46 @@ def retain(folder, name, raw, guard):
     return sha256(raw).hexdigest()
 
 
+def completed(args, root, controls, folder, pin):
+    """Read back a completed operation. Never enter the listener on restart."""
+    from .sdk_self_check import pinned_report
+    from . import portfolio_event
+    guard=controls_guard(folder,controls,root)
+    path=folder/'comparison.json'
+    raw,check=pinned_report(path,pin,guard)
+    summary=parse(raw)
+    first,check_first=pinned_report(folder/'first.json',summary['first_pin'],guard)
+    replay,check_replay=pinned_report(folder/'replay.json',summary['replay_pin'],guard)
+    event=json.loads(first,object_pairs_hook=unique)
+    expected=compare(event,json.loads(replay,object_pairs_hook=unique))
+    require(summary['first_pid']!=summary['standby_pid'])
+    require(event['ozagia']['revision']==args.revision and event['ozagia']['base']==args.base
+            and event['tracking_comparison']['hosted']['review_digest']==args.pin)
+    require(args.os_ci[1:]==['push',str(event['os_ci']['run']),str(event['os_ci']['attempt'])])
+    require(Path(event['prepared']['review_checkout']['path']).parent==Path(args.review))
+    require(overview_transfer.digest(parse(load(Path(args.plan))))==args.pin)
+    require(git(root,'rev-parse','HEAD').decode().strip()==event['revision'])
+    if args.capture_dir:
+        wake,check_wake=pinned_report(folder/'wake.json',summary['wake_sha256'],guard)
+        require(portfolio_event.match(parse(wake),event)==wake)
+        expected['wake_sha256']=summary['wake_sha256']
+        check_wake()
+    hashes=evidence(root,Path(args.bundle),Path(args.coordinator),event,summary['first_pid'],guard)
+    proof=event['overview_integration']
+    require(proof['report_file']==proof['report_sha256']+'-tests.json')
+    _,check_suite=pinned_report(Path(args.bundle)/proof['report_file'],proof['report_sha256'],guard)
+    expected.update(unchanged_files=len(hashes),evidence_digest=overview_transfer.digest(hashes),
+                    **{k:summary[k] for k in ('first_pin','replay_pin','first_pid','standby_pid')})
+    require(overview_transfer.digest(expected)==overview_transfer.digest(summary))
+    check_first()
+    check_replay()
+    check_suite()
+    if args.capture_dir:
+        check_wake()
+    check()
+    return dict(summary,reused=True)
+
+
 def run(args):
     require(sys.flags.isolated and sys.flags.dont_write_bytecode)
     root,controls,folder=[Path(p).absolute() for p in (args.sdk,args.state,args.output)]
@@ -101,8 +146,16 @@ def run(args):
     if args.route:
         cmd+=['--overview-route-manifest',args.route]
     key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
-    require(key)
     with owner(folder):
+        if args.completed_pin is not None:
+            from .sdk_premerge import capacity_slot
+            guard=controls_guard(folder,controls,root)
+            lock=Path(args.lock).absolute()
+            with owner(root), capacity_slot(lock,folder,controls,True) as info:
+                guard()
+                require(os.path.samestat(lock.lstat(),info))
+                return completed(args,root,controls,folder,args.completed_pin)
+        require(key)
         guard=reserve(folder,controls,root)
         wake=None
         with owner(root):
@@ -132,7 +185,13 @@ def run(args):
                         except ValueError as exc:
                             require('owner already active' in str(exc))
                         guard()
-                        raw,_=first.communicate(b'continue\n',timeout=4200)
+                        raw,err=first.communicate(b'continue\n',timeout=4200)
+                        if first.returncode:
+                            diagnostic=dict(exit_code=first.returncode,stdout_bytes=len(raw),stderr_sha256=sha256(err).hexdigest(),
+                                            waiting=b'waiting for publication' in err,approval=None,acceptance=None)
+                            retain(folder,'first-failure.json',json.dumps(diagnostic).encode(),guard)
+                            if not raw:
+                                raise RuntimeError('first listener exited without a report; inspect first-failure.json')
                         pin=retain(folder,'first.json',raw,guard)
                         require(first.returncode==0)
                         require(select.select([second.stderr],[],[],30)[0] and second.stderr.readline().strip()==b'SDK checkout claimed')
@@ -169,5 +228,6 @@ if __name__=='__main__':
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
     parser.add_argument('--capture-dir',help='wait for the reviewed SDK run array before starting the handoff')
+    parser.add_argument('--completed-pin',help='verify a completed comparison by SHA256 without launching workers')
     parser.add_argument('--os-ci',nargs=4,required=True)
     print(json.dumps(run(parser.parse_args()),sort_keys=True))

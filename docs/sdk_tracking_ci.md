@@ -553,6 +553,16 @@ the portfolio tracking tip, snapshot and ranked candidates before work
 and compares them with the completed report. The event cannot select a
 different target, change the plan or authorize a remote write.
 
+For a completed supervisor restart, supply the same arguments plus
+`--completed-pin SHA256` using the independently retained digest of
+`comparison.json`. This path needs no review key. It checks both pinned
+listener reports, optional wake, private refs and seven retained files
+under the output, checkout and capacity locks. It does not start workers
+or contact GitHub. It compares historical evidence, so it cannot establish
+the current state of the remote. A missing summary or a nonempty role
+ledger WAL requires inspection; never restart the operation to infer a
+missing result.
+
 For a combined local run and a complete restart, use `python -IB -m
 ozagia.integrations.ozma.portfolio_replay FIRST SHA256 REPLAY SHA256 CONTROLS`
 under the shared capacity lock. Supply the original listener reports, including
@@ -567,6 +577,8 @@ implied.
 Use `python -IB -m ozagia.integrations.ozma.sdk_premerge SDK NUMBER BASE HEAD TREE CONTROLS FOLDER LOCK`
 to collect a clean open SDK PR's four checks. The command acquires the shared
 capacity lock and retains the run array inside the private folder.
+Add `--wait-capacity` to wait up to five minutes for a busy lock while
+monitoring STOP and PAUSE in the controls and output directories.
 The local SDK object store must contain the exact single-parent storage test
 change. Independently pin the `capture` digest of the retained `run_file`.
 After integration, pass `--merged REVISION BRANCH_CAPTURE BRANCH_PIN` with
