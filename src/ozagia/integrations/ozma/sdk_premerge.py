@@ -1,13 +1,16 @@
 """Capture the four live SDK checks for a pinned open storage PR. Read only."""
 
 import argparse
+from contextlib import contextmanager
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
+import select
 import subprocess
 import tempfile
+import time
 
 from ozagia.core.consumer_intake import LIMIT, load, parse
 from ozagia.core.project_backup import _publish_no_replace
@@ -88,15 +91,53 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
     return dict(result,pr=first,capture=digest(rows),rows=rows,approval=None,acceptance=None,dispatch_authorized=False)
 
 
-def retain(folder, lock, **options):
+@contextmanager
+def capacity_slot(lock, folder, controls, wait):
+    info=lock.lstat()
+    if not wait:
+        with lock.open('rb') as capacity:
+            fcntl.flock(capacity,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            require(os.path.samestat(info,os.fstat(capacity.fileno())))
+            yield info
+        return
+    from .sdk_events import _capacity
+    deadline=time.monotonic()+300
+    dirs={folder,controls}
+    identities={d:d.lstat() for d in dirs}
+    with subprocess.Popen(['setpriv','--pdeathsig','TERM','--','inotifywait','-m','-e',
+                           'create,moved_to,moved_from,delete,move_self,delete_self','--format','%e','--',*sorted(dirs)],
+                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0,
+                          env={'PATH':'/usr/bin','LC_ALL':'C'}) as monitor:
+        try:
+            for _ in range(2):
+                require(select.select([monitor.stderr],[],[],10)[0])
+                line=monitor.stderr.readline()
+            require(line.strip()==b'Watches established.')
+            def current():
+                require(time.monotonic()<deadline and all(os.path.samestat(d.lstat(),i) for d,i in identities.items()))
+                require(not any(os.path.lexists(d/n) for d in dirs for n in ('STOP','PAUSE')))
+            while True:
+                current()
+                with _capacity((lock,info),monitor.stdout,deadline=deadline) as acquired:
+                    current()
+                    if acquired:
+                        monitor.terminate()
+                        yield info
+                        return
+                require(monitor.stdout.readline())
+        finally:
+            if monitor.poll() is None:
+                monitor.terminate()
+
+
+def retain(folder, lock, *, wait_capacity=False, **options):
     folder,lock=Path(folder).absolute(),Path(lock).absolute()
     identity=folder.lstat()
-    with lock.open('rb') as capacity:
-        fcntl.flock(capacity,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    with capacity_slot(lock,folder,Path(options['controls']).absolute(),wait_capacity) as info:
 
         def checkpoint():
             require(not any(os.path.lexists(Path(options['controls'])/n) for n in ('STOP','PAUSE')))
-            require(os.path.samestat(lock.lstat(),os.fstat(capacity.fileno())))
+            require(os.path.samestat(lock.lstat(),info))
             require(folder.resolve(strict=True)==folder and os.path.samestat(identity,folder.lstat())
                     and identity.st_uid==os.geteuid() and not folder.stat().st_mode & 0o077)
             require(not any(os.path.lexists(folder/n) for n in ('STOP','PAUSE')))
@@ -134,6 +175,7 @@ if __name__=='__main__':
     for name in ('base','head','tree','controls','folder','lock'):
         parser.add_argument(name)
     parser.add_argument('--merged',nargs=3,metavar=('REVISION','BRANCH_CAPTURE','BRANCH_PIN'))
+    parser.add_argument('--wait-capacity',action='store_true',help='wait at most five minutes while monitoring controls')
     options=vars(parser.parse_args())
     if options['merged']:
         revision,path,pin=options['merged']

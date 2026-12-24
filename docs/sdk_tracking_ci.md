@@ -577,6 +577,8 @@ implied.
 Use `python -IB -m ozagia.integrations.ozma.sdk_premerge SDK NUMBER BASE HEAD TREE CONTROLS FOLDER LOCK`
 to collect a clean open SDK PR's four checks. The command acquires the shared
 capacity lock and retains the run array inside the private folder.
+Add `--wait-capacity` to wait up to five minutes for a busy lock while
+monitoring STOP and PAUSE in the controls and output directories.
 The local SDK object store must contain the exact single-parent storage test
 change. Independently pin the `capture` digest of the retained `run_file`.
 After integration, pass `--merged REVISION BRANCH_CAPTURE BRANCH_PIN` with
