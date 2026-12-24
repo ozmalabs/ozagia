@@ -14,6 +14,9 @@ from .sdk_self_check import pinned_report
 
 def normalized(event, replay):
     row=copy.deepcopy(event)
+    if 'publication_retry' in row:
+        require(row.pop('publication_retry') is True and row['tracking_comparison']['verified'] is True)
+    require('publication_interrupted' not in row)
     prepared=row['prepared']
     media=row['media']
     checks=row['portfolio_readers']['checks']
