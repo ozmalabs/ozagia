@@ -266,7 +266,7 @@ class _Rehearsal(_Navigation):
     def _history_page(self, run):
         page = _history(run)
         rows = page['rows']
-        rows[0]['detail'] = 'Pause and resume unavailable · cancellation affects the whole turn'
+        rows[0]['detail'] = 'Cancellation affects the whole turn · checkpoint support limited to grammar counting'
         if run['controls']['cancel']:
             rows.append(_row('cancel', 'Cancel turn', self.session))
             service = self.bridge.server.service
@@ -277,9 +277,15 @@ class _Rehearsal(_Navigation):
                     detail = f"{permission['action']} · {permission['resources'][0]} · sandbox only"
                     rows.extend([_row('allow:' + turn, 'Allow once', detail),
                                  _row('deny:' + turn, 'Deny tool', detail)])
+                    if not service.decision.restoring:
+                        rows.append(_row('checkpoint:' + turn, 'Allow once and checkpoint',
+                                         detail + ' · count letters halfway and stop'))
         elif self.session in self._archive() and not self.pending:
             rows.append(_row('restore', 'Restore to inbox', 'Show this session in the recent list again'))
         elif run['controls']['continue'] and not self.pending:
+            if self._checkpoint(run):
+                rows.append(_row('resume', 'Restore checkpoint and continue',
+                                 'Review remaining work · any new turn consumes this checkpoint'))
             if run['state'] in ('finished', 'interrupted'):
                 rows.append(_row('archive', 'Archive session', 'Hide from this sandbox inbox; keep history and handoff'))
             if run['state'] in _STOPPED:
@@ -290,6 +296,27 @@ class _Rehearsal(_Navigation):
             if self._handoff_path().exists():
                 rows.append(_row('saved', 'Read last handoff note', 'Earlier snapshot · share manually'))
         return page
+
+    def _checkpoint(self, run):
+        if (self.pending or run['session'] != self.session or run['project']['id'] != self.project
+                or run['state'] != 'interrupted' or not run['controls']['continue'] or self.session in self._archive()):
+            return None
+        record = self.bridge._read_record(self.session)
+        try:
+            saved = self.bridge.server.service.checkpoint(record)
+        except (OSError, KeyError, TypeError, IndexError):
+            return None
+        if not saved:
+            return None
+        entry = self.bridge.map.read()['sessions'].get(self.session)
+        if not entry or not entry['turns'] or entry['turns'][-1].get('turn_id') != saved['turn']:
+            return None
+        turn = entry['turns'][-1]
+        if (turn.get('issuer'), turn.get('subject')) != (self.actor.issuer, self.actor.subject):
+            return None
+        request = (f"Restore grammar.txt checkpoint from turn {saved['turn']} · {saved['cursor']}/{saved['total']} "
+                   f"characters counted · {saved['letters']} letters · finish counting with fresh read consent")
+        return request, record['seal']
 
     def _handoff_path(self):
         return self.bridge.owner_root / f'handoff-{self.session}.json'
@@ -354,7 +381,13 @@ class _Rehearsal(_Navigation):
             payload.update(note=value, state=run['state'], turns=run['turns'])
         else:
             projects = self._projects()
-            request = value or _REQUESTS[action]
+            if action == 'resume':
+                checkpoint = self._checkpoint(self.bridge.view(self.actor, projects, self.session))
+                if not checkpoint:
+                    raise ValueError('Checkpoint unavailable')
+                request, seal = checkpoint
+            else:
+                request = value or _REQUESTS[action]
             if action in _FORKS:
                 # Omit session entirely: the owner allocates a fresh ID and turn.
                 payload = {}
@@ -364,6 +397,8 @@ class _Rehearsal(_Navigation):
             if not preview['available'] or preview['level'] != 'confirm' or preview['requires'] != 'starter':
                 return dict(title='Run unavailable · review policy', rows=[])
             digest = preview['binding_digest']
+            if action == 'resume':
+                digest = digest, seal
             detail = (f"Atlas · {preview['session']} · {preview['timeout_seconds']} s · "
                       f"{preview['policy_version']} · simulated worker · request: {payload['request']}")
         self.review = action, 'confirm:' + uuid4().hex, detail, payload, digest
@@ -387,9 +422,15 @@ class _Rehearsal(_Navigation):
             self.note = dict(title='Handoff saved locally · share manually', rows=[_row('note', 'Note', detail)])
         else:
             facts = {}
+            if action == 'resume':
+                digest, seal = digest
+                if self._checkpoint(self.bridge.view(self.actor, projects, self.session)) != (payload['request'], seal):
+                    raise ValueError('Checkpoint changed')
             self._remember(payload)
             self.bridge.server.drop_reply = action in ('disconnect', 'fork_disconnect')
             try:
+                if action == 'resume':
+                    self.bridge.restore_digest = seal
                 result = self.bridge.submit(self.actor, projects, payload, facts, assured_digest=digest)
             except RunError:
                 if facts.get('outcome') != 'unconfirmed':
@@ -400,6 +441,7 @@ class _Rehearsal(_Navigation):
                 self.session = result['session']
                 self._remember(None)
             finally:
+                self.bridge.restore_digest = None
                 self.bridge.server.drop_reply = False
         return self.view()
 
@@ -429,9 +471,9 @@ class _Rehearsal(_Navigation):
             if row_id == 'discard':
                 self.draft = None
                 return self.view()
-            if row_id.startswith(('allow:', 'deny:')):
+            if row_id.startswith(('allow:', 'deny:', 'checkpoint:')):
                 choice, turn = row_id.split(':')
-                self.bridge.server.service.decide(self.session, turn, choice == 'allow')
+                self.bridge.server.service.decide(self.session, turn, choice != 'deny', checkpoint=choice == 'checkpoint')
                 return self.view()
             if row_id == 'recover':
                 receipt = self.bridge.lookup(self.actor, self._projects(), self.pending)
@@ -453,7 +495,7 @@ class _Rehearsal(_Navigation):
                 return self.view()
             if row_id in _REQUESTS:
                 self.draft = row_id, _REQUESTS[row_id]
-            if row_id in _REQUESTS or row_id == 'cancel':
+            if row_id in _REQUESTS or row_id in ('cancel', 'resume'):
                 return self._review(row_id)
         except (RunError, OSError, ValueError, KeyError, TypeError):
             page = self.view()

@@ -145,6 +145,15 @@ async function run() {
     await select('Custom: Estimate in whole points (0–999)…');
     await page.getByRole('textbox').fill('3'); await select('Submit draft');
     await select('Approve estimate: 3 points');
+    await select('Custom: Labels (comma-separated)…');
+    await page.getByRole('textbox').fill('Access, Docs'); await select('Submit draft');
+    await select('Approve labels: Access, Docs');
+    await select('Custom: Parent task ID…');
+    await page.getByRole('textbox').fill('review'); await select('Submit draft');
+    assert(state.view.title.includes('cycle'));
+    await page.getByRole('textbox').fill('release'); await select('Submit draft');
+    await select('Approve parent: release');
+    assert(state.view.rows.some(r => r.label === 'Inspect parent: release'));
     await select('Back');
     assert(state.view.rows.some(row => row.detail.includes('Draft 2')));
     await page.getByRole('textbox').fill(''); await select('Apply filter');
@@ -154,6 +163,13 @@ async function run() {
     await select('Back'); await select('Mark read'); await select('Show unread only');
     assert(!state.view.rows.some(r => r.label.includes('Estimate changed')));
     await select('Back');
+    await select('Iteration capacity'); await select('Sprint A · publish');
+    await select('Set capacity…'); await page.getByRole('textbox').fill('2');
+    await select('Submit draft'); await audit();
+    assert(state.view.rows.some(r => r.detail.includes('Over capacity by at least 1')));
+    await select('Confirm capacity');
+    assert(state.view.rows[0].label === 'Capacity · 2');
+    await select('Back'); await select('Back');
     await select('Saved views and filters'); await select('Filter by text…');
     await page.getByRole('textbox').fill('installation'); await select('Submit draft');
     await select('Saved views and filters'); await select('Save current view…');
@@ -175,6 +191,12 @@ async function run() {
         await select('Confirm reviewed text');
         assert(state.view.rows.some(r => r.label === 'Allow once'));
         await select('Deny tool'); await select('Back');
+        await select('Start session'); await select('Confirm reviewed text');
+        await select('Allow once and checkpoint'); await audit();
+        await select('Restore checkpoint and continue'); await select('Confirm');
+        await select('Allow once');
+        assert(JSON.stringify(state.view).includes('Checkpoint complete'));
+        await select('Back');
       }
       if (name === 'Code') {
         await select('Search symbols');

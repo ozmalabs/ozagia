@@ -143,6 +143,7 @@ class ProjectWorkspace:
     def __init__(self, board):
         self.board = board
         self.inbox = None
+        self.capacity = None
         self.reading = False
         self.from_notice = False
 
@@ -157,13 +158,19 @@ class ProjectWorkspace:
             self.from_notice = False
             entry = dict(id='/notifications', label='Project notifications', group='View',
                          detail='Inspect recent project events · read marks last for this session')
-            return dict(page, rows=[*page['rows'], entry])
+            capacity = dict(id='/capacity', label='Iteration capacity', group='View',
+                            detail='Compare estimated work with planned limits by iteration')
+            return dict(page, rows=[*page['rows'], entry, capacity])
         return page
 
     def view(self):
+        if self.capacity:
+            return self.capacity.view()
         return self._inbox_page(self.inbox.view()) if self.reading else self._decorate(self.board.view())
 
     def open(self, key):
+        if self.capacity:
+            return self.capacity.open(key) or self.back()
         if self.reading:
             if key == 'open-notified-task':
                 task = self.inbox.task
@@ -174,6 +181,10 @@ class ProjectWorkspace:
                 self.from_notice, self.reading = True, False
                 return page
             return self._inbox_page(self.inbox.open(key))
+        if key == '/capacity' and self.board.view().get('layout') == 'board':
+            from .native_capacity import Capacity
+            self.capacity = Capacity(self.board)
+            return self.view()
         if key == '/notifications' and self.board.view().get('layout') == 'board':
             from .native_notifications import controller
             if self.inbox is None:
@@ -183,11 +194,23 @@ class ProjectWorkspace:
         return self._decorate(self.board.open(key))
 
     def submit(self, value):
+        if self.capacity:
+            return self.capacity.submit(value)
         if self.reading:
             raise ValueError('read-only inbox')
-        return self._decorate(self.board.submit(value))
+        from .native_projects_taxonomy import InvalidEntry
+        try:
+            return self._decorate(self.board.submit(value))
+        except InvalidEntry as exc:
+            return dict(self.board.view(), title=str(exc))
 
     def back(self):
+        if self.capacity:
+            page = self.capacity.back()
+            if page is not None:
+                return page
+            self.capacity = None
+            return dict(self.view(), focus='/capacity')
         if self.reading:
             page = self.inbox.back()
             if page is not None:

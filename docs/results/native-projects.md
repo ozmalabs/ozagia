@@ -55,7 +55,7 @@ Open `review` → `due:2027-01-08` → `approve`, then `milestone:Draft` → `ap
 | `set_milestone` | `project_work.milestone_set` | `milestone`: a nonempty single-line name up to 128 characters. No separate milestone registry. |
 | `clear_blocker` | `project_work.blocker_cleared` | `resolution`: a nonempty single-line reason up to 2,000 characters. Requires an active manual blocker at preview and under the journal lock. |
 
-The latest scheduled values replace prior values in the projection. The demo's `clear_blocker` → `approve` shows the recorded blocker and a preset resolution reason. A competing append makes the preview stale. Resolving the manual blocker leaves dependencies intact; a new blocker resets the current resolution. History retains earlier reasons. No lifecycle transitions, attempts or dispatch are involved. Keyboard interaction, iterations, estimates, labels, hierarchy, persistent saved views, membership UI, production comments, notifications, comprehensive audit and production acceptance remain unqualified.
+The latest scheduled values replace prior values in the projection. The demo's `clear_blocker` → `approve` shows the recorded blocker and a preset resolution reason. A competing append makes the preview stale. Resolving the manual blocker leaves dependencies intact; a new blocker resets the current resolution. History retains earlier reasons. No lifecycle transitions, attempts or dispatch are involved. Production qualification remains open for keyboard interaction, iterations, estimates, labels, hierarchy, persistent saved views, membership UI, comments, notifications, comprehensive audit and acceptance.
 
 Only the root board advertises `searchable=True`. The local Done page reads the projection only.
 
@@ -65,7 +65,7 @@ In the demo `due:custom`, `milestone:custom`, `block:custom` and (with an active
 
 In `demo_controller(stack)`, open `review` → `iteration:custom` → `submit("Sprint A")` → `approve`. On the same card choose `estimate:custom` → `submit("3")` → `approve`. Each review shows the previous and proposed value, actor, project, goal, task, revision and cursor. `cancel` or Back discards the proposal. To remove a value choose `iteration:clear` or `estimate:clear` and approve separately. Completed tasks keep their planning history and cannot be edited.
 
-Iteration names are case-sensitive, 1–64 printable characters without outer spaces. Estimates use whole points from 0 through 999, ASCII digits without leading zeros. Zero counts as estimated. No iteration calendar, capacity limit or velocity forecast is implied.
+Iteration names are case-sensitive, 1–64 printable characters without outer spaces. Estimates use whole points from 0 through 999, ASCII digits without leading zeros. Zero counts as estimated. The separate [capacity view](native-workspace-ninth.md) supports reviewed planning limits. No iteration calendar or velocity forecast is implied.
 
 - Back → `/group` → `iteration` groups the filtered board and keeps focus on the work ID. Saved views can store this grouping. `local_controller(..., group_by="iteration")` and `planning_view(..., group_by="iteration")` support read-only inspection.
 - `/group` → `iterations` shows **Iteration totals** for all visible tasks, then each visible iteration including **No iteration** when present. Each row reports completed/total tasks, completed/total known points, unestimated count and blocked count. In this example the board starts with 0/2 tasks completed, 0/3 estimated points completed and one unestimated task. Empty filters give a zero total; bounded snapshots retain the partial warning. Counts follow the board filters, independent of workspace quick search.
@@ -74,6 +74,16 @@ Iteration names are case-sensitive, 1–64 printable characters without outer sp
 Only the disposable controller writes `project_work.iteration_set` and `project_work.estimate_set`. The native projection folds matching `ozagia.task_planning.v1` data from the same journal snapshot, scoped to task, project, link, intent and current revision. Null clears the field. History retains earlier changes. The owner shares the comment approval guards below, including the contributor check, editing cursor and locked proposal reconstruction. Planning events are informational and confer no acceptance authority. They can invalidate a pending acceptance review. Closing the stack removes the journal; persisted view settings contain no task estimates or iteration assignments.
 
 Regression: `.venv/bin/python -m pytest -q tests/test_native_projects_iterations.py --tb=short` covers review, cancel, clear, replay on owner reopen, filtered totals, completion, local refusal, malformed planning values, stale edits, competing writes, revision changes, permission changes and tampering.
+
+### Labels and parent tasks · cycle 9
+
+In the disposable controller, open `release` → `labels:custom` → `submit("Docs, Publication")` → `approve`. This replaces the list. Enter up to 12 comma-separated labels, each 1–48 printable characters after trimming spaces. Labels preserve spelling and order; duplicates ignoring case are refused. Choose `labels:clear` and approve to remove all labels.
+
+On `release`, choose `parent:custom` → `submit("review")` → `approve`. Choose `inspect:review` to open the parent, then `inspect:release` to return to its child. These links appear only for cards in the current results. Details and cycle checks use the whole scoped project, including tasks outside the current filter. Each task can have one parent in the same project, link, goal and current revision. A missing task, self-link or longer cycle is refused. Submit a different ID to move the task or approve `parent:clear` to detach it. The hierarchy organizes tasks independently of dependency, blocker and Done rules.
+
+New controls follow the iteration and estimate actions. Each proposal displays the current and proposed values and uses the comment approval guards below. Cancel or Back discards the change. Completed cards and local inspection offer read-only details and navigation. **Human change history** on the edited card shows previous and new values, actor and UTC time. Replay validates `ozagia.task_taxonomy.v1` data for `project_work.labels_set` and `project_work.parent_set` in journal order, skipping malformed, out-of-scope and cyclic changes. These informational events stay in the disposable journal and confer no acceptance authority.
+
+`tests/test_native_projects_taxonomy.py` covers control order, editing, clearing, cancellation, navigation, history, cycle rejection, scope, malformed replay, local refusal and approval races. Desktop AT-SPI validation requires a separate host run.
 
 ### Task comments: disposable demo only
 

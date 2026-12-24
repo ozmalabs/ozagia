@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ozagia import native_projects_comments as comments
 from ozagia import native_projects_iterations as iterations
+from ozagia import native_projects_taxonomy as taxonomy
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.project_work_owner import _project
 
@@ -56,6 +57,8 @@ def _notices(state, project):
     for link in links.values():
         first_link.setdefault(link.intent_id, link.seq)
     tasks = {}
+    hierarchy = taxonomy.project(state, {key for key, work in state.work.items()
+                                        if work.project_link_id in links and work.project_ref == project})
     for record in state.records:
         intent, payload = record.intent_id, record.payload
         if intent not in first_link or record.seq <= first_link[intent]:
@@ -84,6 +87,10 @@ def _notices(state, project):
             continue
         work = state.work[work_id]
         if work.intent_id != intent:
+            continue
+        change = hierarchy.get(work_id, {}).get('taxonomy_history', {}).get(record.seq)
+        if change:
+            yield record, f'{change[0].capitalize()} changed', f'Task created at #{tasks[work_id]}'
             continue
         planning = iterations.change(record, work)
         label = f'{planning[0].capitalize()} changed' if planning else (

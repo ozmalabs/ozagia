@@ -44,6 +44,37 @@ active worker, joins the threads and removes the directory. No model runs.
    latest note per session. **Read last handoff note** retrieves it after a
    restart. Share it manually; nobody is notified or assigned ownership.
 
+### Checkpoint and restore a grammar count
+
+1. **Start session → Confirm reviewed text → Allow once and checkpoint**.
+   This last action authorizes one sandbox read of up to 400 bytes from
+   `grammar.txt`. The worker decodes UTF-8 and counts alphabetic characters
+   through the first half of the text. It stops as `interrupted` and saves
+   the cursor, subtotal, length, input identity and digest, and source turn
+   in the session record. The default fixture reports **Checkpoint saved ·
+   24/49 characters · 21 letters**. Ordinary **Allow once** still completes
+   the original one-read task.
+2. Optionally replace the client and service with `reopen(restart=True)`
+   and reopen the same session. **Restore checkpoint and continue** shows
+   the source turn, progress, remaining task, target, timeout and policy.
+   Back abandons review. **Confirm** submits a governed new turn in this
+   session. The controller rechecks ownership, latest turn, archive status,
+   policy and record context. The fixture also checks the reviewed record
+   digest and input metadata at dispatch. This detects stale snapshots in
+   a private sandbox; the digest is unkeyed and cannot authenticate storage
+   against a malicious local writer.
+3. **Allow once** grants a fresh read. The worker verifies the input against
+   the saved identity and content digest, then counts only the remaining
+   characters starting from the saved subtotal. **Checkpoint complete**
+   reports the total, also stored in `grammar_result` until the next turn.
+   **Deny tool** or **Cancel turn → Confirm** stops without that read.
+
+Any accepted new turn on this session supersedes the checkpoint, even if
+denied, cancelled, failed or interrupted. A fork leaves it in the parent.
+This is a single-use continuation of one fixed calculation. There is no
+arbitrary worker suspension, model state restore or production resume RPC.
+Closing the rehearsal stack deletes the checkpoint along with its sandbox.
+
 ### Fork a stopped session
 
 Choose **Fork session** on an unarchived finished, interrupted or failed
@@ -99,7 +130,7 @@ no automatic retry or recovery across disposal of the sandbox.
 A named fixture owner exercises `RunBridge` role, policy, preview, assurance
 digest, ownership, rate and active-session checks. Each confirmation row is
 single-use. This covers direct `confirm` policy only. Child-only cancellation,
-delegated approval, pause and execution resume are unavailable.
+delegated approval and general pause/resume are unavailable.
 
 ## Trusted local reads
 
@@ -121,12 +152,14 @@ continues to use the supplied bridge's own fetch behavior.
 ## Checks
 
 `.venv/bin/python -m pytest -q tests/test_native_session*.py tests/test_native_journeys.py::test_session_search_and_recovery tests/test_native_workspace.py::test_local_service_scope`
-passed 23 tests. The local test runs a real `AgentService` over a temporary Unix
+passed 34 tests. The local test runs a real `AgentService` over a temporary Unix
 socket with a seeded stale record, allows only status/list operations, verifies
 unchanged bytes and checks wrong-root and archived-project rejection. Rehearsal
 tests exercise lost acknowledgement, unknown and positive lookup, stale policy,
 single-use confirmation, cancellation, continuation, workspace draft routing,
 client and service replacement, tool decisions, symlink rejection, local
 handoff readback, archive and restore, independent forks, unchanged parent bytes,
-context and policy changes, fork receipt recovery, standalone questions and cleanup. Scoped Ruff
+context and policy changes, fork receipt recovery, standalone questions,
+checkpoint progress across restart, stale and consumed restores, fresh
+consent, exact count ranges and cleanup. Scoped Ruff
 checks passed. No production socket, model or graphical session was used.

@@ -1,0 +1,48 @@
+# U4/N2 · Connected client handoff · 24 December 2026
+
+**Three loopback tests passed. U4 remains blocked.** This extends the
+[single-owner fencing drill](native-fencing.md) with separate spawned desktop,
+terminal and owner processes. The test checked four distinct PIDs including
+the coordinator. All decisions used the existing `native_fencing._owner` and
+`decide_gate` against the disposable Atlas project. No public API changed.
+
+## What ran
+
+The owner listens on `127.0.0.1` at an OS-assigned port for the duration of
+the fixture. Each client receives only its own random key at spawn and answers
+a fresh HMAC-SHA256 challenge over the nonce and client name. The owner binds
+the authenticated identity to that socket. TCP carries bounded JSON lines for
+review, confirmation and lookup. Private coordinator pipes drive the clients
+and give the owner handoff, rollback and fault instructions.
+
+| Exercise | Observation |
+| --- | --- |
+| Identity | Before desktop connected, a process claiming desktop with the terminal key failed authentication. The real desktop then connected and reviewed. Client requests for switch, rollback and reply suppression were denied. |
+| Handoff | The owner paused desktop reads. Desktop completed `sendall` before the owner switched to terminal. The delayed confirmation was fenced on delivery and again after returning authority to desktop. Terminal could not use desktop's request. |
+| Same generation | After another switch to terminal, both clients reviewed the same gate. Desktop was fenced; a changed identity failed binding. Journal bytes matched baseline until terminal confirmed. One cursor increment, one terminal decision and zero attempts followed. |
+| Dropped reply | After desktop confirmation returned committed, the owner closed the socket without replying and disarmed the writer. Desktop observed EOF and reauthenticated. Exact lookup returned the journal record ID; foreign and changed requests failed. A deliberate stale confirmation was fenced. One desktop decision, one cursor increment and zero attempts were observed. |
+| Rollback | Terminal received a new generation and reviewed the second gate. Rollback fenced that pending request. After restarting all three processes with fresh keys, both writer selections and confirmations of fresh reviews failed. The pending review remained unsubmitted and the receipt matched. Journal bytes stayed unchanged through recovery. |
+
+## Limits
+
+This is a trusted Linux host fixture. The challenge authenticates clients only;
+there is no TLS, server authentication, production identity provider or hostile
+peer testing. The serialized owner assumes one outstanding request per client.
+Pausing reads and suppressing a completed reply are controlled faults. No
+multi-host partition, crash during append, real GUI or client-side durable
+request recovery ran here. The coordinator retained requests across restarts.
+
+The advisory lock and generation cover cooperating drill owners only. Direct
+store writers remain outside this scheme. Rollback persists a local decision
+write prohibition in the same build; review and reconciliation can still write
+SQLite metadata. Zero attempts describes the journal alone. Production writer
+retirement, packaged rollback and host qualification remain open.
+
+## Reproduce from `ozagia/`
+
+```sh
+.venv/bin/python -m pytest -q tests/test_native_handoff.py tests/test_native_fencing.py --tb=short
+.venv/bin/ruff check scripts/native_handoff.py tests/test_native_handoff.py
+```
+
+Nine tests passed including six existing fencing tests. Ruff passed.

@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from ozagia import native_projects_comments as comments
 from ozagia import native_projects_iterations as iterations
+from ozagia import native_projects_taxonomy as taxonomy
 from ozagia.core import access
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_backlog import project_backlog
@@ -66,6 +67,7 @@ def _snapshot(root, project_id, group_by, query, blocked):
     rows = []
     cards = {}
     plans = iterations.project(state, visible)
+    trees = taxonomy.project(state, visible)
     for group, items in data["groups"].items():
         for item in items:
             work_id = item["work_id"]
@@ -73,6 +75,7 @@ def _snapshot(root, project_id, group_by, query, blocked):
                 continue
             cards[work_id] = item
             item.update(plans[work_id])
+            item.update(trees[work_id])
             if group_by == 'iteration':
                 group = iterations.group(item)
             fields = [
@@ -86,6 +89,10 @@ def _snapshot(root, project_id, group_by, query, blocked):
             for key in ("assignee", "priority", "blocker", "resolution", "due_date", "milestone"):
                 if item[key]:
                     fields.append(f"{key}: {item[key]}")
+            for key in ('labels', 'parent', 'children'):
+                if item[key]:
+                    value = item[key] if key == 'parent' else ', '.join(item[key])
+                    fields.append(f'{key}: {value}')
             for dependency in item["depends_on"]:
                 relation = "waiting for" if dependency in item["blocked_by"] else "depends on"
                 fields.append(
@@ -128,6 +135,8 @@ _INPUTS = {
     "clear:custom": ("Resolution reason", "clear_blocker", "resolution"),
     'iteration:custom': ('Iteration name (1–64 characters)', 'set_iteration', 'iteration'),
     'estimate:custom': ('Estimate in whole points (0–999)', 'set_estimate', 'estimate'),
+    'labels:custom': ('Labels (comma-separated)', 'set_labels', 'labels'),
+    'parent:custom': ('Parent task ID', 'set_parent', 'parent'),
 }
 _STEPS = {
     "start": ("Start assigned task", _EDITOR),
@@ -191,7 +200,12 @@ def _seed(stack):
 
 
 def _row(key, label, detail, **extra):
-    return {"id": key, "label": _safe(label), "detail": _safe(detail), **extra}
+    label = _safe(label)
+    # Qt doubles mnemonic ampersands; retain the full reviewed value in details.
+    if len(label.replace('&', '&&')) > 1024:
+        detail = f'{label}\n{detail}'
+        label = label[:500] + '…'
+    return {"id": key, "label": label, "detail": _safe(detail), **extra}
 
 
 def _when(record):
@@ -248,6 +262,13 @@ def _history(state, card, *, show_comments=False):
             continue
         kind = record.payload.get("kind")
         data = record.payload.get("data", {})
+        if kind in taxonomy.KINDS:
+            update = card['taxonomy_history'].get(record.seq)
+            if update:
+                field, change = update
+                rows.append(_row(record.record_id, f'#{record.seq} · {field.capitalize()}',
+                                 f'{record.actor} · {_when(record)} · {change}'))
+            continue
         if kind in iterations.KINDS:
             update = iterations.change(record, state.work[card['work_id']])
             if update:
@@ -508,10 +529,11 @@ class _Board:
                 title += f' · Created by {created.actor} · {_when(created)}'
         elif self._page == "input" and self._demo:
             label, _, field = _INPUTS[self._input_key]
+            initial = ', '.join(card[field]) if field == 'labels' else card.get(field)
             return {
                 "title": title,
                 "rows": [_row("cancel", "Cancel", "Discard input")],
-                "input": {"label": label, "value": str(card[field])[:1024] if card.get(field) is not None else ''},
+                "input": {"label": label, "value": str(initial)[:1024] if initial is not None else ''},
             }
         elif self._page == "followup":
             rows = [
@@ -532,6 +554,10 @@ class _Board:
             elif p.get("artifact_digest"):
                 target = f"SHA-256 {p['artifact_digest']} · "
             action = f"Approve {p['operation']}: {p['value']}"
+            if p['operation'] in taxonomy.FIELDS:
+                field = taxonomy.FIELDS[p['operation']]
+                action = f"Approve {field}: {taxonomy.display(field, p['data'][field])}"
+                target += f'Current: {taxonomy.display(field, card[field])} · '
             if p['operation'] in iterations.FIELDS:
                 field = iterations.FIELDS[p['operation']]
                 new = p['data'][field]
@@ -608,7 +634,7 @@ class _Board:
                                 )
                             )
                 for key, (label, operation, _) in _INPUTS.items():
-                    if operation in iterations.FIELDS:
+                    if operation in iterations.FIELDS or operation in taxonomy.FIELDS:
                         continue
                     if key != "clear:custom" or card["blocker"]:
                         rows.append(_row(key, f"Custom: {label}…", "Enter text to preview"))
@@ -628,6 +654,15 @@ class _Board:
                     rows.append(_row(key, f'Custom: {_INPUTS[key][0]}…', 'Enter a value to preview'))
                     if card[field] is not None:
                         rows.append(_row(f'{field}:clear', f'Clear {field}', f'Current: {card[field]}'))
+                for field in taxonomy.FIELDS.values():
+                    key = f'{field}:custom'
+                    rows.append(_row(key, f'Custom: {_INPUTS[key][0]}…', 'Enter a value to preview'))
+                    if card[field]:
+                        rows.append(_row(f'{field}:clear', f'Clear {field}', taxonomy.display(field, card[field])))
+            for relation, targets in [('parent', [card['parent']]), ('child', card['children'])]:
+                for task in targets:
+                    if task in cards:
+                        rows.append(_row(f'inspect:{task}', f'Inspect {relation}: {task}', cards[task]['title']))
         return {"title": title, "rows": rows, "show_details": True}
 
     def submit(self, value):
@@ -655,6 +690,10 @@ class _Board:
             self._new_title, self._page = value, 'create-review'
             return self.view()
         operation = _INPUTS[self._input_key][1]
+        if operation in taxonomy.FIELDS:
+            self._preview = taxonomy.preview(self._acceptance, state, self._selected, operation, value)
+            self._page = 'preview'
+            return self.view()
         if operation in iterations.FIELDS:
             self._preview = iterations.preview(self._acceptance, state, self._selected, operation, value)
             self._page = 'preview'
@@ -708,11 +747,16 @@ class _Board:
                 self._page = 'done'
             elif row_id in ("history", "done"):
                 self._page = row_id
-            elif row_id.startswith("dependency:"):
+            elif row_id.startswith(("dependency:", "inspect:")):
                 self._selected = self._focus = row_id.split(":", 1)[1]
             elif self._demo:
                 _, cards, state = self._read()
                 card = cards[self._selected]
+                if row_id in ('labels:clear', 'parent:clear'):
+                    operation = 'set_' + row_id.split(':')[0]
+                    self._preview = taxonomy.preview(self._acceptance, state, self._selected, operation, None)
+                    self._page = 'preview'
+                    return self.view()
                 if row_id in ('iteration:clear', 'estimate:clear'):
                     operation = 'set_' + row_id.split(':')[0]
                     self._preview = iterations.preview(self._acceptance, state, self._selected, operation, None)
@@ -787,6 +831,9 @@ class _Board:
             proposal = self._preview
             self._preview, self._page = None, "card"
             token = proposal["approval_token"]
+            if proposal['operation'] in taxonomy.FIELDS:
+                taxonomy.approve(self._acceptance, self._selected, proposal)
+                return self.view()
             if proposal['operation'] in iterations.FIELDS:
                 iterations.approve(self._acceptance, self._selected, proposal)
                 return self.view()

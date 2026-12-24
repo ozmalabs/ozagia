@@ -1,6 +1,6 @@
 # Ozagia native intent workspace · delivery and comparison plan
 
-**Execution checkpoint:** [Eighth integration run](../results/native-workspace-eighth.md) · [Comparison evidence and open release gates](../results/native-workspace-fourth.md) · [Linux SDK host and launch instructions](../results/native-workspace.md). The proposed thresholds below remain acceptance targets.
+**Execution checkpoint:** [Ninth integration run](../results/native-workspace-ninth.md) · [Comparison evidence and open release gates](../results/native-workspace-fourth.md) · [Linux SDK host and launch instructions](../results/native-workspace.md). The proposed thresholds below remain acceptance targets.
 
 24 December 2026 · Proposed against `addab0ec` · [Baseline checks](../results/native-intent-workspace-baseline.md) · [UI reference](../ui/README.md) · [December 22 delivery DAG](2026-12-22_ozma_intent_ui.md)
 
