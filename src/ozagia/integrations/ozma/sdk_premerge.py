@@ -30,6 +30,12 @@ def github(*args):
 
 
 def reviewed_paths(base, head, tree, interaction):
+    if interaction == 'web-subject':
+        require((base, head, tree) == ('1052cb7241d7934eb8a0612f1c85417f9ffd4aac',
+                                      'da66098f46f1144d684844269a2c2fc3c39daac1',
+                                      'babe157d2958a1555ec1cec58bd30b0c57b5ee73'))
+        return b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/ozagia.rs\0'
+    require(type(interaction) is bool)
     if not interaction:
         return change_paths(base, tree)
     require((base, head, tree) == ('cd8ac6cdf83321c35fdd50e0b4814a4b1fc162cb',
@@ -190,7 +196,10 @@ if __name__=='__main__':
         parser.add_argument(name)
     parser.add_argument('--merged',nargs=3,metavar=('REVISION','BRANCH_CAPTURE','BRANCH_PIN'))
     parser.add_argument('--wait-capacity',action='store_true',help='wait at most five minutes while monitoring controls')
-    parser.add_argument('--interaction',action='store_true',help='require the exact reviewed Rust interaction replay change')
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument('--interaction',action='store_true',help='require the exact reviewed Rust interaction replay change')
+    profile.add_argument('--web-subject',dest='interaction',action='store_const',const='web-subject',
+                         help='require the reviewed Rust web subject comparison')
     options=vars(parser.parse_args())
     if options['merged']:
         revision,path,pin=options['merged']

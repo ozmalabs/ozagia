@@ -89,7 +89,10 @@ def rollback(root, revision, current, storage):
     require(revision == current() == storage['revision'] and storage['status'] == 'passed')
     require(storage['tests'][:2] == RECEIPTS and storage['controls']['32'] == RECEIPTS)
     binding = original(root, 'show', '-s', '--format=%P %T', revision).decode().split()
-    if binding == ['cd8ac6cdf83321c35fdd50e0b4814a4b1fc162cb', '5c10fa3d7f38001853c041c062e4e96e55074894']:
+    if binding == ['1052cb7241d7934eb8a0612f1c85417f9ffd4aac', 'babe157d2958a1555ec1cec58bd30b0c57b5ee73']:
+        require(original(root, 'diff', '--name-only', '--no-renames', '-z', binding[0], revision) ==
+                b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/ozagia.rs\0')
+    elif binding == ['cd8ac6cdf83321c35fdd50e0b4814a4b1fc162cb', '5c10fa3d7f38001853c041c062e4e96e55074894']:
         require(original(root, 'diff', '--name-only', '--no-renames', '-z', binding[0], revision) ==
                 b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/hosts.rs\0')
     else:

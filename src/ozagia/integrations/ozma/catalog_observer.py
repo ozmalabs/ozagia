@@ -60,10 +60,10 @@ def observe(args, announce):
             sdk = Path(request['sdk'])
             source = Path(request['source'])
             history = sdk_history_check.compare(sdk, Path(request['history']), request['history_pin'])
-            if comparison.get('task') == 'C2':
+            if comparison.get('task') in ('C2', 'web-subject'):
                 from .interaction_delivery import reopen
-                delivery_maintenance.validate(comparison['predecessor'], history['deliveries'][-1])
-                reopen(sdk, comparison, request['interaction'], stable)
+                prior = reopen(sdk, comparison, request['interaction'], stable, request.get('web_subject'))
+                delivery_maintenance.validate(prior, history['deliveries'][-1])
             else:
                 delivery_maintenance.validate(comparison, history['deliveries'][-1])
             delivery = event['delivery']
@@ -73,6 +73,10 @@ def observe(args, announce):
             coords = dict(request, stage_review=str(maintenance / 'stage'), stage_suite=str(maintenance / 'suite'))
             tests, check = supervised_ref.staged_tests(maintenance, coords, marker, event['overview_integration'],
                                                        plan, args.suite_pin, stable, maintenance=True)
+            private = None
+            if request.get('private_merge') == 'True':
+                from . import private_readback
+                private = private_readback.reopen(maintenance / 'private', source, marker, tests, plan, check)
             check()
 
         def notice(row):
@@ -94,6 +98,10 @@ def observe(args, announce):
                         tested=result['local_tests']['after'], ledger=marker['ledger'], plan=args.plan_pin,
                         capture=result['capture_digest'], delivery=delivery, result=args.result_pin,
                         approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
+        if private is not None:
+            with capacity_slot(args.lock, args.output, args.controls, True):
+                require(private == private_readback.reopen(maintenance / 'private', source, marker, tests, plan, check))
+                evidence['private_comparison'] = private_readback.match(private, result['local_tests'])
         raw = json.dumps(evidence, sort_keys=True).encode()
         if not os.path.lexists(args.output / 'integration.json'):
             retain(args.output, 'integration.json', raw, check)
