@@ -247,6 +247,24 @@ def confirm_watcher(controls,row):
         require(row['next_wake_us']<=delta//timedelta(microseconds=1))
 
 
+def status_snapshot(path,guard):
+    """Allow one atomic replacement before validation, never a changed publication proof."""
+    import stat
+    before=stamp(path)
+    try:
+        return load(path)
+    except ValueError as error:
+        after=stamp(path)
+        if (str(error) not in ('changed input','changed input during read','replaced input')
+                or not before or not after or before[:2]==after[:2]
+                or not all(stat.S_ISREG(s[2]) and s[3]==1 for s in (before,after))):
+            raise
+        guard()
+        raw=load(path)
+        require(raw and stamp(path)==after)
+        return raw
+
+
 def await_publication(controls, reservation, runtime, *, timeout=3600):
     """Start once on a completed portfolio publication from a pinned live watcher."""
     import re
@@ -283,7 +301,7 @@ def await_publication(controls, reservation, runtime, *, timeout=3600):
                 print('Waiting for portfolio publication',file=sys.stderr,flush=True)
                 while True:
                     current()
-                    raw=load(status)
+                    raw=status_snapshot(status,current)
                     row=json.loads(raw,object_pairs_hook=unique) if raw else {}
                     if row.get('phase')=='idle' and row['evidence']['runtime']==runtime:
                         proof=row['evidence']
