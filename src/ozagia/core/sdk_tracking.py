@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 
 from ozagia.core import consumer_intake, sdk_tip
-from ozagia.core.connected_fixture import V78, V79, V80
+from ozagia.core.connected_fixture import TRACKING_SNAPSHOTS, V78 as V78, V79, V80
 from ozagia.core.work_generation import digest
 
 KIND = 'sdk-tracking-observation-v1'
@@ -22,7 +22,7 @@ def inputs(tip):
 
 
 def register(work, stages):
-    if work.snapshot not in (V78, V79, V80):
+    if work.snapshot not in TRACKING_SNAPSHOTS:
         return
     tip = sdk_tip.observe(sdk_tip.tracking(work.state))
     key = work.add('ozma-sdk', KIND, inputs(tip), lambda: report(tip))
@@ -33,7 +33,7 @@ def register(work, stages):
 
 
 def audit(graph, stages, queue, read, state=None):
-    if graph['snapshot_digest'] not in (V78, V79, V80):
+    if graph['snapshot_digest'] not in TRACKING_SNAPSHOTS:
         return
     tip = queue['sdk_tip']['tracking']
     result = report(tip)
@@ -47,6 +47,12 @@ def audit(graph, stages, queue, read, state=None):
         prior=digest(dict(project='ozma-sdk',kind=KIND,snapshot=V79,inputs=digest(legacy),parents={}))
         if stages['sdk_tip'].get('record')==prior:
             key=prior
+    if (graph['snapshot_digest'] == V80 and tip == 'c7576bc8ea9d684ee45583746ee525d930793839'
+            and stages.get('sdk_tip', {}).get('record') == '0b9da51f51fd5d2c4134530d66f668b23347ba4a9cea6996f92cf3c0d05a62e6'):
+        # Exact pre-renewal v80 observation. Never use this key for registration.
+        legacy = [tip,'abe8f489bbda528ba0762e894f2cd3577c1a27a7ad4ea3032ebe930e1ea684b0',
+                  '8536844c74994bc2488cf84980363311a06174c6e2424e037278b019f5cd1088']
+        key = digest(dict(project='ozma-sdk',kind=KIND,snapshot=V80,inputs=digest(legacy),parents={}))
     row = read(key, KIND)
     if (digest(row['scope']) != key or row['digest'] != digest(result) or digest(row['result']) != row['digest']
             or digest(dict(record=key, **result)) != digest(stages['sdk_tip'])

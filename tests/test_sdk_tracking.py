@@ -6,7 +6,7 @@ from ozagia.core import sdk_tracking as tracking
 
 
 @pytest.mark.parametrize("tip", [None, "invalid", "c" * 40, tracking.sdk_tip.REV])
-@pytest.mark.parametrize("snapshot", [tracking.V78, tracking.V79, tracking.V80])
+@pytest.mark.parametrize("snapshot", sorted(tracking.TRACKING_SNAPSHOTS))
 def test_successor_never_inherits_comparison(tmp_path, monkeypatch, tip, snapshot):
     monkeypatch.setattr(tracking.sdk_tip, "tracking", lambda state: state / "main")
     if tip:
@@ -54,9 +54,15 @@ def test_successor_never_inherits_comparison(tmp_path, monkeypatch, tip, snapsho
         audit(stages)
 
 
-def test_old_tracking_observation_only_for_original_snapshot():
-    tip = "b9ab5883ab8a86caa43f25588731cd3451219f9f"
-    expected = "af4f943146268ce7d4107978e053fa3ff48efb50db1a242cd862fbcda8c4222b"
+@pytest.mark.parametrize('snapshot,tip,expected,reader', [
+    (tracking.V79, 'b9ab5883ab8a86caa43f25588731cd3451219f9f',
+     'af4f943146268ce7d4107978e053fa3ff48efb50db1a242cd862fbcda8c4222b',
+     'e36bee38774e3427afb2a6f62f21e941f66d34c0da873675789d3a1d7c0259f5'),
+    (tracking.V80, 'c7576bc8ea9d684ee45583746ee525d930793839',
+     '0b9da51f51fd5d2c4134530d66f668b23347ba4a9cea6996f92cf3c0d05a62e6',
+     'abe8f489bbda528ba0762e894f2cd3577c1a27a7ad4ea3032ebe930e1ea684b0'),
+])
+def test_old_tracking_observation_only_for_original_snapshot(snapshot,tip,expected,reader):
     value = tracking.report(tip)
     queue = dict(sdk_tip=dict(record=expected, **value))
 
@@ -65,14 +71,14 @@ def test_old_tracking_observation_only_for_original_snapshot():
             raise ValueError("different scope")
         inputs = [
             tip,
-            "e36bee38774e3427afb2a6f62f21e941f66d34c0da873675789d3a1d7c0259f5",
+            reader,
             "8536844c74994bc2488cf84980363311a06174c6e2424e037278b019f5cd1088",
         ]
         return dict(
             scope=dict(
                 project="ozma-sdk",
                 kind=kind,
-                snapshot=tracking.V79,
+                snapshot=snapshot,
                 inputs=tracking.digest(inputs),
                 parents={},
             ),
@@ -80,6 +86,7 @@ def test_old_tracking_observation_only_for_original_snapshot():
             digest=tracking.digest(value),
         )
 
-    tracking.audit(dict(snapshot_digest=tracking.V79), queue, queue, read)
-    with pytest.raises(ValueError):
-        tracking.audit(dict(snapshot_digest=tracking.V80), queue, queue, read)
+    tracking.audit(dict(snapshot_digest=snapshot), queue, queue, read)
+    for other in tracking.TRACKING_SNAPSHOTS - {snapshot}:
+        with pytest.raises(ValueError):
+            tracking.audit(dict(snapshot_digest=other), queue, queue, read)
