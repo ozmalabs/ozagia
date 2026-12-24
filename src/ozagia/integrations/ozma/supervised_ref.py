@@ -112,7 +112,9 @@ def observe(
     merge_response=False,
     retain_capture=False,
     portfolio_guard=None,
+    suite_dir=None,
 ):
+    require(suite_dir is None or (tests and not save_tests and replay_tests is None))
     require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
     require(route_manifest is None or (tests is not None and replay_tests is None))
     require(
@@ -340,7 +342,10 @@ def observe(
                         options["save"] = path.parent
                     if replay_tests is not None:
                         options["replay"] = replay_tests
-                    check = merge_tests.verify(root, plan, result, *tests, checkpoint, **options)
+                    if suite_dir is not None:
+                        check=merge_tests.retained_suite(root,plan,result,*tests,checkpoint,suite_dir,**options)
+                    else:
+                        check = merge_tests.verify(root, plan, result, *tests, checkpoint, **options)
                 except (
                     OSError,
                     ValueError,
@@ -461,6 +466,7 @@ if __name__ == "__main__":
         help="execute trusted merged tests privately and compare with the pinned branch report",
     )
     reports = parser.add_mutually_exclusive_group()
+    reports.add_argument('--suite-dir',help='private directory for a single merged suite and its restart evidence')
     reports.add_argument(
         "--save-tests",
         action="store_true",
@@ -566,7 +572,7 @@ if __name__ == "__main__":
         parser.error("--dependent-sdk requires --verify-tests")
     if (args.dependent_media or args.dependent_ozmaos) and not args.dependent_sdk:
         parser.error("dependent media and OS checks require --dependent-sdk")
-    if (args.save_tests or args.replay_tests) and not args.verify_tests:
+    if (args.save_tests or args.replay_tests or args.suite_dir) and not args.verify_tests:
         parser.error("test retention and replay require --verify-tests")
     if len(args.inputs) != (2 if args.follow else 5):
         parser.error(
@@ -599,6 +605,7 @@ if __name__ == "__main__":
         wait_publication=args.wait_publication,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,
+        suite_dir=args.suite_dir,
         replay_tests=args.replay_tests,
         dependents=(args.dependent_sdk, args.dependent_media, args.dependent_ozmaos)
         if args.dependent_sdk
