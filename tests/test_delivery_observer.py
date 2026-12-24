@@ -52,7 +52,7 @@ def test_resume_observer_without_reissuing_capture(tmp_path, monkeypatch):
     (scope / 'operation/request.json').write_text(json.dumps(request))
     suite = scope / 'operation/maintenance/suite'
     suite.mkdir(parents=True)
-    raw = b'{"tests":[{"nodeid":"other"}]}'
+    raw = json.dumps(dict(tests=[dict(nodeid='other', duration=0.12)], detail='x'*70000)).encode()
     pin = observer.sha256(raw).hexdigest()
     (suite / (pin + '-tests.json')).write_bytes(raw)
     monkeypatch.setattr(observer, 'bind', lambda *args: dict(request_pin=digest(request), suite_pin=pin))

@@ -8,7 +8,7 @@ import sys
 from hashlib import sha256
 
 from ozagia.core import bootstrap_review
-from ozagia.core.consumer_intake import load, parse, stamp
+from ozagia.core.consumer_intake import load, parse, stamp, unique
 from ozagia.core.work_generation import digest
 from . import catalog_observer, delivery_evidence, delivery_review, delivery_run
 from .local_authority import require
@@ -31,7 +31,8 @@ def bind(packet, plan, pin):
 
 def selected_route(raw, pin, route):
     require(sha256(raw).hexdigest() == pin)
-    if any(t['nodeid'] == 'tests/test_harness_native.py::test_bootstrap_b4_mr1_cli' for t in parse(raw)['tests']):
+    tests = json.loads(raw, object_pairs_hook=unique)['tests']
+    if any(t['nodeid'] == 'tests/test_harness_native.py::test_bootstrap_b4_mr1_cli' for t in tests):
         return route
     return None
 
@@ -68,7 +69,10 @@ def observe(scope, controls, lock, folder, plan, plan_pin, review_pin):
         suite = scope / 'operation/maintenance/suite' / (pins['suite_pin'] + '-tests.json')
         fixed[suite] = stamp(suite)
         guard()
-        route = selected_route(load(suite), pins['suite_pin'], route)
+        from .sdk_self_check import pinned_report
+        report, recheck = pinned_report(suite, pins['suite_pin'], guard)
+        route = selected_route(report, pins['suite_pin'], route)
+        recheck()
 
         def reopen():
             guard()
