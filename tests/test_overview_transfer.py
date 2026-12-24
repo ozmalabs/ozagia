@@ -92,3 +92,57 @@ def test_exclusive_private_ref_transfer(tmp_path):
     with pytest.raises(PermissionError):
         transfer.audit(tmp_path,key,base,commit)
     assert wal.read_bytes()==b'pending'
+
+
+@pytest.mark.parametrize('mode',['ok','occupied','pause','wrong','changed','remote'])
+def test_stage_verified_bundle_without_advancing_source(tmp_path,monkeypatch,mode):
+    root,folder,controls,dest=[tmp_path/name for name in ('ozagia','bundle','controls','dest')]
+    for path in (root,folder,controls,dest):
+        path.mkdir(mode=0o700)
+    def git(path,*args,data=b''):
+        return subprocess.check_output(['git','-c','user.name=Test','-c','user.email=test@example.invalid',
+                                        *args],input=data,cwd=path).decode().strip()
+    git(root,'init','--template=','-q')
+    base=git(root,'commit-tree',git(root,'mktree'),'-m','base')
+    git(root,'checkout','-q','--detach',base)
+    blob=git(root,'hash-object','-w','--stdin',data=b'repair')
+    tree=git(root,'mktree',data=f'100644 blob {blob}\tREPO_SHAPE.md\n'.encode())
+    head=git(root,'commit-tree',tree,'-p',base,'-m','repair')
+    scope=transfer.digest([base,head,tree])
+    private=folder/('transfer-'+scope)/'private.git'
+    private.mkdir(parents=True)
+    git(private,'init','--bare','--template=','-q')
+    git(private,'fetch','-q',str(root),head+':'+transfer.REF)
+    git(private,'update-ref',transfer.overview_bundle.REF,head)
+    git(private,'bundle','create',str(private.parent/'repair.bundle'),transfer.overview_bundle.REF,'^'+base)
+    saved=dict(scope=scope,revision=head,tree=tree,ledger='proof',effects=3,transitions=6,vacant=True)
+    monkeypatch.setattr(transfer,'transfer',lambda *a,**kw:dict(saved,reused=True))
+    report=folder/'first.json'
+    report.write_text(json.dumps(dict(ozagia=dict(base=base),overview_transfer=saved,
+                                     overview_integration=dict(base=base,inventory='suite',tests=4))))
+    pin=sha256(report.read_bytes()).hexdigest()
+    def run():return transfer.stage_review(root,folder,report,pin,controls,lambda:None,dest)
+    if mode=='occupied':
+        (dest/'keep').touch()
+    if mode=='pause':
+        (controls/'PAUSE').touch()
+    if mode=='wrong':
+        git(private,'update-ref',transfer.REF,base)
+    if mode in ('occupied','pause','wrong'):
+        with pytest.raises(PermissionError):
+            run()
+        assert not (dest/'ozagia').exists()
+        return
+    row=run()
+    target=dest/'ozagia'
+    assert row['head']==head and not row['reused'] and not row['published'] and not git(target,'remote')
+    assert git(root,'rev-parse','HEAD')==base and git(target,'rev-parse','HEAD')==head
+    if mode=='ok':
+        assert run()==dict(row,reused=True)
+        return
+    if mode=='changed':
+        (target/'REPO_SHAPE.md').write_text('changed')
+    else:
+        git(target,'remote','add','unexpected','file:///missing')
+    with pytest.raises(PermissionError):
+        run()

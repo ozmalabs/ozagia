@@ -231,6 +231,95 @@ def transfer(root, folder, report, pin, controls, checkpoint, *, replay_only=Fal
                     approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
 
 
+def stage_review(root,folder,report,pin,controls,checkpoint,destination):
+    """Stage the verified repair for supervised review in an isolated local checkout."""
+    from ozagia.core.consumer_intake import load,parse
+    from ozagia.core.project_backup import _publish_no_replace
+    import tempfile
+    root,folder,report,controls,destination=[Path(p).absolute() for p in
+                                           (root,folder,report,controls,destination)]
+    require(destination.resolve(strict=True)==destination and destination.name!='ozagia')
+    for other in (root,folder,controls,report.parent):
+        require(destination!=other and destination not in other.parents and other not in destination.parents)
+    info=destination.lstat()
+    target=destination/'ozagia'
+    def guard():
+        checkpoint()
+        now=destination.lstat()
+        require(destination.resolve(strict=True)==destination and os.path.samestat(info,now)
+                and now.st_uid==os.geteuid() and not now.st_mode&0o077)
+        require(not any(os.path.lexists(d/n) for d in (destination,target,target/'.ozagia',controls,controls.parent,
+                        root,root/'.ozagia',folder,report.parent) for n in ('STOP','PAUSE')))
+    guard()
+    with sdk_events.owner(destination):
+        raw,stable=overview_integration.pinned_report(report,pin,guard)
+        event=json.loads(raw,object_pairs_hook=overview_integration.unique)
+        saved=event['overview_transfer']
+        proof=event['overview_integration']
+        checked=transfer(root,folder,report,pin,controls,stable,replay_only=True)
+        require(checked['reused'] and all(saved[k]==v for k,v in checked.items() if k!='reused'))
+        require(checked['vacant'] and checked['effects']==3 and checked['transitions']==6)
+        scope=checked['scope']
+        source=folder/('transfer-'+scope)/'private.git'
+        base=proof['base']
+        head=checked['revision']
+        tree=checked['tree']
+        record=dict(scope=scope,base=base,head=head,tree=tree,report=pin,ledger=checked['ledger'],
+                    inventory=proof['inventory'],tests=proof['tests'],published=False,approval=None,
+                    acceptance=None,dispatch_authorized=False)
+        def current():
+            stable()
+            require(source.resolve(strict=True)==source and not any(os.path.lexists(d/n) for d in
+                    (source,source.parent) for n in ('STOP','PAUSE')))
+            require(overview_integration.original(root,'rev-parse','HEAD').decode().strip()==base)
+            require(overview_integration.original(source,'rev-parse',REF).decode().strip()==head)
+        def git(path,*args):
+            current()
+            return subprocess.check_output(['git','-c','core.hooksPath=/dev/null',*args],cwd=path,
+                env=dict(PATH='/usr/bin:/bin',HOME=str(destination),GIT_CONFIG_NOSYSTEM='1',
+                         GIT_CONFIG_GLOBAL=os.devnull,GIT_ALLOW_PROTOCOL='file',GIT_NO_REPLACE_OBJECTS='1',
+                         GIT_OPTIONAL_LOCKS='0'),timeout=90,stderr=subprocess.PIPE).decode().strip()
+        def validate(path):
+            current()
+            require(path.resolve(strict=True)==path and (path/'.git').resolve(strict=True)==path/'.git'
+                    and (path/'.git').is_dir() and not os.path.lexists(path/'.git/objects/info/alternates'))
+            require(not git(path,'remote') and not git(path,'status','--porcelain','--untracked-files=all'))
+            require(git(path,'show','-s','--format=%H %P %T','HEAD').split()==[head,base,tree])
+            require(git(path,'rev-parse','--abbrev-ref','HEAD')=='HEAD'
+                    and git(path,'diff','--no-renames','--name-only',base,head)==overview_bundle.TARGET)
+            require(git(path,'merge-base',event['ozagia']['base'],head)==event['ozagia']['base'])
+            require(parse(load(path/'.git/ozagia-stage.json'))==record)
+            current()
+        reused=os.path.lexists(target)
+        if not reused:
+            require(not any(destination.iterdir()))
+            with tempfile.TemporaryDirectory(dir=destination) as tmp:
+                work=Path(tmp)/'ozagia'
+                work.mkdir(mode=0o700)
+                git(work,'init','-q','--template=')
+                git(work,'fetch','--no-tags',str(root),base)
+                bundle=source.parent/'repair.bundle'
+                require(bundle.resolve(strict=True)==bundle and bundle.is_file())
+                require(git(work,'bundle','list-heads',str(bundle)).split()==[head,overview_bundle.REF])
+                git(work,'fetch','--no-tags',str(bundle),overview_bundle.REF)
+                require(git(work,'rev-parse','FETCH_HEAD')==head)
+                git(work,'checkout','-q','--detach',head)
+                with (work/'.git/ozagia-stage.json').open('x') as out:
+                    json.dump(record,out,sort_keys=True)
+                    out.flush()
+                    os.fsync(out.fileno())
+                validate(work)
+                _publish_no_replace(work,target)
+                fd=os.open(destination,os.O_DIRECTORY|os.O_NOFOLLOW)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+        require(list(destination.iterdir())==[target])
+        validate(target)
+        return dict(record,reused=reused,path=str(target))
+
+
 def reconcile(root, folder, report, pin, controls, checkpoint, merged):
     """Match a completed private drill to the verified merged tree and inventory."""
     raw, recheck = overview_integration.pinned_report(report, pin, checkpoint)
