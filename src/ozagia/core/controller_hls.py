@@ -38,7 +38,7 @@ print(json.dumps(dict(phases=record.phases, fastapi=fastapi.__version__,starlett
 raise SystemExit(rc)'''
 
 
-def execute(tmp, packages):
+def execute(tmp, packages, *, case=CASE):
     cmd = ['taskset', '-c', str(min(os.sched_getaffinity(0))), 'bwrap', '--unshare-all', '--die-with-parent',
            '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64',
            '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--clearenv', '--setenv', 'HOME', '/tmp',
@@ -47,7 +47,7 @@ def execute(tmp, packages):
            '--symlink', '/usr/lib/x86_64-linux-gnu/atlas/liblapack.so.3', '/etc/alternatives/liblapack.so.3-x86_64-linux-gnu',
            '--ro-bind', '/etc/fonts', '/etc/fonts', '--ro-bind', sys.base_prefix, '/python',
            '--ro-bind', Path(packages).resolve(), '/packages', '--ro-bind', tmp, '/src', '--chdir', '/tmp',
-           '/python/bin/python3.13', '-IB', '-c', RUN, '/tmp/project/' + TEST + '::' + CASE]
+           '/python/bin/python3.13', '-IB', '-c', RUN, '/tmp/project/' + TEST + '::' + case]
     return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=150)
 
 

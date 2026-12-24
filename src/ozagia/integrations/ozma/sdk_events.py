@@ -17,7 +17,8 @@ _listener_guard = ContextVar("sdk_listener_guard", default=None)
 
 
 def _listener_sources():
-    from ozagia.core import diagnostic_suite, sdk_receipt_tests
+    from ozagia.core import controller_hls, diagnostic_suite, sdk_receipt_tests
+    from ozagia.edit import txn
     from . import (
         sdk_integration,
         sdk_storage_verifier,
@@ -43,6 +44,8 @@ def _listener_sources():
             sdk_storage_verifier,
             storage_isolation,
             sdk_media,
+            controller_hls,
+            txn,
             sdk_os,
             sdk_self_check,
         )

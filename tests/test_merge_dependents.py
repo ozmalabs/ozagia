@@ -395,6 +395,7 @@ def test_storage_after_merge(tmp_path, monkeypatch, fault):
         "wrong_os",
         "moved",
         "hls",
+        "edition",
         "stop",
     ],
 )
@@ -439,6 +440,7 @@ def test_merge_check_scope(tmp_path, monkeypatch, mode):
                 status="passed",
                 controller=heads[media],
                 delivery=dict(status="held" if mode == "hls" else "passed"),
+                edition=dict(status='held' if mode == 'edition' else 'passed'),
             ),
             ozmaos=dict(status="passed", revision=heads[osroot]),
         )
@@ -464,7 +466,7 @@ def test_merge_check_scope(tmp_path, monkeypatch, mode):
             assert not calls
         elif mode != "none":
             assert list(result["holds"]) == [
-                "media" if mode in ("wrong_media", "hls") else "ozmaos"
+                "media" if mode in ("wrong_media", "hls") else 'controller_edition' if mode == 'edition' else "ozmaos"
             ]
 
 
