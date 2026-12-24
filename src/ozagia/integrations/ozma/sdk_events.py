@@ -28,6 +28,7 @@ def _listener_sources():
         sdk_media,
         sdk_os,
         sdk_self_check,
+        overview_integration,
         sdk_lease_comparison,
         sdk_aperture,
         sdk_schema_readers,
@@ -57,6 +58,7 @@ def _listener_sources():
             sdk_self_check.overview_repair,
             sdk_self_check.overview_verifier,
             sdk_self_check.overview_bundle,
+            overview_integration,
             sdk_lease_comparison,
             sdk_aperture,
             sdk_schema_readers,
@@ -1181,6 +1183,7 @@ def _watch(
     wait_publication=False,
     repair_revision=None,
     bundle_dir=None,
+    verify_bundle=False,
     lease_comparison=False,
     g08=False,
     schema_packages=None,
@@ -1193,6 +1196,7 @@ def _watch(
     require(not compare_tracking or (discover and hosted and prepare))
     require(not portfolio_tracking or compare_tracking)
     require(not wait_publication or (once and discover and hosted))
+    require(not verify_bundle or (bundle_dir and ozagia and heavy_lock))
     binding = None
     if heavy_lock is not None:
         path = Path(heavy_lock).absolute()
@@ -1358,6 +1362,20 @@ def _watch(
                                     if media is not None or ozmaos is not None or ozagia or lease_comparison or g08 or schema_packages is not None or portfolio_readers is not None
                                     else wake(root)
                                 )
+                                if verify_bundle and (result.get('ozagia') or {}).get('overview_bundle', {}).get('status') == 'review_required':
+                                    from . import overview_integration
+
+                                    def current_bundle():
+                                        if check is not None:
+                                            check()
+                                        require(not any(os.path.lexists(f) for f in paths if f.name in ('STOP', 'PAUSE')))
+
+                                    try:
+                                        result['overview_integration'] = overview_integration.follow(
+                                            ozagia[0], result, bundle_dir, current_bundle)
+                                    except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+                                        result['overview_integration'] = dict(status='held', reason=type(exc).__name__,
+                                                                              acceptance=None, published=False)
                                 if prepare:
                                     if check is not None:
                                         check()

@@ -116,7 +116,6 @@ def verify_integration(root, dest, ancestor, preview, repair, monkeypatch):
     assert not first['reused'] and not first['published'] and first['tests'] == 1
     replay = (dest / first['report_file'], first['report_sha256'])
     assert integration.verify(*args, replay=replay) == dict(first, reused=True)
-    assert len(calls) == 1
     with pytest.raises(PermissionError):
         integration.verify(*args, replay=(replay[0], '0' * 64))
     with pytest.raises(PermissionError):
@@ -125,3 +124,41 @@ def verify_integration(root, dest, ancestor, preview, repair, monkeypatch):
     with pytest.raises(PermissionError):
         integration.verify(*args)
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize('fault', ['none', 'interrupted', 'changed', 'paused'])
+def test_watched_overview_reservation(tmp_path, monkeypatch, fault):
+    folder = tmp_path / 'bundle'
+    folder.mkdir(mode=0o700)
+    event = dict(ozagia=dict(base='a'*40, revision='b'*40, inventory='c'*64,
+                            overview_bundle=dict(status='review_required', sha256='d'*64)))
+    calls = []
+    pin = 'e' * 64
+
+    def verify(root, report, checksum, dest, checkpoint, *, replay):
+        checkpoint()
+        assert sha256(report.read_bytes()).hexdigest() == checksum
+        calls.append(replay)
+        if fault == 'interrupted':
+            raise TimeoutError()
+        return dict(report_sha256=pin, reused=replay is not None)
+
+    monkeypatch.setattr(integration, 'verify', verify)
+    args = (tmp_path / 'ozagia', event, folder, lambda: None)
+    if fault == 'interrupted':
+        with pytest.raises(TimeoutError):
+            integration.follow(*args)
+    else:
+        assert not integration.follow(*args)['reused']
+    if fault == 'changed':
+        marker, = folder.glob('*.integration.json')
+        marker.write_text('invalid')
+    if fault == 'paused':
+        (folder / 'PAUSE').touch()
+    if fault == 'none':
+        assert integration.follow(*args)['reused']
+        assert calls == [None, (folder / (pin + '-tests.json'), pin)]
+    else:
+        with pytest.raises(PermissionError):
+            integration.follow(*args)
+        assert calls == [None]

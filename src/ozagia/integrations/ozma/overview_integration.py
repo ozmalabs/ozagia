@@ -101,6 +101,55 @@ def verify(root, report, pin, folder, checkpoint, *, replay=None):
                         published=False, live_handover=False)
 
 
+def follow(root, event, folder, checkpoint):
+    """Run once per reviewed source and repair pair, then replay the pinned inventory."""
+    from ozagia.core.consumer_intake import load
+    from ozagia.core.work_generation import digest
+
+    folder = Path(folder).absolute()
+    row = event['ozagia']
+    repair = row['overview_bundle']
+    require(repair['status'] == 'review_required')
+    key = digest([row['base'], row['revision'], row['inventory'], repair['sha256'],
+                  sha256(Path(__file__).read_bytes()).hexdigest()])
+    marker = folder / (key + '.integration.json')
+    checkpoint()
+    with sdk_events.owner(folder):
+        require(folder.resolve(strict=True) == folder and folder.stat().st_uid == os.geteuid()
+                and not folder.stat().st_mode & 0o077)
+        require(not any(os.path.lexists(folder / n) for n in ('STOP', 'PAUSE')))
+        raw = json.dumps(dict(ozagia=row), sort_keys=True, allow_nan=False).encode()
+        filename = merge_tests.retain(folder, raw, checkpoint)
+        saved = load(marker)
+        if saved is None:
+            with marker.open('xb') as f:
+                f.write(b'pending')
+                f.flush()
+                os.fsync(f.fileno())
+            replay = None
+        else:
+            require(saved != b'pending')
+            pin = saved.decode()
+            require(re.fullmatch('[a-f0-9]{64}', pin))
+            replay = folder / (pin + '-tests.json'), pin
+    result = verify(root, folder / filename, sha256(raw).hexdigest(), folder, checkpoint, replay=replay)
+    checkpoint()
+    with sdk_events.owner(folder):
+        require(not any(os.path.lexists(folder / n) for n in ('STOP', 'PAUSE')))
+        if replay is None:
+            require(load(marker) == b'pending')
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                source = Path(tmp) / 'pin'
+                with source.open('xb') as f:
+                    f.write(result['report_sha256'].encode())
+                    f.flush()
+                    os.fsync(f.fileno())
+                checkpoint()
+                os.replace(source, marker)
+        require(load(marker) == result['report_sha256'].encode())
+    return dict(result, source_report=filename)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('root', 'report', 'pin', 'folder', 'lock', 'controls'):

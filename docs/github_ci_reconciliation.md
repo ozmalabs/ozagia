@@ -173,6 +173,14 @@ report is retained in the private bundle directory. Use `--replay REPORT
 SHA256` to check that report again without rerunning the tests. The source
 checkout stays on its original revision. Publication requires separate review.
 
+For the same comparison on an SDK wake, add `--verify-overview-bundle` to
+`--watch --heavy-lock LOCK --ozagia ROOT HEAD --integration-base BASE
+--overview-bundle BUNDLE_DIR`. The listener reserves one check for a given
+source range, test inventory, bundle and verifier. A completed reservation
+replays the saved test report; an interrupted reservation stays held for
+inspection. The original checkout still has drift, so its self-check remains
+held even when `overview_integration.status` is `matched`.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one
