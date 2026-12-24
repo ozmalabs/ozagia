@@ -910,3 +910,23 @@ pinned SDK boot crate and builds a session fixture with the SDK Python
 package. It grants no operational lease. Inspect `native` and its `provider`
 separately: the comparison can succeed with a held dependent. A completed
 restart reopens the private worklist without launching the SDK writer.
+
+
+For an interrupted OS build with Cargo exit 101 and zero reported outcomes,
+`python -IB -m ozagia.integrations.ozma.sdk_os CHECKOUT SDK GENERATED CONTROLS
+REPORT SHA256 LOCK --os-ci BRANCH EVENT RUN ATTEMPT` checks the original
+observation, SDK parent and start markers before one disposable replacement.
+Use the original observer SDK checkout and its generated record directory.
+Supply each original CI event separately. The command acquires capacity,
+keeps a separate recovery journal beside the SDK checkout and prints the
+reconciled report. Original evidence and all unrelated holds are retained.
+A missing result after replacement requires inspection. A recorded test
+failure is ineligible. No hosted workflow is retried.
+
+
+`supervised_ref --recover-os` opts into the same bounded recovery after a
+matched merge, local tests and vacant overview transfer. It retains the
+original report in the dedicated observer directory, releases the initial
+capacity slot and checks out no new SDK work. A subsequent replay compares
+the original and replacement journals; a conflicting or incomplete source
+stays held. Inspect `dependents.os_recovery` for both record identities.

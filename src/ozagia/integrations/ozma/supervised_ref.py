@@ -34,6 +34,7 @@ def observe(
     sdk_hosted=None,
     sdk_history=None,
     os_runs=(),
+    recover_os=False,
     wait_publication=False,
     route_manifest=None,
     native_fixtures=None,
@@ -342,6 +343,11 @@ def observe(
                 ),
             )
             checkpoint()
+        if recover_os and 'ozmaos' in result.get('dependents',{}).get('holds',{}):
+            from .sdk_os import resume_inventory
+            checkpoint()
+            result=resume_inventory(result,dependents,os_runs,controls,lock,checkpoint)
+            checkpoint()
         return dict(result, tracking_ref=REF)
 
 
@@ -416,7 +422,10 @@ if __name__ == "__main__":
     parser.add_argument('--route-manifest', help='stage pinned external B4 inputs in private offline storage')
     parser.add_argument('--native-fixtures',nargs=4,metavar=('BRIDGE','SHA256','V74','SDK'),
                         help='stage reviewed native lifecycle and SDK authority fixtures in private storage')
+    parser.add_argument('--recover-os',action='store_true',help='allow one replacement for an empty OS test inventory')
     args = parser.parse_args()
+    if args.recover_os and not (args.dependent_ozmaos and args.os_ci and args.sdk_integration and args.overview_evidence):
+        parser.error('--recover-os requires OS, CI, SDK integration and overview evidence')
     if args.merge_response and args.merge_notice is not None:
         parser.error('choose one merge event source')
     if args.retain_capture and not args.follow:
@@ -476,6 +485,7 @@ if __name__ == "__main__":
         sdk_hosted=args.sdk_hosted,
         sdk_history=args.sdk_history,
         os_runs=args.os_ci,
+        recover_os=args.recover_os,
         wait_publication=args.wait_publication,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,

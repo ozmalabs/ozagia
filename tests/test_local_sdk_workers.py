@@ -1828,3 +1828,126 @@ def test_dependent_checkout_guard(tmp_path,change):
             (path/'.ozagia'/change).touch()
         with pytest.raises(PermissionError):
             check(lambda:pytest.fail('changed checkout admitted'))
+
+
+@pytest.mark.parametrize('fault',['ok','passed','failure','other','code','missing','lease','archive','dispatch'])
+def test_recovery_requires_empty_native_inventory(fault):
+    from ozagia.integrations.ozma import sdk_os as m
+    from types import SimpleNamespace
+    diagnostic=m.failure_summary(SimpleNamespace(stdout=b'no inventory',returncode=101),handoff=True)
+    row=dict(status='held',reason='OS test inventory incomplete',revision=m.HANDOFF_REVISION,
+             sdk_revision='sdk',archive=m.ARCHIVES[m.HANDOFF_REVISION],host_lease=None,acceptance=None,
+             dispatch_authorized=False,live_handover=False,diagnostic=diagnostic)
+    if fault=='ok':
+        m.missing_inventory(row,'sdk')
+        return
+    if fault=='passed':
+        diagnostic['passed_count']=1
+    if fault=='failure':
+        diagnostic['failed']=[m.TESTS[0]]
+    if fault=='other':
+        diagnostic['unexpected_count']=1
+    if fault=='code':
+        diagnostic['exit_code']=1
+    if fault=='missing':
+        diagnostic['missing'].pop()
+    if fault=='lease':
+        row['host_lease']='invalid'
+    if fault=='archive':
+        row['archive']='other'
+    if fault=='dispatch':
+        row['dispatch_authorized']=True
+    with pytest.raises(PermissionError):
+        m.missing_inventory(row,'sdk')
+
+
+@pytest.mark.parametrize('fault',['ok','failed','other','wrong_merge','wrong_parent','missing','changed','lease','authority'])
+def test_reconciled_os_keeps_other_holds(fault):
+    from ozagia.integrations.ozma import sdk_os as m
+    from types import SimpleNamespace
+    diagnostic=m.failure_summary(SimpleNamespace(stdout=b'no inventory',returncode=101),handoff=True)
+    prior=dict(status='held',reason='OS test inventory incomplete',record='old',revision=m.HANDOFF_REVISION,
+               sdk_revision='sdk',archive=m.ARCHIVES[m.HANDOFF_REVISION],host_lease=None,acceptance=None,
+               dispatch_authorized=False,live_handover=False,diagnostic=diagnostic)
+    holds={name:dict(status='held') for name in ('ozmaos','os_push','os_pull_request','media')}
+    checks=dict(ozmaos=prior,revision='sdk',os_runs={n:dict(status='held') for n in ('push','pull_request')})
+    merged=dict(integration='matched',merge='rev',dependents=dict(merge='rev',checks=checks,holds=holds))
+    local=dict(prior,record='new',tests=sorted(m.TESTS+m.HANDOFF_TESTS),status='passed',interrupted=[])
+    runs={n:dict(event=n,revision=m.HANDOFF_REVISION,dispatch_authorized=False,approval=None,acceptance=None,
+                 verified=n=='push',held_jobs=[] if n=='push' else ['cancelled']) for n in ('push','pull_request')}
+    receipt=dict(original='old',source='pin',merge='rev',local=local,approval=None,acceptance=None,
+                 dispatch_authorized=False,runs=runs)
+    if fault=='failed':
+        local['status']='held'
+    if fault=='other':
+        runs['push']['revision']='other'
+    if fault=='wrong_merge':
+        receipt['merge']='other'
+    if fault=='wrong_parent':
+        receipt['original']='other'
+    if fault=='missing':
+        del runs['push']
+    if fault=='changed':
+        local['tests'].pop()
+    if fault=='lease':
+        local['host_lease']='other'
+    if fault=='authority':
+        runs['push']['dispatch_authorized']=True
+    if fault=='ok':
+        row=m.reconcile_inventory(merged,receipt)['dependents']
+        assert set(row['holds'])=={'media','os_pull_request'} and len(holds)==4
+        assert row['os_recovery']['original']==prior and row['checks']['ozmaos']==local
+    else:
+        with pytest.raises(PermissionError):
+            m.reconcile_inventory(merged,receipt)
+
+
+@pytest.mark.parametrize('mode',['first','restart','mismatch','pause','partial','reported'])
+def test_os_recovery_pins_original_before_replacement(tmp_path,monkeypatch,mode):
+    from ozagia.integrations.ozma import sdk_os as m,merge_dependents
+    from types import SimpleNamespace
+    from hashlib import sha256
+    import json
+    tmp_path.chmod(0o700)
+    sdk=tmp_path/'sdk'
+    sdk.mkdir()
+    os_root=tmp_path/'os'
+    os_root.mkdir()
+    diagnostic=m.failure_summary(SimpleNamespace(stdout=b'no inventory',returncode=101),handoff=True)
+    prior=dict(status='held',reason='OS test inventory incomplete',record='a'*64,revision=m.HANDOFF_REVISION,
+               sdk_revision='sdk',archive=m.ARCHIVES[m.HANDOFF_REVISION],host_lease=None,acceptance=None,
+               dispatch_authorized=False,live_handover=False,diagnostic=diagnostic,reused=False,interrupted=[])
+    checks=dict(ozmaos=prior,revision='sdk',record='b'*64,files={},sdk_integration=dict(status='matched'))
+    merged=dict(integration='matched',merge='rev',tree='tree',dependents=dict(checks=checks),
+                local_tests=dict(status='matched'),overview_transfer=dict(vacant=True))
+    targets=((sdk,'sdk'),None,(os_root,m.HANDOFF_REVISION))
+    monkeypatch.setattr(merge_dependents,'pinned',lambda target:(target[0],lambda:None))
+    calls=[]
+    def recover(checkout,root,folder,controls,source,pin,lock,coordinates,*,checkpoint):
+        checkpoint()
+        assert sha256(source.read_bytes()).hexdigest()==pin
+        calls.append(pin)
+        if len(calls)==1 and mode!='partial':
+            output=tmp_path/('os-recovery-'+prior['record'])
+            output.mkdir()
+            (output/'source.json').write_text(json.dumps(dict(pin=pin)))
+        return dict(pin=pin)
+    monkeypatch.setattr(m,'recover_inventory',recover)
+    monkeypatch.setattr(m,'reconcile_inventory',lambda row,receipt:receipt)
+    def run():return m.resume_inventory(merged,targets,[],tmp_path,tmp_path/'lock',lambda:None)
+    if mode=='pause':
+        (tmp_path/'PAUSE').touch()
+    if mode=='reported':
+        diagnostic['passed_count']=1
+    if mode in ('pause','reported'):
+        assert 'os_recovery_hold' in run() and not calls
+        return
+    original=run()
+    assert len(calls)==1
+    prior['reused']=True
+    if mode=='mismatch':
+        merged['merge']='different'
+    if mode in ('partial','mismatch'):
+        assert 'os_recovery_hold' in run() and len(calls)==1
+    elif mode=='restart':
+        assert run()==original and calls==[original['pin']]*2
