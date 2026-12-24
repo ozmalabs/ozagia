@@ -5,12 +5,68 @@ import json
 import os
 import subprocess
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from ozagia.config import state_path
 from ozagia.core.work_generation import Worklist, digest
 from . import local_sdk_workers as workers, sdk_reverse_case as case, sdk_consumer
 from .local_authority import require
+
+_listener_guard = ContextVar("sdk_listener_guard", default=None)
+
+
+def _listener_sources():
+    from ozagia.core import diagnostic_suite, sdk_receipt_tests
+    from . import (
+        sdk_integration,
+        sdk_storage_verifier,
+        storage_isolation,
+        sdk_media,
+        sdk_os,
+        sdk_self_check,
+    )
+
+    return tuple(
+        Path(module.__file__)
+        for module in (
+            workers,
+            case,
+            workers.retention,
+            sdk_consumer,
+            sdk_consumer.role_session,
+            sdk_consumer.delta_role_lease,
+            sdk_consumer.delta_ledger,
+            diagnostic_suite,
+            sdk_receipt_tests,
+            sdk_integration,
+            sdk_storage_verifier,
+            storage_isolation,
+            sdk_media,
+            sdk_os,
+            sdk_self_check,
+        )
+    ) + (Path(__file__),)
+
+
+@contextmanager
+def _stable_listener():
+    paths = _listener_sources()
+
+    def stamp():
+        return [(p.stat().st_ino, p.read_bytes()) for p in paths]
+
+    initial = stamp()
+
+    def check():
+        if stamp() != initial:
+            raise PermissionError("SDK listener source changed; restart from a stable checkout")
+
+    token = _listener_guard.set(check)
+    try:
+        yield check
+    finally:
+        _listener_guard.reset(token)
 
 
 def completed_selection(folder, snapshot, key, history):
@@ -198,6 +254,9 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
     folder = state_path(root, "sdk-events", digest(str(root)))
 
     def current():
+        check=_listener_guard.get()
+        if check is not None:
+            check()
         if checkpoint is not None:
             checkpoint()
         require(
@@ -732,7 +791,7 @@ def git_inputs(root, *, tracking=False):
 
 
 def watch(root, *, standby=False, **options):
-    with owner(root, standby=standby) as checkout:
+    with _stable_listener(), owner(root, standby=standby) as checkout:
         return _watch(checkout, **options)
 
 
@@ -1068,12 +1127,17 @@ def _watch(
                             with _capacity(binding, proc.stdout) as acquired:
                                 if not acquired:
                                     continue
+                                check=_listener_guard.get()
+                                if check is not None:
+                                    check()
                                 result = (
                                     wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia)
                                     if media is not None or ozmaos is not None or ozagia
                                     else wake(root)
                                 )
                                 if prepare:
+                                    if check is not None:
+                                        check()
                                     result = _prepare(
                                         root, result, review_dir, reviewer, coordinator
                                     )
@@ -1087,6 +1151,8 @@ def _watch(
                                     from .sdk_coordinator import reconcile
 
                                     result = reconcile(root, coordinator, result)
+                                if check is not None:
+                                    check()
                         except PermissionError:
                             if any(
                                 p.name in ("STOP", "PAUSE") and os.path.lexists(p)
