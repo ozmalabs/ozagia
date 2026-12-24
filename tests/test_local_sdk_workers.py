@@ -520,6 +520,35 @@ def test_event_owner_release(tmp_path, monkeypatch):
     assert events.listen(tmp_path, StringIO("")) == 0
 
 
+@pytest.mark.parametrize('damage', ['receipt', 'ledger', 'occupied'])
+def test_consumer_recovery_after_renewal(tmp_path, damage):
+    import sqlite3
+    from ozagia.integrations.ozma import sdk_consumer as consumer
+
+    epoch = time.time_ns() // 1000000
+    def run(phase):
+        return consumer.step(tmp_path, epoch, phase)
+
+    assert run('start') == [1, 1]
+    assert run('release') == 'release'
+    assert run('takeover') == [2, 1]
+    assert run('renew') is None
+    before = consumer.audit(tmp_path, pending=True)
+    assert before['transitions'] == 4 and not before['vacant']
+    with pytest.raises(PermissionError):
+        consumer.audit(tmp_path)
+    assert run('old_write') == run('old_release') == 'fenced'
+    assert run('recover') == [2, 2]
+    assert consumer.audit(tmp_path, pending=True) == before
+    assert run('finish_renewed') == run('repeat_release') == 'release'
+    assert consumer.audit(tmp_path)['transitions'] == 5
+    with sqlite3.connect(tmp_path / 'leases.sqlite') as db:
+        db.execute({'receipt': "DELETE FROM role_requests WHERE request='renew-successor'",
+                    'ledger': 'DELETE FROM delta_ledger',
+                    'occupied': "UPDATE role_current SET lease='{}'"}[damage])
+    with pytest.raises(PermissionError):
+        consumer.audit(tmp_path)
+
 def test_consumer_handoff(tmp_path):
     from ozagia.integrations.ozma import sdk_consumer as consumer
 
