@@ -600,7 +600,7 @@ def _portfolio_tip(hosted):
     return None if rev == "invalid" else rev
 
 
-def _compare_tracking(root, event, hosted, *, portfolio=False):
+def _compare_tracking(root, event, hosted, *, portfolio=False, coordinator=None):
     """Read only the reviewed successor; the selected work stays on its base."""
     from ozagia.core import consumer_intake, sdk_tracking_ci
     from ozagia.core.media_delivery import git
@@ -673,12 +673,16 @@ def _compare_tracking(root, event, hosted, *, portfolio=False):
         evidence["integration"] = match
         report = merge_dependents.hosted_comparison(match, hosted, guard)
         guard()
-        return dict(
+        event = dict(
             event,
             tracking_comparison=dict(
                 held, **evidence, hosted=report, status="matched", verified=True
             ),
         )
+        if coordinator:
+            from .sdk_coordinator import reconcile
+            event=reconcile(root,coordinator,event,successor=source,checkpoint=guard)
+        return event
     except (
         OSError,
         ValueError,
@@ -912,13 +916,13 @@ def _plan_input(plan):
         return target, ("unavailable", exc.errno)
 
 
-def _intake_inputs(coordinator, checkout):
+def _intake_inputs(coordinator, checkout, *, prepared_base=False):
     from ozagia.core.media_delivery import git
     import re
 
     path = Path(coordinator).absolute()
     try:
-        base = git(checkout, "rev-parse", "--verify", "HEAD^1").decode().strip()
+        base = git(checkout, "rev-parse", "--verify", "HEAD" if prepared_base else "HEAD^1").decode().strip()
         require(re.fullmatch("[a-f0-9]{40}", base))
     except (OSError, subprocess.SubprocessError):
         return ()
@@ -1079,7 +1083,7 @@ def _watch(
         if ozagia and len(ozagia) in (4, 5):
             secondary.add(_plan_input(ozagia[2])[0])
         if coordinator:
-            secondary.update(p for p, _ in _intake_inputs(coordinator, root))
+            secondary.update(p for p, _ in _intake_inputs(coordinator, root,prepared_base=compare_tracking))
         for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
             if checkout is None:
                 continue
@@ -1176,7 +1180,7 @@ def _watch(
                     if coordinator:
                         revision = (
                             revision,
-                            tuple(stamp for _, stamp in _intake_inputs(coordinator, root)),
+                            tuple(stamp for _, stamp in _intake_inputs(coordinator, root,prepared_base=compare_tracking)),
                         )
                     if revision != last:
                         try:
@@ -1198,12 +1202,12 @@ def _watch(
                                         root, result, review_dir, reviewer, coordinator
                                     )
                                 if compare_tracking and result.get('prepared'):
-                                    result=_compare_tracking(root,result,hosted,portfolio=portfolio_tracking)
+                                    result=_compare_tracking(root,result,hosted,portfolio=portfolio_tracking,coordinator=coordinator)
                                 elif discover:
                                     result = _discover(root, result, hosted)
                                 if os_ci:
                                     result = _os_inventory(root, result, ozmaos, os_ci)
-                                if coordinator:
+                                if coordinator and 'tracking_comparison' not in result:
                                     from .sdk_coordinator import reconcile
 
                                     result = reconcile(root, coordinator, result)
