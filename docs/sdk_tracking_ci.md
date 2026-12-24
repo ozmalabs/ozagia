@@ -993,3 +993,13 @@ test identifier to the pinned integration report. Its start marker precedes
 execution; an interrupted run stays held. Replay checks saved results without
 launching tests. Inspect `stage_suite.status` separately from native results
 and the original SDK comparison. This self-check cannot grant approval.
+
+
+`supervised_ref --portfolio-operation RESERVATION OPERATION REQUEST_PIN
+COMPLETED_PIN` resolves the pinned overview, SDK branch and push history,
+controller, OS push and native evidence from a completed staged comparison.
+The caller supplies the independently reviewed PR plan, tests, dedicated
+observer and dependent SDK checkout, plus any OS PR run. The request pin must
+come from the trusted launch configuration. The request, completion and
+staged head must agree. The observer checks their stability throughout the
+run. A private proposal is ineligible. External publication remains separate.
