@@ -318,6 +318,9 @@ def run(
             and (event.get("storage") or {}).get("status") == "passed"
         )
         if prepare:
+            # Only results established during this invocation may feed comparison.
+            event = {k:v for k,v in event.items() if k not in (
+                'prepared', 'sdk_integration', 'sdk_history', 'sdk_hosted')}
             try:
                 from . import sdk_integration, sdk_storage_verifier
 

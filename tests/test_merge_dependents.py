@@ -324,7 +324,7 @@ def test_direct_sdk_integration(tmp_path, monkeypatch, fault):
 
 @pytest.mark.parametrize(
     "fault",
-    ["none", "disabled", "blocked", "wrong_base", "wrong_tree", "unverified", "published", "pause"],
+    ["none", "disabled", "blocked", "wrong_base", "wrong_tree", "unverified", "published", "pause", "advanced", "stale"],
 )
 def test_storage_after_merge(tmp_path, monkeypatch, fault):
     from ozagia.integrations.ozma import sdk_integration, sdk_storage_verifier
@@ -365,6 +365,31 @@ def test_storage_after_merge(tmp_path, monkeypatch, fault):
         )
 
     monkeypatch.setattr(sdk_integration, "_prepare_owned", prepare)
+
+    if fault in ('advanced','stale'):
+        event.update(prepared='old',sdk_integration='old',sdk_history='old',sdk_hosted='old')
+        def compare(root,candidate,revision,guard):
+            assert candidate['base']==base
+            if fault=='stale':
+                raise PermissionError()
+            return 'new'
+        def history(match,*args):
+            assert match=='new'
+            return 'paired'
+        def hosted(match,*args):
+            assert match=='new'
+            raise PermissionError()
+        monkeypatch.setattr(m,'compare_integration',compare)
+        monkeypatch.setattr(m,'historical_comparison',history)
+        monkeypatch.setattr(m,'hosted_comparison',hosted)
+        result=m.run(merged,(tmp_path,base),None,None,lambda:None,prepare=True,
+                     integrated='rev',history=('repo','path','pin'),hosted=('state','plan','pin'))
+        assert result['status']=='held' and 'old' not in result['checks'].values()
+        if fault=='advanced':
+            assert set(result['holds'])=={'sdk_hosted'} and result['checks']['sdk_history']=='paired'
+        else:
+            assert set(result['holds'])=={'sdk_integration','sdk_history','sdk_hosted'}
+        return
 
     def run():
         return m.run(
