@@ -1,6 +1,85 @@
 import pytest
+import json
+from hashlib import sha256
+import shutil
+import subprocess
+from pathlib import Path
 
 from ozagia.integrations.ozma import sdk_portfolio_readers as readers
+
+
+@pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
+def test_listener_rearms_for_new_directory_and_publication_record(tmp_path):
+    import select
+    import sys
+
+    checkout = tmp_path/'sdk'
+    root = tmp_path/'portfolio'
+    wave = root/'wave-1'
+    wave.mkdir(parents=True)
+    (root/'portfolio-v79').mkdir()
+    subprocess.run(['git','init','-q',checkout],check=True)
+    subprocess.run(['git','-c','user.name=Test','-c','user.email=test@example.invalid',
+                    'commit','-q','--allow-empty','-m','test'],cwd=checkout,check=True)
+    script = '''
+from pathlib import Path
+import sys
+sys.path.insert(0,sys.argv[2])
+from ozagia.integrations.ozma import sdk_events as events
+def observe(root, *, portfolio_readers, **kwargs):
+    folder = Path(portfolio_readers)
+    return dict(status='passed',latest=max(p.name for p in folder.glob('portfolio-v*')),
+                published=(folder/'wave-1/status.md').exists())
+events.wake=observe
+raise SystemExit(events.watch(Path.cwd(), portfolio_readers=sys.argv[1]))
+'''
+    src = Path(__file__).resolve().parents[1]/'src'
+    with subprocess.Popen([sys.executable,'-IB','-c',script,str(root),str(src)],cwd=checkout,stdout=subprocess.PIPE) as proc:
+        def receive():
+            assert select.select([proc.stdout],[],[],12)[0]
+            return json.loads(proc.stdout.readline())
+        try:
+            assert receive()['latest']=='portfolio-v79'
+            (root/'portfolio-v80').mkdir()
+            assert receive()==dict(status='passed',latest='portfolio-v80',published=False)
+            (wave/'status.md').touch()
+            assert receive()['published']
+            (checkout/'STOP').touch()
+            assert proc.wait(timeout=12)==0
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+
+
+def test_stale_publication_holds_even_with_original_hashes(tmp_path,monkeypatch):
+    review = readers.review_portfolio
+    prior = tmp_path/'portfolio-v79'
+    prior.mkdir()
+    snapshot = review.connected_fixture.V79
+    raw = json.dumps({'snapshot_digest':snapshot}).encode()
+    for name in ('portfolio.json','graph.json','queue.json'):
+        (prior/name).write_bytes(raw)
+    monkeypatch.setitem(readers.BINDINGS,snapshot,(sha256(raw).hexdigest(),)*2)
+    monkeypatch.setattr(readers,'rank',lambda *args:[])
+    monkeypatch.setattr(review.receipt_refresh,'confirm_publication',lambda *args:13)
+    assert readers.select(prior,lambda:None)['snapshot']==snapshot
+    assert readers.select(tmp_path,lambda:None)['snapshot']==snapshot
+    latest = tmp_path/'portfolio-v80'
+    latest.mkdir()
+    with pytest.raises(ValueError,match='manifest'):
+        readers.select(prior,lambda:None)
+    (latest/'portfolio.json').write_text('{}')
+    with pytest.raises(PermissionError):
+        readers.select(prior,lambda:None)
+    latest_snapshot = review.connected_fixture.V80
+    raw = json.dumps({'snapshot_digest':latest_snapshot}).encode()
+    for name in ('graph.json','queue.json'):
+        (latest/name).write_bytes(raw)
+    monkeypatch.setitem(readers.BINDINGS,latest_snapshot,(sha256(raw).hexdigest(),)*2)
+    assert readers.select(tmp_path,lambda:None)['snapshot']==latest_snapshot
+    monkeypatch.setattr(review.receipt_refresh,'confirm_publication',lambda *args:12)
+    with pytest.raises(ValueError,match='count'):
+        readers.select(prior,lambda:None)
 
 
 @pytest.mark.parametrize('fault',['none','blocked','revision','stale','duplicate','queue','membership','dependency'])

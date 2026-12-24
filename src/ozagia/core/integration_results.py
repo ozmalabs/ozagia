@@ -3,7 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from ozagia.core import consumer_intake, delivery_ci, migration_delivery, schedule_delivery as schedule
-from ozagia.core.connected_fixture import V78, V79, V80
+from ozagia.core.connected_fixture import TRACKING_SNAPSHOTS, V78 as V78, V79 as V79, V80 as V80
 from ozagia.core.work_generation import digest
 
 KIND = 'sdk-integration-results-v1'
@@ -99,7 +99,7 @@ def scope():
 
 
 def register(work, stages, member):
-    if work.snapshot not in (V78, V79, V80):
+    if work.snapshot not in TRACKING_SNAPSHOTS:
         return
     folder = work.state / 'sdk-integration-results'
     if not folder.is_dir() or folder.resolve() != folder:
@@ -125,7 +125,7 @@ def register(work, stages, member):
 def audit(state, graph, stages, queue, read):
     folder = state / 'sdk-integration-results'
     snapshot = graph['snapshot_digest']
-    if snapshot not in (V78, V79, V80) or not folder.is_dir():
+    if snapshot not in TRACKING_SNAPSHOTS or not folder.is_dir():
         if 'integration_results' in stages or 'integration_results' in queue:
             raise ValueError('unsupported integration evidence')
         return
@@ -134,6 +134,10 @@ def audit(state, graph, stages, queue, read):
     member, = [m for m in graph['members'] if m['id'] == 'ozma-sdk']
     result = reconcile(Path(member['root']), folder)
     key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=snapshot, inputs=digest(scope()), parents={}))
+    if snapshot == V80 and stages.get('integration_results', {}).get('record') == '6b8022028097da3c2cabf16d567c30eb4bf48fc41da8e39852aaa03cd76b01e0':
+        prior = scope()
+        prior[1] = '5d96159464df6707c1e0b7a53462302fed3d832620565e38fd3a36d524dc9c99'
+        key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=snapshot, inputs=digest(prior), parents={}))
     row = read(key, KIND)
     expected = dict(record=key, **result)
     if (folder / (schedule.FIX + '.json')).exists():

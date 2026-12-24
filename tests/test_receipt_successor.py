@@ -1,6 +1,25 @@
 from ozagia.core import connected_fixture as fixture, enrollment, media_delivery
 
 
+def test_v81_requires_all_reviewed_bindings(monkeypatch):
+    snapshot = '39a417f7abfd93b0a2f8706e87d33be733415bdc592aa9e55c59e728169ec642'
+    pair = ('b265579d1b1abd5dece39a2a33b74af0d9b56d7d1afc058b2f684d10f18119cd',
+            'f0b3d9e714d5a3ad02bd08df637b68a7f87fedfca3dd40c748d4f52bd2512aec')
+    assert fixture.TRACKING_VERSIONS[81] == snapshot
+    assert snapshot in fixture.HANDOVER & fixture.DELIVERY_SNAPSHOTS
+    assert enrollment.compatible(snapshot,pair)
+    assert not enrollment.compatible(snapshot,fixture.BINDINGS[fixture.V80])
+    assert not enrollment.compatible(fixture.V80,pair)
+    for module,attr in ((fixture,'BINDINGS'),(enrollment,'SUCCESSORS')):
+        with monkeypatch.context() as change:
+            change.delitem(getattr(module,attr),snapshot)
+            assert not enrollment.compatible(snapshot,pair)
+    for module,attr in ((media_delivery,'REVIEWED_SNAPSHOTS'),(enrollment,'FOLLOWUP_SNAPSHOTS')):
+        with monkeypatch.context() as change:
+            change.setattr(module,attr,getattr(module,attr)-{snapshot})
+            assert not enrollment.compatible(snapshot,pair)
+
+
 def test_fresh_receipt_successor(monkeypatch):
     snapshot = "9f30a795f897aaf2bc84e188ef7670b4bd70bff00c2b7cf95f7784c393a8fd12"
     pair = (

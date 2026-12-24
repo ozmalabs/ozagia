@@ -11,14 +11,13 @@ from ozagia.core import connected_fixture, receipt_refresh
 def sdk_snapshot(root: Path) -> str:
     """Resolve the independently bound SDK evidence scope for the current publication."""
     folder = current_portfolio(root)
-    if folder.name == "portfolio-v80":
-        return connected_fixture.V80
-    if folder.name != "portfolio-v79":
+    version = int(folder.name.removeprefix('portfolio-v'))
+    if version < 79:
         raise ValueError("stale portfolio")
-    return connected_fixture.V79
+    return connected_fixture.TRACKING_VERSIONS[version]
 
 
-def current_portfolio(root: str | Path) -> Path:
+def current_portfolio(root: str | Path, *, expected_changes: int | None = None) -> Path:
     """Return the latest confirmed portfolio, rejecting uncertain state."""
     root = Path(root)
     if not root.is_absolute() or root != root.resolve(strict=True):
@@ -47,7 +46,7 @@ def current_portfolio(root: str | Path) -> Path:
         return max(versions, key=lambda item: item[0])
 
     version, folder = inventory()
-    expected = {78: connected_fixture.V78, 79: connected_fixture.V79, 80: connected_fixture.V80}
+    expected = connected_fixture.TRACKING_VERSIONS
     if version not in expected:
         raise ValueError("latest portfolio is not a supported review version")
     manifest = folder / "portfolio.json"
@@ -58,7 +57,9 @@ def current_portfolio(root: str | Path) -> Path:
         return [(s.st_dev, s.st_ino, s.st_ctime_ns) for s in (folder.lstat(), manifest.lstat())]
 
     original = identity()
-    receipt_refresh.confirm_publication(folder, expected[version])
+    changed = receipt_refresh.confirm_publication(folder, expected[version])
+    if expected_changes is not None and changed != expected_changes:
+        raise ValueError('unexpected receipt refresh count')
     if inventory() != (version, folder) or identity() != original:
         raise ValueError("portfolio publication changed during resolution")
     return folder

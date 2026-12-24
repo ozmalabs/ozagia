@@ -215,6 +215,13 @@ read-only sandbox. A skipped test holds that suite. Inspect
 publication holds the portfolio result. These observations never mark the
 source tasks complete or authorize publication.
 
+Pass the directory containing the numbered portfolios to follow new
+publications. The listener checks the newest directory and its publication
+record on each change. A partial or unrecognized successor holds selection
+until it can be confirmed. Passing a numbered directory pins that version;
+the listener holds it once a newer version appears. A new snapshot gets
+its own journal entries even when the SDK revision is unchanged.
+
 `ozagia check --sdk-roles --watch --media /path/to/controller` follows
 both local Git checkouts. Use `--events` instead of `--watch` to send wake
 lines. After SDK role and consumer verification, Ozagia compares the committed

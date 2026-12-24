@@ -62,6 +62,9 @@ def _listener_sources():
             sdk_schema_readers,
             sdk_portfolio_readers,
             sdk_portfolio_readers.offline_suite,
+            sdk_portfolio_readers.review_portfolio,
+            sdk_portfolio_readers.review_portfolio.receipt_refresh,
+            sdk_portfolio_readers.review_portfolio.connected_fixture,
         )
     ) + (Path(__file__),)
 
@@ -1195,16 +1198,26 @@ def _watch(
         require(path.resolve(strict=True) == path)
         binding = (path, path.lstat())
 
+    if portfolio_readers is not None:
+        from .sdk_portfolio_readers import publication_root
+        publication = publication_root(portfolio_readers)
+
     def reader_inputs():
         paths = []
         if schema_packages is not None:
             folder = Path(schema_packages).absolute()
             paths.extend((folder,folder/'STOP',folder/'PAUSE'))
         if portfolio_readers is not None:
-            folder = Path(portfolio_readers).absolute()
-            paths.extend(folder/n for n in ('graph.json','queue.json','review.json','portfolio.json'))
-            paths.extend(d/n for d in (folder,folder.parent,folder.parent/'ozagia-rounds') for n in ('STOP','PAUSE'))
-        return tuple(_plan_input(p) for p in paths)
+            versions = [p for p in publication.glob('portfolio-v*') if p.name[11:].isdigit()]
+            paths.extend(versions)
+            paths.extend(p/'status.md' for p in publication.glob('wave-*')
+                         if p.name[5:].isdigit() and not p.is_symlink() and p.is_dir())
+            paths.extend(d/n for d in (publication,publication/'ozagia-rounds') for n in ('STOP','PAUSE'))
+            if versions:
+                folder = max(versions,key=lambda p:int(p.name[11:]))
+                if not folder.is_symlink() and folder.is_dir():
+                    paths.extend(folder/n for n in ('graph.json','queue.json','review.json','portfolio.json','STOP','PAUSE'))
+        return tuple(_plan_input(p) for p in sorted(set(paths)))
 
     def inputs():
         primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
@@ -1235,6 +1248,8 @@ def _watch(
         if any(p.name == "STOP" and os.path.lexists(p) for p in primary):
             return 0
         dirs = {p.parent for p in paths}
+        if portfolio_readers is not None and publication.is_dir():
+            dirs.add(publication)
         cmd = [
             "setpriv",
             "--pdeathsig",
@@ -1418,6 +1433,11 @@ def _watch(
                     *events, pending = (pending + data).split(b"\0")
                     require(len(pending) < 65536)
                     if any(Path(os.fsdecode(event)) in paths | dirs for event in events):
+                        break
+                    if portfolio_readers is not None and any(
+                        Path(os.fsdecode(event)).parent == publication
+                        and Path(os.fsdecode(event)).name.startswith(('portfolio-v','wave-')) for event in events
+                    ):
                         break
             finally:
                 if proc.poll() is None:

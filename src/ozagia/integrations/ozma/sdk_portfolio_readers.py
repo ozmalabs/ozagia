@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from ozagia.core import offline_suite, receipt_refresh
+from ozagia.core import offline_suite, review_portfolio
 from ozagia.core.connected_fixture import BINDINGS
 from ozagia.core.migration_delivery import original
 from ozagia.core.renewal_review import _read, _unique
@@ -52,17 +52,30 @@ def rank(graph, queue):
     return sorted(ranked,key=lambda row:(-row['affected'],row['task']))
 
 
+def publication_root(folder):
+    path = Path(folder).absolute()
+    return path.parent if path.name.startswith('portfolio-v') and path.name[11:].isdigit() else path
+
+
 def select(folder, checkpoint):
     folder = Path(folder).absolute()
     checkpoint()
-    require(folder.resolve(strict=True)==folder and not any(os.path.lexists(d/n)
-            for d in (folder,folder.parent,folder.parent/'ozagia-rounds') for n in ('STOP','PAUSE')))
+    root = publication_root(folder)
+    require(root.resolve(strict=True)==root and not any(os.path.lexists(d/n)
+            for d in (root,root/'ozagia-rounds') for n in ('STOP','PAUSE')))
+    current = review_portfolio.current_portfolio(root, expected_changes=13)
+    require(folder in (root,current))
+    folder = current
+    require(not any(os.path.lexists(folder/n) for n in ('STOP','PAUSE')))
     raw = [_read(folder,n) for n in ('graph.json','queue.json')]
     graph,queue = [json.loads(data,object_pairs_hook=_unique) for data in raw]
     snapshot = graph['snapshot_digest']
     require(snapshot==queue['snapshot_digest'] and tuple(sha256(data).hexdigest() for data in raw)==BINDINGS[snapshot])
-    require(receipt_refresh.confirm_publication(folder,snapshot)==13)
+    version = int(folder.name.removeprefix('portfolio-v'))
+    require(snapshot == review_portfolio.connected_fixture.TRACKING_VERSIONS[version])
     checkpoint()
+    require(review_portfolio.current_portfolio(root, expected_changes=13) == folder)
+    require(not any(os.path.lexists(d/n) for d in (folder,root,root/'ozagia-rounds') for n in ('STOP','PAUSE')))
     return dict(snapshot=snapshot, ranked=rank(graph,queue), scope='offline SDK evidence only',
                 approval=None, acceptance=None, dispatch_authorized=False)
 
