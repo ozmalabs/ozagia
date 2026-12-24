@@ -106,6 +106,15 @@ def test_cli(tmp_path, monkeypatch):
         ui.main([str(path), '--terminal'])
 
 
+def test_partial_v2():
+    rows = events()[1:]
+    _, overlay = ui.project(Traversal(rows, finalized=True), 'launch', example(), version=2,
+                            source='demo', aperture='test', scope='fixture', generation=1, revision=2)
+    assert not overlay['complete'] and overlay['visits'][0]['missingPredecessors']
+    assert 'demo/run1' not in str(overlay)
+    assert all(type(v['edgeIndex']) is int for v in overlay['visits'])
+
+
 @pytest.mark.skipif(os.getenv('OZAGIA_NATIVE_TEST') != '1', reason='needs Qt')
 def test_qt():
     inspector = ui.Inspector(Traversal(events()))

@@ -74,6 +74,25 @@ def _parse_json(payload, message):
     return json_format.ParseDict(restore(json.loads(json.dumps(payload))), message)
 
 
+@pytest.mark.parametrize('capacity', [None, '1000000000'])
+def test_hardware(pipeline, capacity):
+    logger, tracer, records, _ = pipeline
+    row = dict(schema='org.ozma.span.hardware/1', observation=dict(EVENT, purpose='transport'),
+               device='gpu', port='dma0', pool='pcie', layer='payload', flow='receive', clock='device',
+               counter_epoch='boot', monotonic_ns='100', uncertainty_ns='3', bytes=str(2**64 - 1),
+               capacity_bps=capacity)
+    with tracer.start_as_current_span('read'):
+        expected = transport.emit(logger, row)
+    request = transport.logs_request(records.get_finished_logs())
+    assert transport.decode_protobuf(request.SerializeToString()) == [expected]
+    payload = transport.otlp_json(request)
+    assert transport.decode_logs(payload) == [expected]
+    attrs = payload['resourceLogs'][0]['scopeLogs'][0]['logRecords'][0]['attributes']
+    next(a for a in attrs if a['key'] == 'org.ozma.hardware.bytes')['value']['stringValue'] = '1'
+    with pytest.raises(ValueError, match='changed'):
+        transport.decode_logs(payload)
+
+
 def test_fan_in(pipeline):
     logger, tracer, records, spans = pipeline
     parents = []

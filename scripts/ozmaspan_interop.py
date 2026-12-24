@@ -38,17 +38,18 @@ service:
 '''
 
 
-def encode():
+def encode(*, omit=None, hardware=None):
     lp, tp = LoggerProvider(), TracerProvider()
     logs, spans = InMemoryLogRecordExporter(), InMemorySpanExporter()
     lp.add_log_record_processor(SimpleLogRecordProcessor(logs))
     tp.add_span_processor(SimpleSpanProcessor(spans))
     try:
         logger = lp.get_logger('ozmaspan.demo')
-        rows = events()
+        rows = hardware or events()
+        first = rows[0]['observation'] if hardware else rows[0]
         with tp.get_tracer('ozmaspan.demo').start_as_current_span(
-                'publish', start_time=int(rows[0]['time_ns'])) as span:
-            expected = [otel.emit(logger, e) for e in rows]
+                'hardware.read' if hardware else 'publish', start_time=int(first['time_ns'])) as span:
+            expected = [otel.emit(logger, e) for e in rows if hardware or e['id'] != omit]
             span.set_attribute('org.ozma.profile.version', rows[0]['schema'])
         return expected, {'logs': otel.logs_request(logs.get_finished_logs()),
                           'traces': otel.traces_request(spans.get_finished_spans())}
@@ -108,7 +109,8 @@ def collect(directory, messages, binary):
     for line in (directory / 'logs.json').read_text().splitlines():
         records.extend(otel.decode_logs(json.loads(line)))
     spans = json.loads((directory / 'traces.json').read_text())['resourceSpans'][0]['scopeSpans'][0]['spans']
-    if len(spans) != 1 or any(spans[0][k] != records[0][v] for k, v in [('traceId', 'trace_id'), ('spanId', 'span_id')]):
+    first = records[0].get('observation', records[0])
+    if len(spans) != 1 or any(spans[0][k] != first[v] for k, v in [('traceId', 'trace_id'), ('spanId', 'span_id')]):
         raise RuntimeError('Trace correlation lost')
     return records
 
@@ -117,6 +119,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sdk', type=Path, help='trusted SDK checkout containing the draft')
     parser.add_argument('out', type=Path)
+    parser.add_argument('--hardware', type=Path, help='optional authorized local counter pair')
     args = parser.parse_args()
     check = runpy.run_path(str(args.sdk / 'python/ozma_sdk/span.py'))['validate']
     gold = args.sdk / 'conformance/golden'
@@ -130,6 +133,19 @@ def main():
                 continue
             raise RuntimeError('Accepted invalid fixture: ' + rejected['case'])
     print('Both validators agree on SDK vectors')
+    if args.hardware:
+        from ozagia.core.ozmaspan_hardware import measure
+        hardware = json.loads(args.hardware.read_text())
+        reading = measure(*hardware, max_interval_ns=120_000_000_000)
+        hardware_expected, requests = encode(hardware=hardware)
+        for binary in (False, True):
+            with TemporaryDirectory() as tmp:
+                pair = collect(Path(tmp) / 'work', requests, binary)
+            if pair != hardware_expected or measure(*pair, max_interval_ns=120_000_000_000) != reading:
+                raise RuntimeError('Hardware observations changed in transit')
+            for row in pair:
+                check(row['observation'])
+        print('Hardware rates preserved across both encodings:', reading['status'])
     expected, messages = encode()
     for binary in (False, True):
         with TemporaryDirectory() as tmp:
@@ -144,7 +160,17 @@ def main():
     snapshot, overlay = project(walk, 'launch', example(), source='demo', aperture='handbook',
                                 scope='fixture', generation=1, revision=1)
     args.out.mkdir(mode=0o700)
-    for name, value in [('snapshot', snapshot), ('overlay', overlay), ('capture', rows)]:
+    reduced, messages = encode(omit='e2')
+    with TemporaryDirectory() as tmp:
+        received = collect(Path(tmp) / 'work', messages, True)
+    partial = Traversal(received, finalized=True)
+    if received != reduced or partial.complete or partial.missing != {'demo/run1/e2'}:
+        raise RuntimeError('Missing transition was not preserved as a gap')
+    partial_snapshot, partial_overlay = project(partial, 'launch', example(), source='demo', aperture='handbook',
+                                                scope='fixture', generation=1, revision=2, version=2)
+    print('Incomplete capture: 4 visits, 1 unresolved predecessor')
+    for name, value in [('snapshot', snapshot), ('overlay', overlay), ('capture', rows),
+                        ('partial-snapshot', partial_snapshot), ('partial-overlay', partial_overlay)]:
         (args.out / f'{name}.json').write_text(json.dumps(value, indent=2) + '\n')
 
 

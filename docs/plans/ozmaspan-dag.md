@@ -19,6 +19,14 @@ flowchart LR
   P --> X
   N --> X
   X --> Q[Independent qualification]
+  S --> H[Hardware counters and clock bounds]
+  T --> H
+  H --> Q
+  C --> D[Durable scoped replay]
+  D --> Q
+  V --> L[Partial and late evidence]
+  P --> L
+  L --> Q
   Q --> A[Deployment approval]
 ```
 
@@ -34,6 +42,9 @@ flowchart LR
 | P | Produce a restricted Studio snapshot and overlay without exporting raw context or principal identifiers. |
 | N | Inspect timed visits, predecessors and gaps through native intent Qt and terminal. |
 | X | Cross-read SDK vectors and actual Python projections in Studio; test OTLP and navigation. Record exact revisions, failures and limitations. |
+| H | Sample directed hardware edges, validate clock bounds and throughput, preserve hardware evidence over OTLP. |
+| D | Preserve observations across interruption, concurrent writes, erasure and revocation. |
+| L | Preserve explicit gaps and distinguish parallel edges across Python and Studio v2. |
 | Q | Qualify independent emitters, storage and collector behavior, privacy and revocation, clock uncertainty, performance and interoperability under loss. Test real deployment-specific graphs and the [research fixtures](2026-12-25_ozmaspan_research.md). |
 | A | SDK owners review names and evolution. Deployment owners approve trust, cost, retention, rollout, incident thresholds and rollback. |
 
@@ -42,3 +53,5 @@ R through X form the local prototype. Q and A require independent systems and na
 ## Execution record
 
 R, I, S, C, T, V, J, P, N and X passed their local prototype checks. See [reproduction and evidence](../results/ozmaspan-interop.md). Q is partially exercised by local Collector and browser tests; A remains closed. The experimental profile covers point observations of directed edges. Multi-object associations, revision migration, clock uncertainty, durable recording, independent receipts and production SLO collection remain outside this draft.
+
+Follow-up: H, D and L passed local checks. [Hardware and qualification results](../results/ozmaspan-qualification.md) and [journal guarantees](../results/ozmaspan-journal.md) extend the initial scope with local read uncertainty and durable base observations. Q still requires independent deployment tests; A requires operational approval.
