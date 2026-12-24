@@ -299,9 +299,13 @@ def await_publication(controls, reservation, runtime, *, timeout=3600):
                         require(load(status)==raw and type(row['next_wake_us']) is int
                                 and row['next_wake_us']>time.time_ns()//1000)
                         confirm_watcher(controls,row)
+                        current()
+                        require(load(status)==raw and observe(tracking(controls))==tip)
                         return dict(runtime=runtime,watcher=pid,revision=tip,snapshot=proof['snapshot'],
                                     publication=digest([queue,review]),dispatch_authorized=False)
-                    require(select.select([monitor.stdout],[],[],max(0,deadline-time.monotonic()))[0])
+                    if not select.select([monitor.stdout],[],[],max(0,deadline-time.monotonic()))[0]:
+                        current()
+                        raise TimeoutError('portfolio publication deadline')
                     event=monitor.stdout.readline()
                     require(event and b'SELF' not in event.split()[0])
             finally:

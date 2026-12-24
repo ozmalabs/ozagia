@@ -334,5 +334,5 @@ def test_await_watcher_publication(tmp_path,monkeypatch,mode):
             with sdk_events.owner(reserve),pytest.raises(ValueError):
                 run()
         else:
-            with pytest.raises(RuntimeError if mode=='unlocked' else PermissionError):
+            with pytest.raises({'unlocked':RuntimeError,'timeout':TimeoutError}.get(mode,PermissionError)):
                 run()
