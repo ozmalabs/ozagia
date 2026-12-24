@@ -16,9 +16,9 @@ from .sdk_events import owner
 from .sdk_premerge import capacity_slot
 
 
-def references(history, proposals, *, snapshot=False):
+def references(history, proposals, *, snapshot=False, stream=False):
     rows = history['rows'] + [p['pr'] for p in proposals]
-    require([r['number'] for r in rows] == list(range(60, 76 if snapshot else 75)))
+    require([r['number'] for r in rows] == list(range(60, 77 if stream else 76 if snapshot else 75)))
     refs = {}
     for row in rows:
         head = row['headRefOid']
@@ -71,7 +71,8 @@ def verify_repair(scope, result):
 def initialize(args, objects, incoming):
     scope = args.folder.parent
     require(args.web_subject and args.interaction and args.private_merge and args.extend_history)
-    latest = args.decoded_snapshot or args.web_subject
+    require(not args.stream_subject or args.decoded_snapshot)
+    latest = args.stream_subject or args.decoded_snapshot or args.web_subject
     require(args.folder == scope / 'operation' and args.sdk == scope / 'sdk'
             and Path(latest[1]) == scope / 'captures' and args.history == scope / 'paired/history.json')
     manifest, pin, proposed, review_pin, _ = args.extend_history
@@ -80,6 +81,9 @@ def initialize(args, objects, incoming):
     pins = (review_pin, args.interaction[4], args.web_subject[4])
     if args.decoded_snapshot:
         paths = (*paths[:-1], Path(args.web_subject[1]) / 'proposed.json', paths[-1])
+        pins += (args.decoded_snapshot[4],)
+    if args.stream_subject:
+        paths = (*paths[:-1], Path(args.decoded_snapshot[1]) / 'proposed.json', paths[-1])
         pins += (latest[4],)
     dirs = {p: p.lstat() for p in (scope.parent, objects, objects / '.git', args.controls, args.controls.parent,
                                  Path(manifest).parent, *(p.parent for p in paths))}
@@ -107,8 +111,15 @@ def initialize(args, objects, incoming):
         require(digest(history) == pin)
         proposals = [read(p) for p in paths]
         for proposal, expected in zip(proposals, pins, strict=True):
-            sdk_tracking_ci.reviewed_input(proposal['plan'], expected, proposal['pr']['mergeCommit']['oid'])
-        refs = references(history, proposals, snapshot=bool(args.decoded_snapshot))
+            if args.stream_subject and proposal is proposals[-1]:
+                from . import stream_ci
+                require(proposal['pr']['number'] == 76 and proposal['pr']['mergeCommit']['oid'] == stream_ci.MERGED)
+                require(digest(proposal['plan']) == expected and re.fullmatch('[a-f0-9]{64}', proposal['plan']['capture']))
+                stream_ci.inspect(read(incoming / (proposal['plan']['capture'] + '-runs.json')), stream_ci.MERGED,
+                                  proposal['plan'], expected)
+            else:
+                sdk_tracking_ci.reviewed_input(proposal['plan'], expected, proposal['pr']['mergeCommit']['oid'])
+        refs = references(history, proposals, snapshot=bool(args.decoded_snapshot), stream=bool(args.stream_subject))
         plan = proposals[-1]['plan']
         revision = plan['revision']
         require(sdk_tip.observe(tip) == revision)

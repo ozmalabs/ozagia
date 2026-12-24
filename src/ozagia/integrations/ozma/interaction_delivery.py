@@ -15,9 +15,17 @@ from .sdk_branch_inventory import inventory
 from .sdk_premerge import reviewed_paths
 
 
-def successor(prior, result, *, web=False, snapshot=False):
+def successor(prior, result, *, web=False, snapshot=False, stream=False):
     """Join C2 to the exact storage predecessor, keeping their CI receipts distinct."""
-    if snapshot:
+    if stream:
+        require(snapshot and web and result['task'] == 'stream-subject')
+        row = prior
+        for task in ('decoded-snapshot', 'web-subject', 'C2'):
+            require(row['task'] == task and set(row['main']['runs'] + row['branch']['runs']).isdisjoint(
+                    result['main']['runs'] + result['branch']['runs']))
+            if task != 'C2':
+                row = row['predecessor']
+    elif snapshot:
         require(web and prior['task'] == 'web-subject')
         previous = prior['predecessor']
         require(previous['task'] == 'C2')
@@ -27,7 +35,8 @@ def successor(prior, result, *, web=False, snapshot=False):
     elif web:
         require(prior['task'] == 'C2' and set(prior['main']['runs'] + prior['branch']['runs']).isdisjoint(
             result['main']['runs'] + result['branch']['runs']))
-    require(result['task'] == ('decoded-snapshot' if snapshot else 'web-subject' if web else 'C2') and result['status'] == prior['status'] == 'matched'
+    require(stream or result['task'] == ('decoded-snapshot' if snapshot else 'web-subject' if web else 'C2'))
+    require(result['status'] == prior['status'] == 'matched'
             and result['base'] == prior['merged'] and result['vacant'] is prior['vacant'] is True
             and result['branch']['revision'] == result['head'] and result['main']['revision'] == result['merged']
             and result['main']['verified'] is True and result['approval'] is result['acceptance'] is None
@@ -35,7 +44,16 @@ def successor(prior, result, *, web=False, snapshot=False):
     return dict(result, predecessor=prior, history=prior['history'])
 
 
-def reopen(sdk, comparison, inputs, guard, web_inputs=None, snapshot_inputs=None):
+def reopen(sdk, comparison, inputs, guard, web_inputs=None, snapshot_inputs=None, stream_inputs=None):
+    if stream_inputs:
+        require(snapshot_inputs and web_inputs)
+        prior = comparison['predecessor']
+        storage = reopen(sdk, prior, inputs, guard, web_inputs, snapshot_inputs)
+        candidate, captures, evidence_pin, branch_pin, plan_pin = stream_inputs
+        stream = compare(sdk, Path(candidate), Path(captures), evidence_pin, branch_pin, plan_pin,
+                         guard, web=True, snapshot=True, stream=True)
+        require(successor(prior, stream, web=True, snapshot=True, stream=True) == comparison)
+        return storage
     candidate, captures, evidence_pin, branch_pin, plan_pin = inputs
     result = compare(sdk, Path(candidate), Path(captures), evidence_pin, branch_pin, plan_pin, guard)
     require(not snapshot_inputs or web_inputs)
@@ -82,7 +100,9 @@ def validate(proofs, pr, merged, *, web=False, snapshot=False):
     return paths
 
 
-def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *, web=False, snapshot=False):
+def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *, web=False, snapshot=False, stream=False):
+    from . import stream_ci
+    require(not stream or (web and snapshot))
     candidate = folder / ('detached' if web else 'sdk')
     dirs = (root, root / '.git', folder, candidate, captures)
     identities = {d: d.lstat() for d in dirs}
@@ -121,12 +141,15 @@ def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *
     capture = parse(read(captures / 'proposed.json'))
     plan = capture['plan']
     merged = plan['revision']
-    sdk_tracking_ci.reviewed_input(plan, plan_pin, merged)
+    if stream:
+        require(digest(plan) == plan_pin and merged == stream_ci.MERGED)
+    else:
+        sdk_tracking_ci.reviewed_input(plan, plan_pin, merged)
     require(capture['proposed_pin'] == plan_pin and capture['status'] == 'review_required'
             and capture['approval'] is capture['acceptance'] is None and capture['dispatch_authorized'] is False
             and capture['run_file'] == plan['capture'] + '-runs.json')
     pr = capture['pr']
-    paths = validate(proofs, pr, merged, web=web, snapshot=snapshot)
+    paths = stream_ci.validate(proofs, pr, merged) if stream else validate(proofs, pr, merged, web=web, snapshot=snapshot)
     base, head, tree = pr['baseRefOid'], pr['headRefOid'], proofs[0]['value']['tree']
     for repo, revision in ((root, head), (root, merged), (candidate, head)):
         stable()
@@ -137,12 +160,18 @@ def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *
         require(sha256(original(root, 'show', merged + ':' + name)).hexdigest() == checksum)
     before = parse(read(captures / 'premerge.json'))
     require(digest(before) == branch_pin)
-    branch = inventory(before, head, pr['headRefName'])
-    main = sdk_tracking_ci.inspect(parse(read(captures / capture['run_file'])), tracking=merged,
-                                   plan=plan, pin=plan_pin)
+    branch = (stream_ci.inventory if stream else inventory)(before, head, pr['headRefName'])
+    runs = parse(read(captures / capture['run_file']))
+    main = (stream_ci.inspect(runs, merged, plan, plan_pin) if stream else
+            sdk_tracking_ci.inspect(runs, tracking=merged, plan=plan, pin=plan_pin))
     require(branch == capture['branch_checks'] and main['verified'] is True
             and set(main['runs']).isdisjoint(branch['runs']))
     stable()
+    if stream:
+        return dict(status='matched', task='stream-subject', base=base, head=head, tree=tree, merged=merged,
+                    branch=branch, main=main, oracle=proofs[1]['value']['oracle'], comparisons=12, rejected=6,
+                    baseline_failed=1, passed=7, provider='local-mock', transitions=6, vacant=True,
+                    live_handover=False, approval=None, acceptance=None, dispatch_authorized=False)
     details = dict(comparisons=32, rejected=16, mutation=proofs[1]['value']['mutation']) if web else dict(traces=43, rejected=24)
     return dict(status='matched', task='decoded-snapshot' if snapshot else 'web-subject' if web else 'C2', base=base, head=head, tree=tree, merged=merged,
                 branch=branch, main=main, matrix=proofs[1]['value']['matrix'], **details,

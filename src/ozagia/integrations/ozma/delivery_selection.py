@@ -24,7 +24,7 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base):
     require(digest(request) == pin)
     controls, lock = Path(request['controls']), Path(request['lock'])
     proposed = parse(load(incoming / 'proposed.json'))
-    require(digest(proposed['plan']) == request['decoded_snapshot'][4])
+    require(digest(proposed['plan']) == request.get('stream_subject', request['decoded_snapshot'])[4])
     sdk = proposed['plan']['revision']
     key = identity(sdk, revision)
     folder = journal / key

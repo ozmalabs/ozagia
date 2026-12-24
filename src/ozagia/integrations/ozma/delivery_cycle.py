@@ -21,6 +21,8 @@ from .sdk_premerge import capacity_slot
 def arguments(template, scope, source, revision, base):
     paths = ('candidate', 'controller', 'controls', 'lock', 'packages', 'route', 'gateway_packet', 'system')
     groups = ('interaction', 'web_subject', 'extend_history', 'decoded_snapshot')
+    if 'stream_subject' in template:
+        groups += ('stream_subject',)
     require(template['private_merge'] == 'True' and all(Path(template[k]).is_absolute() for k in paths))
     require(all(re.fullmatch('[a-f0-9]{40}', v) for v in (revision, base)))
     values = {k: template[k] for k in (*paths, 'history_pin', 'evidence_pin')}
@@ -32,7 +34,7 @@ def arguments(template, scope, source, revision, base):
     for name in groups:
         group = template[name]
         require(type(group) is list and len(group) == 5 and all(type(v) is str and not v.startswith('-') for v in group))
-        if name == 'decoded_snapshot':
+        if name == groups[-1]:
             group = [group[0], str(scope / 'captures'), *group[2:]]
         argv.extend(['--' + name.replace('_', '-'), *group])
     return argv
@@ -154,7 +156,7 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
         require(not original(source, '--no-optional-locks', 'status', '--porcelain'))
         require(original(source, 'merge-base', base, revision).decode().strip() == base)
         proposed = parse(load(incoming / 'proposed.json'))
-        require(digest(proposed['plan']) == request['decoded_snapshot'][4])
+        require(digest(proposed['plan']) == request.get('stream_subject', request['decoded_snapshot'])[4])
         sdk = proposed['plan']['revision']
         require(sdk_os.provider_archive(objects, sdk) == sdk_os.CURSOR_ARCHIVE)
         guard()
