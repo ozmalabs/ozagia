@@ -150,9 +150,26 @@ PROVIDER_SDK='c7c514af70a17c8a1e96d73f945abc1022a2d6ee'
 PROVIDER_ARCHIVE='b8d0694e1f2422331f9d23c328f53ebbca50ccd1abe72b20d3ca5b51598e731f'
 
 
+CURSOR_TREE='d222ec1260fdc9ff99bd140363ac1734b712faf9'
+CURSOR_ARCHIVE='0a2942ad57e3a22f7b1bab82c3d4a49c6f1db8046a14ce341701f3763cdc4edf'
+
+
+def provider_archive(sdk,revision):
+    if revision==PROVIDER_SDK:
+        return PROVIDER_ARCHIVE
+    require(re.fullmatch('[a-f0-9]{40}',revision))
+    git=leases.delivery.original
+    require(git(sdk,'show','-s','--format=%H %P %T',revision).decode().split()==
+            [revision,PROVIDER_SDK,CURSOR_TREE])
+    require(git(sdk,'diff','--no-renames','--name-only','-z',PROVIDER_SDK,revision)==
+            b'conformance/suites/core/test_storage_supplement.py\0')
+    return CURSOR_ARCHIVE
+
+
 def provider_check(checkout,sdk,revision,scratch,guard):
     from .sdk_events import dependent_owner
-    require(revision==PROVIDER_SDK)
+    guard()
+    expected_sdk=provider_archive(sdk,revision)
     git=leases.delivery.original
     with dependent_owner(checkout) as check,dependent_owner(sdk) as check_sdk:
         def current():
@@ -165,9 +182,12 @@ def provider_check(checkout,sdk,revision,scratch,guard):
             tmp=Path(folder)
             for root,ref,paths,expected,dest in [
                 (checkout,HANDOFF_REVISION,leases.PATHS,ARCHIVES[HANDOFF_REVISION],'src'),
-                (sdk,revision,['rust/Cargo.toml','rust/crates/ozmapack-boot','python/ozma_sdk'],PROVIDER_ARCHIVE,'sdk')]:
+                (sdk,revision,['rust/Cargo.toml','rust/crates/ozmapack-boot','python/ozma_sdk'],expected_sdk,'sdk')]:
                 current()
-                raw=git(root,'archive',ref,'--',*paths)
+                if dest=='sdk' and revision!=PROVIDER_SDK:
+                    raw=git(root,'archive','--mtime=2000-01-01T00:00:00Z',ref+'^{tree}','--',*paths)
+                else:
+                    raw=git(root,'archive',ref,'--',*paths)
                 require(leases.sha256(raw).hexdigest()==expected)
                 with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
                     require(all(m.isfile() or m.isdir() for m in archive))
@@ -181,21 +201,21 @@ def provider_check(checkout,sdk,revision,scratch,guard):
 PROVIDER_TESTS=['tests::rejects_untrusted_or_unreadable_header','session_bound_range']
 
 
-def provider_result(proc):
+def provider_result(proc,revision=PROVIDER_SDK):
     text=proc.stdout.decode()
     require(proc.returncode==0 and re.findall(r'^test (\S+) \.\.\. ok$',text,re.M)==PROVIDER_TESTS)
     require(re.findall(r'^running (\d+) tests?$',text,re.M)==['1','1'])
     require(re.findall(r'^test result: (.*?); finished in ',text,re.M)==[
         'ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out']*2)
-    return dict(status='passed',tests=PROVIDER_TESTS,revision=HANDOFF_REVISION,sdk_revision=PROVIDER_SDK,
-                sdk_archive=PROVIDER_ARCHIVE,os_archive=ARCHIVES[HANDOFF_REVISION],host_lease=None,
+    return dict(status='passed',tests=PROVIDER_TESTS,revision=HANDOFF_REVISION,sdk_revision=revision,
+                sdk_archive=PROVIDER_ARCHIVE if revision==PROVIDER_SDK else CURSOR_ARCHIVE,os_archive=ARCHIVES[HANDOFF_REVISION],host_lease=None,
                 approval=None,acceptance=None,dispatch_authorized=False,live_handover=False)
 
 
 def provider_follow(work,parent,event,summary,checkout,sdk,guard):
     checkout,sdk=Path(checkout).absolute(),Path(sdk).absolute()
     revision=summary['sdk']
-    require(revision==PROVIDER_SDK and event['ozmaos']['revision']==HANDOFF_REVISION
+    require(event['ozmaos']['revision']==HANDOFF_REVISION
             and event['os_ci']['verified'] is True and event['os_ci']['event']=='push'
             and event['tracking_comparison']['integration']['revision']==revision)
     def current():
@@ -206,11 +226,11 @@ def provider_follow(work,parent,event,summary,checkout,sdk,guard):
             require(leases.delivery.original(path,'rev-parse','HEAD').decode().strip()==ref)
     def run():
         current()
-        result=provider_result(provider_check(checkout,sdk,revision,work.state,current))
+        result=provider_result(provider_check(checkout,sdk,revision,work.state,current),revision)
         current()
         return result
     current()
-    inputs=[str(checkout),str(sdk),revision,HANDOFF_REVISION,PROVIDER_ARCHIVE,ARCHIVES[HANDOFF_REVISION],
+    inputs=[str(checkout),str(sdk),revision,HANDOFF_REVISION,provider_archive(sdk,revision),ARCHIVES[HANDOFF_REVISION],
             digest(Path(__file__).read_text()),digest(Path(leases.__file__).read_text())]
     key=work.add('ozmaos','sdk-native-provider',inputs,run,heavy=True,parents=[parent])
     reused=key in work.results
@@ -219,6 +239,7 @@ def provider_follow(work,parent,event,summary,checkout,sdk,guard):
     current()
     require(key in work.results)
     row=work.results[key]
+    require(row['sdk_archive']==provider_archive(sdk,revision))
     require(row['tests']==PROVIDER_TESTS and row['sdk_revision']==revision and row['revision']==HANDOFF_REVISION
             and row['host_lease'] is None and row['status']=='passed')
     return dict(row,record=key,reused=reused)

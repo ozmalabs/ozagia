@@ -634,8 +634,9 @@ def native_reconcile(source,report,first_pin,completed_pin,output,controller,che
         media=event['media']
         ctrl,ctrl_check=pinned((controller,media['controller']))
         os_root,os_check=pinned((checkout,sdk_os.HANDOFF_REVISION))
-        linked,sdk_check=pinned((sdk,sdk_os.PROVIDER_SDK))
-        require(data['sdk']==sdk_os.PROVIDER_SDK==event['tracking_comparison']['hosted']['revision'])
+        linked,sdk_check=pinned((sdk,data['sdk']))
+        archive=sdk_os.provider_archive(linked,data['sdk'])
+        require(data['sdk']==event['tracking_comparison']['hosted']['revision'])
         require(git(linked,'rev-parse','HEAD^{tree}').decode().strip()==event['tracking_comparison']['integration']['tree'])
         revision=event['ozagia']['revision']
         _,source_check=pinned((source,revision))
@@ -644,7 +645,7 @@ def native_reconcile(source,report,first_pin,completed_pin,output,controller,che
             return digest(git(source,'show',revision+':src/ozagia/'+path+'.py').decode())
         inputs=[completed_pin,str(ctrl),media['controller'],GATEWAY_REPORT,GATEWAY_PATCH,
                 profile('core/controller_hls'),profile('integrations/ozma/sdk_media')]
-        provider=[str(os_root),str(linked),data['sdk'],sdk_os.HANDOFF_REVISION,sdk_os.PROVIDER_ARCHIVE,
+        provider=[str(os_root),str(linked),data['sdk'],sdk_os.HANDOFF_REVISION,archive,
                   sdk_os.ARCHIVES[sdk_os.HANDOFF_REVISION],profile('integrations/ozma/sdk_os'),profile('core/os_lease_review')]
         snapshot=digest(inputs)
         expected=[('ozma-media','verified-sdk-media',digest([completed_pin])),
@@ -678,7 +679,7 @@ def native_reconcile(source,report,first_pin,completed_pin,output,controller,che
             extra['media_patch']=dict(patch=media_patch,tests=rebuilt['check']['passed'],published=False)
         require(parent==dict(sdk=data['sdk'],media=media['record'],tests=151,controller=media['controller']))
         require(native['tests']==sdk_os.PROVIDER_TESTS and native['sdk_revision']==data['sdk']
-                and native['sdk_archive']==sdk_os.PROVIDER_ARCHIVE and native['revision']==sdk_os.HANDOFF_REVISION
+                and native['sdk_archive']==archive and native['revision']==sdk_os.HANDOFF_REVISION
                 and native['os_archive']==sdk_os.ARCHIVES[sdk_os.HANDOFF_REVISION]
                 and native['host_lease'] is None and native['status']=='passed')
         require(gateway['patch']==GATEWAY_PATCH and gateway['tests']==20 and gateway['revision']==media['controller']

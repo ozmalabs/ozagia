@@ -570,3 +570,27 @@ def test_provider_native_inventory(fault):
     else:
         with pytest.raises(PermissionError):
             sdk_os.provider_result(proc)
+
+
+@pytest.mark.parametrize('fault',['none','parent','extra','tree','path','revision'])
+def test_provider_cursor_successor_is_bounded(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import sdk_os
+    revision='a'*40
+    def git(root,command,*args):
+        assert root==tmp_path
+        if command=='show':
+            row=[revision,sdk_os.PROVIDER_SDK,sdk_os.CURSOR_TREE]
+            if fault=='extra':
+                row.insert(1,'b'*40)
+            if fault in ('parent','tree','revision'):
+                row[{'parent':1,'tree':2,'revision':0}[fault]]='b'*40
+            return ' '.join(row).encode()
+        assert command=='diff'
+        return b'rust/Cargo.toml\0' if fault=='path' else b'conformance/suites/core/test_storage_supplement.py\0'
+    monkeypatch.setattr(sdk_os.leases.delivery,'original',git)
+    assert sdk_os.provider_archive(tmp_path,sdk_os.PROVIDER_SDK)==sdk_os.PROVIDER_ARCHIVE
+    if fault=='none':
+        assert sdk_os.provider_archive(tmp_path,revision)==sdk_os.CURSOR_ARCHIVE
+    else:
+        with pytest.raises(PermissionError):
+            sdk_os.provider_archive(tmp_path,revision)
