@@ -166,3 +166,48 @@ def initialize(args, controls):
         require(command(source,'config','--local','--get','remote.origin.url')==url)
         command(paths[0],'remote','add','origin',url)
         guard()
+
+
+def reviewed_delivery(args,controls):
+    """Resolve the published tip from one independently pinned paired inventory."""
+    from ozagia.core.work_generation import digest
+    from ozagia.core.sdk_tip import tracking, observe
+    from . import sdk_history_check
+    from .sdk_premerge import capacity_slot
+
+    checkout,manifest,pin=args.reviewed_history
+    manifest=Path(manifest).absolute()
+    checkout=Path(checkout).absolute()
+    folder=manifest.parent
+    lock=Path(args.lock).absolute()
+    tip=tracking(controls)
+    revision=observe(tip)
+    require(revision and revision!='invalid')
+    directories=(controls,controls.parent,folder,checkout,Path(args.review).absolute())
+    identities={d:d.lstat() for d in directories}
+    def guard():
+        for path,info in identities.items():
+            require(path.resolve(strict=True)==path and os.path.samestat(info,path.lstat()))
+            require(not any(os.path.lexists(path/k) for k in ('STOP','PAUSE')))
+        require(observe(tip)==revision and os.path.samestat(lock.lstat(),capacity))
+
+    with capacity_slot(lock,folder,controls,True) as capacity:
+        guard()
+        report=sdk_history_check.compare(checkout,manifest,pin)
+        guard()
+        data=parse(load(manifest))
+        require(digest(data)==pin and data['schema']=='org.ozagia.sdk-storage-history/2')
+        delivery=report['deliveries'][-1]
+        row=data['rows'][-1]
+        require(delivery['ci']['revision']==revision==row['mergeCommit']['oid']
+                and delivery['ci']['verified'] is True and delivery['number']==row['number']
+                and delivery['branch_checks']['revision']==delivery['head']==row['headRefOid'])
+        plan=folder/('sdk-'+revision[:8]+'-review.json')
+        branch=folder/('sdk'+str(delivery['number'])+'-premerge.json')
+        ci.reviewed_input(parse(load(plan)),row['review_pin'],revision)
+        require(digest(parse(load(branch)))==row['branch_pin'])
+        guard()
+        args.plan=str(plan)
+        args.pin=row['review_pin']
+        args.capture_merged=(str(checkout),str(delivery['number']),delivery['head'],delivery['tree'],
+                             str(branch),row['branch_pin'])

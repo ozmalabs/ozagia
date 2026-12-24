@@ -228,3 +228,45 @@ def test_create_private_checkouts(tmp_path,mode):
         with pytest.raises(PermissionError):
             event.initialize(args,controls)
     assert not args.sdk.exists() and not args.output.exists()
+
+
+@pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
+@pytest.mark.parametrize('mode',['ok','stale','unpaired','drift','branch','paused','moved','wrong_head'])
+def test_reviewed_delivery(tmp_path,monkeypatch,mode):
+    from ozagia.core import sdk_tip
+    from ozagia.integrations.ozma import sdk_history_check
+    tip=tmp_path/'tip'
+    rev='b'*40
+    head='a'*40
+    tip.write_text(rev+'\n')
+    monkeypatch.setattr(sdk_tip,'tracking',lambda _:tip)
+    plan=dict(schema='org.ozagia.sdk-ci-review/1',revision=rev,capture='c'*64,
+              runs={name:i for i,name in enumerate(event.ci.ROLE_RUNS,1)})
+    row=dict(number=10,mergeCommit=dict(oid=rev),headRefOid=head,review_pin=digest(plan),branch_pin=digest([]))
+    manifest=tmp_path/'history.json'
+    data=dict(schema='org.ozagia.sdk-storage-history/'+('1' if mode=='unpaired' else '2'),rows=[row])
+    manifest.write_text(json.dumps(data))
+    branch=tmp_path/'sdk10-premerge.json'
+    branch.write_text('[1]' if mode=='branch' else '[]')
+    (tmp_path/'sdk-bbbbbbbb-review.json').write_text(json.dumps(plan))
+    args=SimpleNamespace(reviewed_history=(tmp_path,manifest,digest(data)),review=tmp_path,lock=tmp_path/'lock')
+    args.lock.touch()
+    def compare(*args):
+        if mode=='drift':
+            manifest.write_text('{}')
+        if mode=='paused':
+            (tmp_path/'STOP').touch()
+        if mode=='moved':
+            tip.write_text('d'*40+'\n')
+        delivery=dict(ci=dict(revision='c'*40 if mode=='stale' else rev,verified=True),number=10,
+                      tree='d'*40,head=head,branch_checks=dict(revision=rev if mode=='wrong_head' else head))
+        return dict(deliveries=[delivery])
+    monkeypatch.setattr(sdk_history_check,'compare',compare)
+    if mode=='ok':
+        event.reviewed_delivery(args,tmp_path)
+        assert args.pin==row['review_pin'] and args.capture_merged==(
+            str(tmp_path),'10',head,'d'*40,str(branch),digest([]))
+    else:
+        with pytest.raises(PermissionError):
+            event.reviewed_delivery(args,tmp_path)
+        assert not hasattr(args,'pin')

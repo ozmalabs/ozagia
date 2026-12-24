@@ -818,3 +818,11 @@ tracking revision with file transport and hooks disabled. It checks out the
 single parent for comparison, or the reviewed revision for `--prepare-next`.
 The coordinator has no remote. Partial setup stays reserved for inspection.
 Omit `--initialize` for completed readback.
+
+
+`--reviewed-history CHECKOUT MANIFEST PIN` replaces `--plan`, `--pin` and
+`--capture-merged` for a fresh handoff with `--capture-dir`. It checks the
+paired history and takes the final delivery only when it matches the local
+portfolio tracking tip. The manifest supplies no commands. To replay a
+completed run after tracking moves, use the original plan and its review
+pin with `--completed-pin`; no new capture is required.

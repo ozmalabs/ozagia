@@ -215,6 +215,11 @@ def run(args):
     root,controls,folder=[Path(p).absolute() for p in (args.sdk,args.state,args.output)]
     require(root!=folder and root not in folder.parents and folder not in root.parents)
     require(args.os_ci[1]=='push')
+    key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
+    if getattr(args,'reviewed_history',None):
+        from . import portfolio_event
+        require(args.capture_dir and not (args.plan or args.pin or args.capture_merged))
+        portfolio_event.reviewed_delivery(args,controls)
     cmd=[sys.executable,'-IB','-m','ozagia.check','--sdk-roles','--watch','--once','--heavy-lock',args.lock,
          '--prepare-storage','--local-review','--review-dir',args.review,'--coordinator-checkout',args.coordinator,
          '--portfolio-readers',str(controls.parent),'--schema-readers',args.packages,
@@ -238,7 +243,6 @@ def run(args):
               '--wait-publication']
     if args.route:
         cmd+=['--overview-route-manifest',args.route]
-    key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
     def follow(summary,pin,guard):
         from .sdk_premerge import capacity_slot
         from ozagia.core.consumer_intake import stamp
@@ -357,9 +361,12 @@ def run(args):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    for name in ('sdk','state','output','review','coordinator','controller','os','source','packages','plan','lock','bundle'):
+    for name in ('sdk','state','output','review','coordinator','controller','os','source','packages','lock','bundle'):
         parser.add_argument('--'+name,required=True,type=lambda p:str(Path(p).absolute()))
-    for name in ('revision','base','pin'):
+    parser.add_argument('--plan',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--pin')
+    parser.add_argument('--reviewed-history',nargs=3,metavar=('CHECKOUT','MANIFEST','PIN'))
+    for name in ('revision','base'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
     parser.add_argument('--initialize',action='store_true',help='populate an empty private review directory from the pinned portfolio SDK')
@@ -370,4 +377,7 @@ if __name__=='__main__':
     parser.add_argument('--capture-merged',nargs=6,metavar=('HISTORY','PR','HEAD','TREE','BRANCH_CAPTURE','BRANCH_PIN'))
     parser.add_argument('--completed-pin',help='verify a completed comparison by SHA256 without launching workers')
     parser.add_argument('--os-ci',nargs=4,required=True)
-    print(json.dumps(run(parser.parse_args()),sort_keys=True))
+    args=parser.parse_args()
+    if not args.reviewed_history and not (args.plan and args.pin):
+        parser.error('specify --plan and --pin or --reviewed-history')
+    print(json.dumps(run(args),sort_keys=True))
