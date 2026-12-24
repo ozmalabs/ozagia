@@ -189,3 +189,16 @@ def test_rejected_receipt_isolation_uses_distinct_terminal_outcomes():
             iso.scope_control(source)
         with pytest.raises(PermissionError):
             verifier.control(source,count,name)
+
+
+def test_rejected_request_reuse_by_a_second_caller():
+    product,count,name=verifier.CASES[iso.SCOPE_BLOB]
+    assert product==iso.REUSE_BLOB and count==24 and iso.REUSE_TEST.endswith('.'+name)
+    anchor=b"        key = caller, request_id\n        if key in self.receipts:\n"
+    assert b"'quota'" in iso.reuse_control(anchor)
+    assert b"'stale_revision'" in verifier.control(anchor,count,name)
+    for source in (b'',anchor*2):
+        with pytest.raises(PermissionError):
+            iso.reuse_control(source)
+        with pytest.raises(PermissionError):
+            verifier.control(source,count,name)
