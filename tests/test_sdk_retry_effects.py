@@ -244,3 +244,21 @@ def test_catalog_cursor_controls_have_distinct_failure_paths():
             verifier.control(bad,count,name)
     with pytest.raises(PermissionError):
         verifier.control(source,25,name)
+
+
+def test_cursor_candidate_matches_verifier_products(monkeypatch,tmp_path):
+    import subprocess
+    from ozagia.integrations.ozma import sdk_integration as integration
+    def blob(data):
+        return subprocess.check_output(['git','hash-object','--stdin'],input=data).decode().strip()
+    previous=(integration.storage_product()+iso.ADDITION+iso.MEDIA_CASE+iso.REVISION_CASE+iso.ITEM_CASE+
+              iso.EFFECT_CASE+iso.REVOCATION_CASE+iso.HEAD_CASE+iso.QUOTA_CASE+iso.STALE_CASE+
+              iso.LOOKUP_CASE+iso.REJECTED_CASE+iso.CONFLICT_CASE+iso.DENIED_CASE+iso.RETRY_CASE+
+              iso.CHANGE_CASE+iso.SCOPE_CASE+iso.REUSE_CASE+iso.COLLECTION_CASE).encode()
+    assert blob(previous)==iso.COLLECTION_BLOB
+    monkeypatch.setattr(integration,'git',lambda *_:previous)
+    def tree(root,base,patch,data,*,path):
+        assert blob(data)==verifier.CASES[blob(previous)][0] and path==iso.TARGET
+        return 'checked'
+    monkeypatch.setattr(integration.case,'candidate_tree',tree)
+    assert integration.storage_candidate(tmp_path,'base')['candidate_tree']=='checked'

@@ -55,14 +55,19 @@ def storage_candidate(root, parent):
             LOOKUP_CASE,
             REJECTED_CASE,
             CONFLICT_CASE,
-            DENIED_CASE, RETRY_CASE, CHANGE_CASE, SCOPE_CASE, REUSE_CASE, COLLECTION_CASE,
+            DENIED_CASE, RETRY_CASE, CHANGE_CASE, SCOPE_CASE, REUSE_CASE, COLLECTION_CASE, CURSOR_CASE,
         )
 
         previous = git(root, "show", parent + ":" + path)
         revoked = (
             text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE + EFFECT_CASE + REVOCATION_CASE
         )
-        if previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE + REJECTED_CASE + CONFLICT_CASE + DENIED_CASE + RETRY_CASE + CHANGE_CASE + SCOPE_CASE + REUSE_CASE).encode():
+        through_reuse = (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE + REJECTED_CASE
+                         + CONFLICT_CASE + DENIED_CASE + RETRY_CASE + CHANGE_CASE + SCOPE_CASE + REUSE_CASE)
+        if previous == (through_reuse + COLLECTION_CASE).encode():
+            text = previous.decode()
+            addition = CURSOR_CASE
+        elif previous == through_reuse.encode():
             text = previous.decode()
             addition = COLLECTION_CASE
         elif previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE + REJECTED_CASE + CONFLICT_CASE + DENIED_CASE + RETRY_CASE + CHANGE_CASE + SCOPE_CASE).encode():
