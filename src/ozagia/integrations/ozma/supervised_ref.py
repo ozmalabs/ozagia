@@ -37,6 +37,7 @@ def observe(
     route_manifest=None,
     native_fixtures=None,
     merge_notice=None,
+    merge_response=False,
     retain_capture=False,
 ):
     require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
@@ -70,6 +71,9 @@ def observe(
     controls = Path(controls).absolute()
     require(controls.resolve(strict=True) == controls and controls.is_dir())
     dirs = {root, repo, parent, path.parent, Path.cwd(), controls}
+    if merge_response:
+        require(merge_notice is None)
+        merge_notice = path.parent / (pin + '-merge.json')
     if merge_notice is not None:
         from .merge_notice import notified, import_merge
         merge_notice = Path(merge_notice).absolute()
@@ -214,10 +218,10 @@ def observe(
                         if watch_parent() != watched:
                             require(watch_parent().is_relative_to(watched))
                             return None
-                        if merge_notice is not None and notified(merge_notice, plan):
+                        if merge_notice is not None and notified(merge_notice, plan, response=merge_response):
                             with capacity():
                                 if tip() == plan['base_revision']:
-                                    import_merge(root, path, pin, plan, merged, merge_notice, tip)
+                                    import_merge(root, path, pin, plan, merged, merge_notice, tip, response=merge_response)
                             continue
                         event = proc.stdout.readline()
                         require(event and b"SELF" not in event)
@@ -335,6 +339,7 @@ if __name__ == "__main__":
     parser.add_argument("--follow", action="store_true")
     parser.add_argument('--retain-capture', action='store_true', help='resume --follow from a retained passing capture after restart')
     parser.add_argument('--merge-notice', help='import a verified merge on a local PR closed event')
+    parser.add_argument('--merge-response', action='store_true', help='watch PLAN_DIGEST-merge.json for a coordinator merge response')
     parser.add_argument(
         "--wait-capacity",
         action="store_true",
@@ -392,6 +397,8 @@ if __name__ == "__main__":
     parser.add_argument('--native-fixtures',nargs=4,metavar=('BRIDGE','SHA256','V74','SDK'),
                         help='stage reviewed native lifecycle and SDK authority fixtures in private storage')
     args = parser.parse_args()
+    if args.merge_response and args.merge_notice is not None:
+        parser.error('choose one merge event source')
     if args.retain_capture and not args.follow:
         parser.error('--retain-capture requires --follow')
     if args.native_fixtures and (not args.verify_tests or args.replay_tests):
@@ -437,6 +444,7 @@ if __name__ == "__main__":
         route_manifest=args.route_manifest,
         native_fixtures=args.native_fixtures,
         merge_notice=args.merge_notice,
+        merge_response=args.merge_response,
         retain_capture=args.retain_capture,
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,

@@ -67,6 +67,17 @@ the reviewed base. The checkout and FETCH_HEAD stay unchanged. A restart
 with the original capture reads an already imported merge without fetching.
 An external event source must supply the notice; no webhook is installed.
 
+When the coordinator already receives GitHub's REST merge response, use
+`--merge-response` instead of `--merge-notice`. After an independently
+reviewed, head-pinned merge, the coordinator atomically publishes the raw
+successful response as `PLAN_DIGEST-merge.json` next to the plan (replace
+`PLAN_DIGEST` with its full digest). No second event producer is needed.
+The response lacks a PR number, so the observer requires its SHA to match
+the merge independently retrieved for the pinned repository and PR. All
+tracking ref checks still apply. The observer never issues a merge request.
+If the response is lost, reconcile the PR before using the closed event
+path. Never repeat a write to obtain a missing notification.
+
 For **trusted code only**, add `--verify-tests REPORT SHA256` to either
 `supervised_ref` command. Supply the raw SHA-256 of the reviewed branch's
 `ozagia check --integrated --integration-base BASE --json` report. After
