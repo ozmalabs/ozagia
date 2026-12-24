@@ -2,8 +2,7 @@
 
 Workstream D of the advanced coding-agent plan. This module is a registry of
 tree-sitter tag backends: one entry per supported file suffix, each naming the
-grammar module, the language factory inside it, and the grammar's own
-``queries/tags.scm``.
+grammar module, the language factory inside it, and a grammar-provided or bundled tag query.
 
 The API is deliberately uniform with ``ozagia.core.repo_map.extract_tags`` so the
 central integrator can swap the three-language table for this registry without
@@ -14,14 +13,13 @@ changing the tag-cache or graph code:
     tags = extract_tags("x.rs", source)
 
 Python keeps the stdlib-AST fast path (the same definitions/references as
-``ozagia.core.repo_map``); every other language uses its installed grammar's
-``queries/tags.scm``. The registry does not require a grammar import at module
+``ozagia.core.repo_map``); other languages use Tree-sitter queries. The registry does not require a grammar import at module
 import time, so a missing optional grammar degrades to an empty tag list rather
 than breaking the caller. ``backend_status`` reports exactly what is available
 and which capture classes the shipped query provides.
 
-Tags are syntactic hints for the repo map; they
-are not scope-resolved and they never edit code.
+Tags are syntactic hints for the repo map. For lexical JavaScript edges,
+use the separate optional ``ozagia.index.js_graph.project`` API.
 """
 from __future__ import annotations
 
@@ -60,6 +58,7 @@ TAGS_SCHEMA_VERSION = 5
 # resolved through ``query_package``.
 _TAGS_QUERY = "queries/tags.scm"
 _BUNDLED_KOTLIN_QUERY = "index/queries/kotlin-tags.scm"
+_BUNDLED_JS_QUERY = "index/queries/javascript-tags.scm"
 _BUNDLED_RUST_QUERY = "index/queries/rust-tags.scm"
 
 
@@ -97,8 +96,10 @@ LANGUAGES: dict[str, dict[str, Any]] = {
     ".ts": _entry("typescript", "tree_sitter_typescript",
                   "language_typescript"),
     ".tsx": _entry("tsx", "tree_sitter_typescript", "language_tsx"),
-    ".js": _entry("javascript", "tree_sitter_typescript", "language_tsx"),
-    ".jsx": _entry("javascript", "tree_sitter_typescript", "language_tsx"),
+    ".js": _entry("javascript", "tree_sitter_typescript", "language_tsx",
+                   tags_query=_BUNDLED_JS_QUERY, query_package="ozagia"),
+    ".jsx": _entry("javascript", "tree_sitter_typescript", "language_tsx",
+                   tags_query=_BUNDLED_JS_QUERY, query_package="ozagia"),
     ".go": _entry("go", "tree_sitter_go", "language"),
     ".java": _entry("java", "tree_sitter_java", "language"),
     ".c": _entry("c", "tree_sitter_c", "language"),

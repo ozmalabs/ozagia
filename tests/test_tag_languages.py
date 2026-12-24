@@ -1,13 +1,8 @@
 """test_tag_languages_migrated — Workstream D tag registry tests.
 
 Each installed grammar is exercised with a snippet chosen from the capture
-classes its own ``queries/tags.scm`` actually declares. Two upstream gaps are
-reported rather than papered over:
-
-* C and C++ ship definition-only tags.scm; the reference assertion is skipped.
-* The TypeScript package's tags.scm has no ordinary ``function_declaration`` /
-  ``class_declaration`` patterns, so JavaScript has no definition captures;
-  the JavaScript definition assertion is skipped.
+classes its own ``queries/tags.scm`` actually declares. JavaScript and JSX use a bundled query for ordinary functions, classes and calls.
+C and C++ ship definition-only queries; the reference assertion is skipped.
 
 A genuinely missing grammar package (import or tags query failure) also skips
 the affected language instead of failing the registry.
@@ -116,10 +111,8 @@ CASES = [
         "suffix": ".js",
         "source": ("export function alpha(x) { return new Beta(); }\n"
                    "class Gamma {}\n"),
-        # Upstream tree_sitter_typescript tags.scm has no function_declaration
-        # or class_declaration pattern; only TS signatures/interfaces/modules.
-        "definition": None,
-        "definition_detail": None,
+        "definition": "alpha",
+        "definition_detail": "definition.function",
         "reference": "Beta",
         "reference_detail": "reference.class",
     },
@@ -235,6 +228,9 @@ def test_extension_registry_mapping() -> None:
         if suffix in (".kt", ".kts"):
             # tree-sitter-kotlin ships no tags.scm; ozagia bundles one.
             assert entry["tags_query"] == "index/queries/kotlin-tags.scm"
+            assert entry["query_package"] == "ozagia"
+        elif suffix in (".js", ".jsx"):
+            assert entry["tags_query"] == "index/queries/javascript-tags.scm"
             assert entry["query_package"] == "ozagia"
         elif suffix == ".rs":
             # Rust uses the bundled superset for impl scopes, trait
@@ -833,3 +829,20 @@ def test_unterminated_source_keeps_spans_inside_the_file() -> None:
             assert 1 <= tag["line"] <= lines
             if tag.get("end_line") is not None:
                 assert tag["line"] <= tag["end_line"] <= lines
+
+
+@pytest.mark.parametrize("suffix", [".js", ".jsx"])
+def test_component_scoped_calls(suffix):
+    from ozagia.index.tag_languages import extract_tags_status
+
+    pytest.importorskip("tree_sitter_typescript")
+    pytest.importorskip("tree_sitter")
+    source = ("function create(root) { function render(rows) { "
+              "const apply = () => root.append(makeRow(rows)); apply(); } }")
+    tags, error = extract_tags_status("list" + suffix, source)
+    assert error is None
+    assert {tag["qualname"] for tag in tags if tag["kind"] == "def"} == {
+        "create", "create.render", "create.render.apply"}
+    assert {(tag["scope"], tag["name"]) for tag in tags if tag["kind"] == "ref"} == {
+        ("create.render.apply", "append"), ("create.render.apply", "makeRow"),
+        ("create.render", "apply")}
