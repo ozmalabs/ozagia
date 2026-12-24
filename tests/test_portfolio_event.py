@@ -232,7 +232,7 @@ def test_create_private_checkouts(tmp_path,mode):
 
 
 @pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
-@pytest.mark.parametrize('mode',['ok','stale','unpaired','drift','branch','paused','moved','wrong_head','tree','late'])
+@pytest.mark.parametrize('mode',['ok','stale','unpaired','drift','branch','paused','moved','wrong_head','tree','late','arrive','wrong_pin','stop_wait'])
 def test_reviewed_delivery(tmp_path,monkeypatch,mode):
     from ozagia.core import sdk_tip
     from ozagia.integrations.ozma import sdk_history_check
@@ -270,7 +270,34 @@ def test_reviewed_delivery(tmp_path,monkeypatch,mode):
             return value
         monkeypatch.setattr(event.ci,'reviewed_input',change)
     monkeypatch.setattr(sdk_history_check,'compare',compare)
-    if mode=='ok':
+    if mode in ('arrive','wrong_pin','stop_wait'):
+        import subprocess
+        import fcntl
+        tmp_path.chmod(0o700)
+        pending=tmp_path/'pending'
+        pending.mkdir()
+        for path in (manifest,branch,tmp_path/'sdk-bbbbbbbb-review.json'):
+            path.rename(pending/path.name)
+        folder=tmp_path/'paired'
+        manifest=folder/manifest.name
+        branch=folder/branch.name
+        args.await_inventory=True
+        args.operation_dir=tmp_path/'operations'
+        args.operation_dir.mkdir()
+        args.on_publication='f'*40
+        args.reviewed_history=(tmp_path,manifest,'f'*64 if mode=='wrong_pin' else digest(data))
+        native=subprocess.Popen
+        def launch(cmd,**kw):
+            proc=native(cmd,**kw)
+            if 'inotifywait' in cmd and args.operation_dir in cmd:
+                with args.lock.open('rb') as stream:
+                    fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                if mode=='stop_wait':
+                    (args.operation_dir/'STOP').touch()
+                pending.rename(folder)
+            return proc
+        monkeypatch.setattr(subprocess,'Popen',launch)
+    if mode in ('ok','arrive'):
         event.reviewed_delivery(args,tmp_path)
         assert args.pin==row['review_pin'] and args.capture_merged==(
             str(tmp_path),'10',head,'d'*40,str(branch),digest([]))

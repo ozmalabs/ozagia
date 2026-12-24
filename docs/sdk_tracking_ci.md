@@ -975,3 +975,12 @@ the supplement identifiers from the separate assessment must match exactly.
 The completion digest covers the ordered inventory. Replay reopens it without
 executing tests. For the catalog cursor addition the advisory packet includes
 the item-catalog search guarantee. Publication and acceptance remain separate.
+
+
+`portfolio_handoff --await-inventory` allows a durable listener to subscribe
+before installation of the independently pinned `--reviewed-history` directory.
+Use a private parent and install the complete directory by atomic rename.
+The listener waits up to 30 minutes without occupying the heavy slot. It checks
+scope controls, directory identities, tracking, the manifest digest and the
+paired CI inventory before initializing either checkout. A proposed pin alone
+cannot authorize this operation.

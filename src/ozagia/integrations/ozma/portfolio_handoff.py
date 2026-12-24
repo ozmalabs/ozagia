@@ -672,6 +672,7 @@ if __name__=='__main__':
         parser.add_argument('--'+name,required=True,type=lambda p:str(Path(p).absolute()))
     parser.add_argument('--plan',type=lambda p:str(Path(p).absolute()))
     parser.add_argument('--pin')
+    parser.add_argument('--await-inventory',action='store_true',help='subscribe for an independently pinned paired history before initialization')
     parser.add_argument('--reviewed-history',nargs=3,metavar=('CHECKOUT','MANIFEST','PIN'))
     for name in ('revision','base'):
         parser.add_argument('--'+name,required=True)
@@ -692,6 +693,8 @@ if __name__=='__main__':
     parser.add_argument('--completed-pin',help='verify a completed comparison by SHA256 without launching workers')
     parser.add_argument('--os-ci',nargs=4,required=True)
     args=parser.parse_args()
+    if args.await_inventory and not (args.operation_dir and args.reviewed_history and args.on_publication):
+        parser.error('--await-inventory requires a durable publication and reviewed history')
     if args.stage_review and not args.operation_dir:
         parser.error('--stage-review requires durable comparison')
     if args.media_patch and not args.native_follow:

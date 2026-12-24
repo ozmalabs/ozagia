@@ -282,9 +282,6 @@ def deliver(root,manifest,pin,controls,reservation,completed_pin):
 
 def await_history(root,manifest,pin,controls,reservation,completed_pin,lock,*,timeout=1800):
     """A separately reviewed history may arrive after the private supervisor parks."""
-    import select
-    import subprocess
-    import time
     from .sdk_premerge import capacity_slot
 
     manifest,controls,folder,lock=[Path(p).absolute() for p in (manifest,controls,reservation,lock)]
@@ -293,8 +290,23 @@ def await_history(root,manifest,pin,controls,reservation,completed_pin,lock,*,ti
     parent=manifest.parent.parent
     dirs={parent,controls,controls.parent,folder,folder/'inbox',folder/'operations',folder/'work',
           folder/'work/results',folder/'work/sdk',Path(root).absolute()}
-    ids={d:d.lstat() for d in dirs}
+    guard,capacity_id=wait_inventory(manifest,dirs,lock,timeout)
+    with capacity_slot(lock,folder/'inbox',controls,True) as info:
+        guard()
+        require(os.path.samestat(capacity_id,info))
+        return deliver(root,manifest,pin,controls,folder,completed_pin)
+
+
+
+def wait_inventory(manifest,dirs,lock,timeout):
+    """Subscribe before checking the directory. The caller verifies its independent pin."""
+    import select
+    import subprocess
+    import time
+    parent=manifest.parent.parent
+    require(manifest.name=='history.json' and parent in dirs and 0<timeout<=3600)
     deadline=time.monotonic()+timeout
+    ids={d:d.lstat() for d in dirs}
     capacity_id=lock.lstat()
     def guard():
         for d,info in ids.items():
@@ -324,13 +336,10 @@ def await_history(root,manifest,pin,controls,reservation,completed_pin,lock,*,ti
                 require(monitor.stdout.readline())
         finally:
             monitor.terminate()
+    require(manifest.parent.resolve(strict=True)==manifest.parent and manifest.parent.is_dir())
     ids[manifest.parent]=manifest.parent.lstat()
     guard()
-    with capacity_slot(lock,folder/'inbox',controls,True) as info:
-        guard()
-        require(os.path.samestat(capacity_id,info))
-        return deliver(root,manifest,pin,controls,folder,completed_pin)
-
+    return guard,capacity_id
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

@@ -184,11 +184,23 @@ def reviewed_delivery(args,controls):
     revision=observe(tip)
     require(revision and revision!='invalid')
     directories=(controls,controls.parent,folder,checkout,Path(args.review).absolute())
+    pending=None
+    if getattr(args,'await_inventory',False):
+        import re
+        require(re.fullmatch('[a-f0-9]{64}',pin) and args.operation_dir and args.on_publication)
+        watched={controls,controls.parent,folder.parent,checkout,Path(args.review).absolute(),
+                 Path(args.operation_dir).absolute(),Path(args.review).absolute().parent}
+        require(folder not in watched)
+        pending=sdk_history_check.wait_inventory(manifest,watched,lock,1800)
     identities={d:d.lstat() for d in directories}
     def guard():
         for path,info in identities.items():
             require(path.resolve(strict=True)==path and os.path.samestat(info,path.lstat()))
             require(not any(os.path.lexists(path/k) for k in ('STOP','PAUSE')))
+        if pending:
+            check,identity=pending
+            check()
+            require(os.path.samestat(identity,capacity))
         require(observe(tip)==revision and os.path.samestat(lock.lstat(),capacity))
 
     with capacity_slot(lock,folder,controls,True) as capacity:
