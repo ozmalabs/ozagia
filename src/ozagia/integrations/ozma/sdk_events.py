@@ -690,6 +690,48 @@ def _prepare(root, event, review_dir=None, reviewer=None, coordinator=None):
     return dict(event, prepared=result)
 
 
+def candidate_checks(root, prepared, media, system, checkpoint):
+    """Run downstream checks in the verified rehearsal after rollback."""
+    from . import sdk_integration
+    from ozagia.core.media_delivery import git
+
+    base=prepared['base']
+    commit=prepared['candidate']
+    local=prepared['local']
+    assessment=prepared['assessment']
+    require(assessment['verified'] is True and assessment['base']==base
+            and assessment['tree']==prepared['tree']==local['readback']['integrated_tree']
+            and local['revision']==commit and local['rollback_revision']==base
+            and local['consumer']['audit']['vacant'] is True and local['status']=='passed')
+    repo=sdk_integration.candidate_folder(root,base)/'repo'
+    folder=state_path(repo,'sdk-rehearsals',digest([str(repo),commit]))
+    scratch=folder/'scratch'
+    require(scratch.resolve(strict=True)==scratch)
+    identities={path:path.lstat() for path in (root,repo,folder,scratch)}
+    def guard():
+        if checkpoint is not None:
+            checkpoint()
+        require(not any(os.path.lexists(d/k) for d in (root,root/'.ozagia',repo,repo/'.ozagia',folder,scratch,scratch/'.ozagia')
+                        for k in ('STOP','PAUSE')))
+        require(git(root,'rev-parse','HEAD').decode().strip()==base)
+        require(all(path.resolve(strict=True)==path and os.path.samestat(info,path.lstat())
+                    for path,info in identities.items()))
+        require(git(repo,'rev-parse','HEAD').decode().strip()==commit)
+        require(git(scratch,'rev-parse','HEAD','HEAD^','HEAD^{tree}','refs/ozagia/rollback').decode().split()
+                ==[commit,base,prepared['tree'],base])
+        require((folder/'integrated').read_text()==digest(local['readback']))
+
+    with owner(repo), owner(folder), owner(scratch):
+        guard()
+        row=wake(scratch,media=media,ozmaos=system,checkpoint=guard)
+        guard()
+        require(row['status']=='passed' and row['revision']==commit and row['reused'] is True
+                and row['record']==local['record'] and row['consumer']==local['consumer']
+                and row['storage']==local['storage'])
+        return dict(revision=commit,record=row['record'],media=row['media'],ozmaos=row['ozmaos'],
+                    dispatch_authorized=False,acceptance=None)
+
+
 def _tracking(root):
     from ozagia.core.media_delivery import git
 
@@ -1436,6 +1478,8 @@ def _watch(
                                     result = _prepare(
                                         root, result, review_dir, reviewer, coordinator
                                     )
+                                if handoff_report and result.get('prepared') and media and ozmaos:
+                                    result['candidate_checks']=candidate_checks(root,result['prepared'],media,ozmaos,check)
                                 if compare_tracking and result.get('prepared'):
                                     result=_compare_tracking(root,result,hosted,portfolio=portfolio_tracking,coordinator=coordinator)
                                 elif discover:

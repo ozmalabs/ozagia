@@ -208,7 +208,7 @@ def run(args):
                     first.terminate()
         guard()
         with owner(root):
-            require(before==snapshot(replay))
+            require('candidate_checks' in parse(raw) and before==snapshot(replay))
             result=compare(json.loads(raw,object_pairs_hook=unique),json.loads(replay,object_pairs_hook=unique))
             if wake:
                 expected=portfolio_event.match(wake,json.loads(raw,object_pairs_hook=unique))

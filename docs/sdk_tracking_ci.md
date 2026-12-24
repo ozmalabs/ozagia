@@ -748,3 +748,15 @@ IDs and modes for the role lease, ledger, lease tests, schema and specification.
 The reader reopens the current v79 packet and loose tracking ref. It does not
 execute the new SDK revision. Unchanged paths do not establish compatibility
 of other files, passing CI or authority for a new revision.
+
+
+### Checks on the private SDK candidate
+
+When the handoff requests both media and OS checks, Ozagia also runs them
+against the verified candidate in its private rehearsal. It checks the
+candidate tree, the rollback ref and the completed consumer record before
+starting. Media, controller delivery and edition, and OS checks must have
+distinct journal records from their baseline counterparts. The storage-test
+change must leave their observed outcomes identical. OS checks exercise the
+pinned OS archive; this does not establish a native SDK link or host lease.
+A standby must reuse those records. An occupied checkout holds that comparison.

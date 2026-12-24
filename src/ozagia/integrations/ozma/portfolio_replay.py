@@ -32,8 +32,29 @@ def normalized(event, replay):
                  prepared['review_checkout'],own,own['overview_bundle'],proof,transfer,
                  row['ozmaos'],media,media['delivery'],media['edition'],*checks.values()):
         require(part.pop('reused') is replay)
+    if 'candidate_checks' in row:
+        downstream=row['candidate_checks']
+        projected=downstream['media']
+        for part in (projected,projected['delivery'],projected['edition'],downstream['ozmaos']):
+            require(part.pop('reused') is replay)
     return row
 
+def check_dependents(row):
+    downstream=row['candidate_checks']
+    prepared=row['prepared']
+    local=prepared['local']
+    commit=prepared['candidate']
+    require(downstream['revision']==commit==local['consumer']['revision'] and downstream['record']==local['record']
+            and local['consumer']['phases']==row['consumer']['phases'] and local['consumer']['audit']['vacant'] is True
+            and downstream['dispatch_authorized'] is False and downstream['acceptance'] is None)
+    for lane,key in [('media','revision'),('ozmaos','sdk_revision')]:
+        before=copy.deepcopy(row[lane])
+        after=copy.deepcopy(downstream[lane])
+        require(before.pop(key)==row['revision'] and after.pop(key)==commit)
+        for name in (None,'delivery','edition') if lane=='media' else (None,):
+            a,b=(before[name],after[name]) if name else (before,after)
+            require(a.pop('record')!=b.pop('record') and a['status']==b['status']=='passed')
+        require(digest(before)==digest(after))
 
 def publication(prior, later):
     """Only the SDK hosted evidence and its coordinator readback may return."""
@@ -73,6 +94,8 @@ def compare(first, second, returned_report=None):
         item=dict(checks[name])
         item.pop('record')
         require(digest(item)==digest(module.assess(item[key])))
+    if 'candidate_checks' in row:
+        check_dependents(row)
     base=row['revision']
     consumer=row['consumer']
     require(consumer['phases']==dict(start=[1,1],overlap='excluded',release='release',takeover=[2,1],
