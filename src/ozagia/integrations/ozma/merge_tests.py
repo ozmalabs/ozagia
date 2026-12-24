@@ -76,8 +76,8 @@ def retain(folder, data, checkpoint):
     return dest.name
 
 
-def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=None, route_manifest=None):
-    require(replay is None or (save is None and route_manifest is None))
+def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=None, route_manifest=None, native_fixtures=None):
+    require(replay is None or (save is None and route_manifest is None and native_fixtures is None))
     raw, recheck = pinned_report(report, pin, checkpoint)
     base, head = plan["base_revision"], plan["revision"]
     before = json.loads(raw, object_pairs_hook=unique)
@@ -85,6 +85,11 @@ def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=Non
     revision = merged["merge"]
     if replay is None:
         options = {}
+        if native_fixtures is not None:
+            ids = {t['nodeid'] for t in before['tests']}
+            require('tests/test_local_authority.py::test_sdk_roundtrip' in ids
+                    and any(n.startswith('tests/test_g07_lifecycle.py::') for n in ids))
+            options['native_fixtures'] = native_fixtures
         if route_manifest is not None:
             require(any(t['nodeid']=='tests/test_harness_native.py::test_bootstrap_b4_mr1_cli' for t in before['tests']))
             options['route_manifest'] = route_manifest
@@ -118,9 +123,9 @@ def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=Non
     return result
 
 
-def execute(root, merged, base, head, recheck, *, route_manifest=None):
+def execute(root, merged, base, head, recheck, *, route_manifest=None, native_fixtures=None):
     revision = merged["merge"]
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=root.parent if native_fixtures is not None else None) as tmp:
         folder = Path(tmp)
         repo = folder / "ozagia"
         repo.mkdir()
@@ -168,13 +173,18 @@ def execute(root, merged, base, head, recheck, *, route_manifest=None):
         clean()
         recheck()
         test_env = env.copy()
+        prefix = []
+        if native_fixtures is not None:
+            from . import merge_fixtures
+            prefix, additions, verify_native = merge_fixtures.prepare(native_fixtures,folder,env,recheck)
+            test_env.update(additions)
         if route_manifest is not None:
             from .merge_route import prepare
             additions, check_route = prepare(route_manifest, folder, recheck)
             test_env.update(additions)
         output = subprocess.check_output(
             [
-                sys.executable,
+                *prefix, sys.executable,
                 "-IB",
                 "-m",
                 "ozagia.check",
@@ -192,5 +202,7 @@ def execute(root, merged, base, head, recheck, *, route_manifest=None):
         )
         if route_manifest is not None:
             check_route()
+        if native_fixtures is not None:
+            verify_native()
         clean()
         return output

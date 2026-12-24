@@ -78,6 +78,16 @@ the local crates.io cache. It uses the stable rustup toolchain with a private
 offline Cargo home and one build job. Missing inputs or changed sources hold
 the comparison. Omit this option on replay.
 
+For a reviewed merge that selects both the G07 lifecycle tests and the
+local authority SDK round trip, use `--native-fixtures BRIDGE SHA256 V74 SDK`
+on a fresh run. Supply the trusted `g07_fixture` executable, its separately
+reviewed SHA-256, the historical `portfolio-v74` directory and a local SDK
+repository. The observer stages the pinned graph, queue, executable and SDK
+revision privately and checks them again after the tests. It runs the merged
+suite with a private `/tmp` and isolated network namespace. The observer's
+parent directory must be writable and outside `/tmp`. The historical fixture
+provides no consumer attestation, operational identity or dispatch authority.
+
 To continue to local SDK checks in the same observer, use `--dependent-sdk
 SDK_CHECKOUT FULL_COMMIT` with `--verify-tests`. Optionally add
 `--dependent-media CONTROLLER_CHECKOUT FULL_COMMIT` and `--dependent-ozmaos
