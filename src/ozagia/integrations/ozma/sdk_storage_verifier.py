@@ -16,6 +16,7 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    '6a805180ed9a2f96f3be014c59222ba41006c76b': ('17811ea88caaab969ca3cc32dd1129ee91135857', 26, 'test_cursor_is_local_to_collection'),
     'ddcdcf8ae767b4fb5c08179401f03935bfbf6e0a': ('6a805180ed9a2f96f3be014c59222ba41006c76b', 25, 'test_receipts_are_local_to_collection'),
     'f92b99ef83b43021c46ca63e8b201abd98f8ec00': ('ddcdcf8ae767b4fb5c08179401f03935bfbf6e0a', 24, 'test_rejection_does_not_reserve_another_callers_request'),
     '91f4fb8d1d67979b45439fbbaf6fa8e6cffe2293': ('f92b99ef83b43021c46ca63e8b201abd98f8ec00', 23, 'test_rejected_receipts_are_local_to_caller'),
@@ -78,7 +79,14 @@ CASES = {
 
 
 def control(source, count, name=None):
-    if name == 'test_receipts_are_local_to_collection':
+    if name == 'test_cursor_is_local_to_collection':
+        require(count == 26)
+        old = b"            previous, rows = self.cursors.get(cursor, (None, ()))\n"
+        new = b"            previous, rows = self.authorize._catalog.get(cursor, (None, ()))\n"
+        register = b"            self.cursors[next_cursor] = context, rows[1:]\n"
+        require(source.count(register)==1)
+        source=source.replace(register, register+b"            self.authorize._catalog = self.cursors\n")
+    elif name == 'test_receipts_are_local_to_collection':
         require(count == 25)
         old = b"        self.handles = {}\n"
         new = b"""        self._peer = getattr(authorize, '_collection', None)

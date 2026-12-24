@@ -956,3 +956,12 @@ published portfolio. The private job checks ten proposal and verification
 records, reproduces the reviewed index and compares 139 baseline tests with
 148 patched tests. The resulting fourth record remains bound to the SDK
 comparison. Missing contributor certification keeps publication held.
+
+
+After supervised publication, `supervised_ci TEMPLATE TEMPLATE_PIN
+--discover-staged CHECKOUT REPORT FIRST_PIN PR DESTINATION CONTROLS` reads
+GitHub PR metadata and the workflow run for the staged commit. It checks the
+pinned transfer report, detached checkout, source parent, tree, PR base and
+unchanged workflow files. A single first attempt can produce a create-only
+plan using the template job inventory. Review the proposed pin separately;
+discovery neither evaluates job results nor authorizes integration.
