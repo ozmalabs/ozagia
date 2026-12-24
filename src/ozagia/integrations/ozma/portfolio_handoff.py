@@ -274,16 +274,16 @@ def run(args):
             from .sdk_premerge import capacity_slot
             guard=controls_guard(folder,controls,root)
             lock=Path(args.lock).absolute()
-            with owner(root), capacity_slot(lock,folder,controls,True) as info:
-                guard()
-                require(os.path.samestat(lock.lstat(),info))
-                summary=completed(args,root,controls,folder,args.completed_pin)
-                if args.reconcile_sdk:
-                    return reconcile(args,root,controls,folder,summary,guard)
-            if args.follow_review:
-                with owner(root):
+            with owner(root):
+                with capacity_slot(lock,folder,controls,True) as info:
+                    guard()
+                    require(os.path.samestat(lock.lstat(),info))
+                    summary=completed(args,root,controls,folder,args.completed_pin)
+                    if args.reconcile_sdk:
+                        return reconcile(args,root,controls,folder,summary,guard)
+                if args.follow_review:
                     return follow(summary,args.completed_pin,guard)
-            return summary
+                return summary
         require(key and (not args.capture_merged or args.capture_dir))
         guard=reserve(folder,controls,root)
         wake=None
