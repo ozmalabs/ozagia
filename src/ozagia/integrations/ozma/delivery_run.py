@@ -25,7 +25,7 @@ def environment(*, reader=False):
                                        CARGO_BUILD_JOBS='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
 
 
-def run(args, argv, *, claimed=None):
+def run(args, argv, *, claimed=None, before_release=None):
     require(args.private_merge and args.web_subject and args.interaction and args.extend_history)
     candidate, captures, evidence, branch, plan = args.web_subject
     request = args.folder / 'request.json'
@@ -87,7 +87,10 @@ def run(args, argv, *, claimed=None):
         require(intake['revision'] == result['delivery'] == result['audit']['revision']
                 and local['tree'] == result['stage']['tree'] and local['tests'] == result['suite']['passed']
                 and local['published'] is local['dispatch_authorized'] is False and local['status'] == 'local_match')
-        return dict(result, intake=intake)
+        result = dict(result, intake=intake)
+        if before_release is not None:
+            before_release(result, guard)
+        return result
 
 
 if __name__ == '__main__':

@@ -176,5 +176,13 @@ if __name__ == '__main__':
         result['publication'] = publication
         result['repair'] = verify_repair(scope, result)
         result['consumer'] = verify_consumer(scope, result)
+        if args.gateway_packet:
+            from .delivery_review import reconcile
+            from .delivery_run import environment
+            cmd = [sys.executable, '-IB', '-m', 'ozagia.integrations.ozma.delivery_review', '--scope', scope,
+                   '--controls', args.controls, '--lock', args.lock, '--base', args.base,
+                   '--source-revision', args.revision, '--sdk-revision', publication['revision']]
+            packet = parse(subprocess.check_output([*cmd, '--require-return'], env=environment(), timeout=720))
+            result = reconcile(result, packet)
     print(json.dumps(result), flush=True)
     raise SystemExit(2 if result['status'] == 'held' else 0)

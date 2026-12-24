@@ -1,0 +1,64 @@
+"""Compare hosted and local delivery records alongside the current governed lane status."""
+import argparse
+import json
+from pathlib import Path
+
+from ozagia.core import bootstrap_review, transfer_review
+from ozagia.core.consumer_intake import load, parse
+from ozagia.core.work_generation import digest
+from . import delivery_review
+from .local_authority import require
+
+
+def compare(packet, hosted, queue):
+    transfer = queue['transfer_review']
+    require([r['lane'] for r in transfer['lanes']] == list(transfer_review.LANES))
+    require(queue['packet_verified'] is True and queue['sdk_tip']['tracking'] == packet['sdk'])
+    products = hosted['products']
+    private = hosted['private_comparison']
+    require(digest(products) == packet['products_pin'] and products['claim'] == packet['claim']
+            and products['records'] == packet['records'] and products['publication'] == 'awaiting_contributor')
+    require(private['private_merge'] == packet['private_merge'] == products['private_merge']
+            and private['hosted_merge'] == hosted['merge'] and hosted['merge'] != packet['private_merge']
+            and private['tree'] == hosted['tree'] == packet['tree'] and private['tests'] == packet['tests']
+            and private['inventory'] == hosted['inventory'] == packet['inventory']
+            and private['hosted_report'] == hosted['tested'] and hosted['result'] == packet['result_pin']
+            and hosted['ledger'] == packet['repair']['ledger'])
+    delivery = hosted['delivery']
+    require(delivery['merged'] == packet['sdk'] == delivery['main']['revision'] and delivery['main']['verified'] is True
+            and delivery['dependents']['records'] == packet['records'] and delivery['dependents']['selections'] == 15)
+    require(all(row['dispatch_authorized'] is False and row['approval'] is row['acceptance'] is None
+                for row in (packet, hosted, private, delivery)))
+    observed = [dict(sdk=packet['sdk'], main_steps=delivery['main']['steps'], branch_steps=delivery['branch']['steps']),
+                packet['consumer'], dict(report=products['media'], publication=products['publication']),
+                dict(report=products['gateway'], publication=products['publication']),
+                dict(provider=products['provider'], host_lease=None),
+                dict(merge=hosted['merge'], tests=packet['tests'], repair=packet['repair'])]
+    return dict(scope='local delivery comparison', snapshot=queue['snapshot'], watcher_runtime=queue['pins']['runtime'],
+                first_gate=transfer['first_gate'], accountable_writer=transfer['accountable_writer'],
+                inventory_acceptance=transfer['inventory_acceptance'], records=packet['records'],
+                lanes=[dict(lane=lane['lane'], governed_status=lane['status'], local=result)
+                       for lane, result in zip(transfer['lanes'], observed, strict=True)],
+                local_claim=packet['claim'], ownership_return=packet.get('ownership_return'),
+                hosted_capture=hosted['capture'], delivery_review=digest(packet),
+                approval=None, acceptance=None, live_handover=False, dispatch_authorized=False)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('scope', 'controls', 'lock', 'integration'):
+        parser.add_argument('--' + name, type=lambda p: Path(p).absolute(), required=True)
+    for name in ('base', 'source-revision', 'sdk-revision', 'review-pin', 'hosted-pin'):
+        parser.add_argument('--' + name, required=True)
+    parser.add_argument('--historical-without-return', dest='require_return', action='store_false')
+    args = parser.parse_args()
+    packet = delivery_review.proposal(args.scope, args.controls, args.lock, args.base,
+                                      args.source_revision, args.sdk_revision, require_return=args.require_return)
+    hosted = parse(load(args.integration))
+    require(digest(packet) == args.review_pin and digest(hosted) == args.hosted_pin)
+    queue, _ = bootstrap_review.read_pair(args.controls)
+    result = compare(packet, hosted, queue)
+    require(delivery_review.proposal(args.scope, args.controls, args.lock, args.base,
+                                     args.source_revision, args.sdk_revision, require_return=args.require_return) == packet)
+    require(bootstrap_review.read_pair(args.controls)[0] == queue and parse(load(args.integration)) == hosted)
+    print(json.dumps(result, sort_keys=True))
