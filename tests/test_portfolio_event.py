@@ -1,0 +1,61 @@
+from types import SimpleNamespace
+import json
+import shutil
+
+import pytest
+
+from ozagia.integrations.ozma import portfolio_event as event
+from ozagia.core.work_generation import digest
+
+
+@pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
+@pytest.mark.parametrize('fault',['none','wrong','pause','tip','pin','missing','public'])
+def test_capture_gate(tmp_path,monkeypatch,fault):
+    base,revision='a'*40,'b'*40
+    controls,root,folder,incoming=[tmp_path/n for n in ('state','sdk','results','incoming')]
+    for path in (controls,root,folder,incoming):
+        path.mkdir(mode=0o700)
+    lock=tmp_path/'lock'
+    lock.touch()
+    rows=[dict(run=1)]
+    profile=dict(schema='org.ozagia.sdk-ci-review/1',revision=revision,capture=digest(rows),
+                 runs={name:i for i,name in enumerate(event.ci.ROLE_RUNS,1)})
+    plan=tmp_path/'plan'
+    plan.write_text(json.dumps(profile))
+    args=SimpleNamespace(plan=plan,pin='bad' if fault=='pin' else digest(profile),capture_dir=incoming,lock=lock)
+    if fault!='missing':
+        (incoming/(digest(rows)+'-runs.json')).write_text(json.dumps([] if fault=='wrong' else rows))
+    if fault=='pause':
+        (incoming/'PAUSE').touch()
+    if fault=='public':
+        incoming.chmod(0o755)
+    monkeypatch.setattr(event,'git',lambda *a:base.encode())
+    monkeypatch.setattr(event.sdk_events,'_portfolio_tip',lambda h:base if fault=='tip' else revision)
+    monkeypatch.setattr(event.sdk_portfolio_readers,'select',lambda *a:dict(snapshot='current',ranked=['task']))
+    def inspect(items,**kwargs):
+        return dict(verified=items==rows,capture=digest(items))
+    monkeypatch.setattr(event.ci,'inspect',inspect)
+    def run():
+        return event.wait(args,root,controls,folder,lambda:None,timeout=.25 if fault=='missing' else 10)
+    if fault=='none':
+        result=run()
+        assert result['base']==base and result['revision']==revision and result['capture']==digest(rows)
+    else:
+        with pytest.raises((PermissionError,ValueError)):
+            run()
+
+
+@pytest.mark.parametrize('fault',['none','snapshot','ranked','revision','capture','review_digest'])
+def test_returned_evidence_must_match_event(fault):
+    wake=dict(snapshot='current',ranked=['one'],base='base',revision='merged',capture='runs',plan='pin')
+    report=dict(revision='base',portfolio_readers=dict(snapshot='current',ranked=['one']),
+                tracking_comparison=dict(hosted=dict(verified=True,revision='merged',capture='runs',review_digest='pin')))
+    if fault=='none':
+        assert json.loads(event.match(wake,report))==wake
+        return
+    if fault in ('snapshot','ranked'):
+        report['portfolio_readers'][fault]='changed'
+    else:
+        report['tracking_comparison']['hosted'][fault]='changed'
+    with pytest.raises(PermissionError):
+        event.match(wake,report)
