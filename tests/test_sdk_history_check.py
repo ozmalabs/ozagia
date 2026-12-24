@@ -202,7 +202,9 @@ def test_relay_only_matching_review(tmp_path,monkeypatch,fault):
 
 @pytest.mark.parametrize('fault',['present','publish','timeout','pause','replace','lock'])
 def test_wait_for_atomic_paired_history(tmp_path,monkeypatch,fault):
-    import shutil,subprocess,fcntl
+    import shutil
+    import subprocess
+    import fcntl
     if not shutil.which('setpriv') or not shutil.which('inotifywait'):
         pytest.skip('Linux watcher tools')
     tmp_path.chmod(0o700)
