@@ -40,6 +40,10 @@ def test_disconnect_recover_cancel_continue(tmp_path, monkeypatch):
         sid, worker = ids(history)[:2]
         assert 'Checking grammar' in str(controller.open(worker))
         assert controller.back()['focus'] == worker
+        recorded = controller.open('turn-records')
+        assert 'Request SHA-256' in str(recorded) and 'cost unverified' in recorded['title']
+        assert original['idempotency_key'] not in str(recorded)
+        assert controller.back()['focus'] == 'turn-records'
         assert 'Cancelled' in str(confirm(controller, 'cancel'))
         assert 'running' in str(confirm(controller, 'continue'))
         assert controller.session == sid

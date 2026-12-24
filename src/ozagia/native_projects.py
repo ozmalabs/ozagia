@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from ozagia import native_projects_comments as comments
 from ozagia import native_projects_iterations as iterations
 from ozagia import native_projects_taxonomy as taxonomy
+from ozagia.native_projects_bulk import BulkPriority
 from ozagia.core import access
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_backlog import project_backlog
@@ -414,6 +415,7 @@ class _Board:
         self._page = "board"
         self._origin = "board"
         self._demo = False
+        self._bulk = None
         self._acceptance = None
 
     def _read(self):
@@ -426,10 +428,16 @@ class _Board:
         return self._views
 
     def view(self) -> dict:
+        if self._page == 'bulk' and self._demo:
+            return self._bulk.view(_row)
         board, cards, state = self._read()
         mode = "Disposable demo" if self._demo else "Read only"
         if self._page == 'views':
-            return self._view_menu().page(self._settings)
+            menu = self._view_menu().page(self._settings)
+            if not self._views.pending:
+                menu['rows'].append(_row('bulk', 'Set priority for multiple tasks…',
+                                         'Select 2–5 visible unfinished tasks'))
+            return menu
         if self._page == "board":
             rows = board["rows"]
             for row in rows:
@@ -738,6 +746,13 @@ class _Board:
                 self._origin = self._page
                 self._selected = self._focus = row_id
                 self._page = "card"
+        elif self._page == 'bulk' and self._demo:
+            if row_id in ('cancel', 'board'):
+                return self.back()
+            self._bulk.open(row_id)
+        elif self._page == 'views' and row_id == 'bulk' and self._demo:
+            self._bulk = BulkPriority(self._root, self._project, _EDITOR, self._read)
+            self._page = 'bulk'
         elif self._page == 'views':
             settings = self._view_menu().open(row_id, self._settings)
             if settings is not None:
@@ -867,7 +882,10 @@ class _Board:
         if self._page == "board":
             return None
         self._preview = None
-        if self._page == 'views':
+        if self._page == 'bulk':
+            self._bulk = None
+            self._page = 'board'
+        elif self._page == 'views':
             if self._view_menu().pending:
                 self._views.pending = None
             else:

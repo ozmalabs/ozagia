@@ -1,10 +1,12 @@
 """Inspect inventory, review local chat and manage one explicitly named deployment."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import os
 from pathlib import Path
 
 from .native_chat import Conversation, row
+from .native_chat_search import HistorySearch
 from .native_chat_owner import CAP, RESERVE, ChatOwner, chat_directory
 from .native_models import Models
 from .native_navigation import Workspace
@@ -13,10 +15,11 @@ from .native_workspace import run_native, run_terminal
 
 
 class Inference:
-    def __init__(self, owner, executor):
+    def __init__(self, owner, executor, archives=None):
         self.owner = owner
         self.inventory = Inventory()
         self.chat = Conversation(owner, executor, owner.model)
+        self.search = HistorySearch({'Active': owner, **(archives or {})})
         self.models = Models(executor)
         self.child = None
         self._validate()
@@ -44,18 +47,21 @@ class Inference:
             rows.append(row('result', 'Inspect residency result', self.models.view()['title']))
         else:
             rows.append(row('manage', 'Manage model memory', 'Review one load or unload · affects other local clients'))
+        rows.append(row('history', 'Search conversations', 'Local only · ' + ', '.join(self.search.owners)))
         return dict(title=self.owner.model, show_details=True, rows=rows)
 
     def open(self, key):
         if self.child:
             page = self.child.open(key)
-            if self.child is self.models and key == 'return':
+            if page is None or (self.child is self.models and key == 'return'):
                 return self._leave()
             return page
         if key not in {r['id'] for r in self.view()['rows']}:
             raise ValueError('unavailable control')
         if key == 'refresh':
             self._refresh()
+        elif key == 'history':
+            self.child = self.search
         elif key == 'inventory':
             self._refresh()
             self.child = self.inventory
@@ -75,6 +81,8 @@ class Inference:
         return self.view()
 
     def submit(self, value):
+        if self.child is self.search:
+            return self.search.submit(value)
         if self.child is not self.chat:
             raise ValueError('no conversation open')
         return self.chat.submit(value)
@@ -84,8 +92,10 @@ class Inference:
             return self.child.tick()
 
     def _leave(self):
+        refresh = self.child is not self.search
         self.child = None
-        self._refresh()
+        if refresh:
+            self._refresh()
         return self.view()
 
     def back(self):
@@ -119,12 +129,26 @@ def main(argv=None):
     parser.add_argument('--model', required=True)
     parser.add_argument('--state-dir', type=Path, required=True)
     parser.add_argument('--terminal', action='store_true')
+    parser.add_argument('--also-read', action='append', default=[], type=Path, metavar='DIR',
+                        help='include an existing same-model ledger in local search (up to four)')
     args = parser.parse_args(argv)
     if os.getenv('OZAGIA_EVAL_LIVE') != '1':
         parser.error('set OZAGIA_EVAL_LIVE=1 to enable local inference')
+    if len(args.also_read) > 4 or len(set([args.state_dir, *args.also_read])) != 1 + len(args.also_read):
+        parser.error('use up to four distinct additional conversation directories')
     try:
-        with chat_directory(args.state_dir) as root, ThreadPoolExecutor(max_workers=1) as pool:
-            controller = Inference(ChatOwner(root, args.model), pool)
+        with ExitStack() as stack:
+            archives = {}
+            for i, path in enumerate(args.also_read, 1):
+                if not path.is_absolute() or not path.is_dir():
+                    raise ValueError('expected existing chat directory')
+                directory = stack.enter_context(chat_directory(path))
+                if not (directory / 'scope').exists():
+                    raise ValueError('no saved chat')
+                archives[f'Archive {i}'] = ChatOwner(directory, args.model)
+            root = stack.enter_context(chat_directory(args.state_dir))
+            pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+            controller = Inference(ChatOwner(root, args.model), pool, archives)
             (run_terminal if args.terminal else run_native)(InferenceWorkspace(controller))
     except Exception:
         parser.error('check local model, service and private conversation directory')

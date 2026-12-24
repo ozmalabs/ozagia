@@ -156,6 +156,42 @@ def test_inference_opt_in(monkeypatch, tmp_path):
     assert not (tmp_path / 'new').exists()
 
 
+def test_local_archive_search(unified, endpoint, tmp_path):
+    ws, controller = unified
+    archive = tmp_path / 'archive'
+    archive.mkdir()
+    other = ledger.ChatOwner(archive, 'atlas:4b')
+    for i in range(10):
+        value = f'Ångström {i}'
+        other.send(value, other.preview(value)['revision'])
+    controller.search.owners['Archive 1'] = other
+    before = list(endpoint.calls)
+    choose(ws, 'Search conversations')
+    assert 'visible characters' in ws.submit('x' * 129)['title']
+    assert '10 matching' in ws.submit('ångström')['title']
+    choose(ws, 'More matches')
+    choose(ws, 'Archive 1 · Turn 2 · completed')
+    assert 'Ångström 1' in str(ws.current)
+    choose(ws, 'Return to matches')
+    assert ws.current['input']['value'] == 'ångström'
+    assert '10 matching' in ws.submit('37')['title']
+    assert '0 matching' in ws.submit('absent')['title']
+    choose(ws, 'Close search')
+    assert not controller.search.matches and not controller.search.query
+    assert not controller.owner.history() and len(other.history()) == 10
+    assert endpoint.calls == before
+
+
+def test_archive_cli_requires_existing_ledgers(monkeypatch, tmp_path):
+    monkeypatch.setenv('OZAGIA_EVAL_LIVE', '1')
+    path = tmp_path / 'missing'
+    args = ['--live', '--model', 'atlas:4b', '--state-dir', str(tmp_path / 'active')]
+    for extras in ([str(path)], [str(path)] * 2, [str(tmp_path / str(i)) for i in range(5)]):
+        with pytest.raises(SystemExit):
+            hub.main(args + [x for name in extras for x in ('--also-read', name)])
+    assert not list(tmp_path.iterdir())
+
+
 @pytest.mark.parametrize('loaded', [False, True])
 def test_review_once(endpoint, loaded):
     endpoint.loaded = loaded

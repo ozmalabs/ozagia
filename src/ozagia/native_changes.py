@@ -7,12 +7,17 @@ from difflib import unified_diff
 from functools import partial
 from itertools import islice
 
+from .integrations.ozma._delta.ozmapack import _object
 from .integrations.ozma.pack import Package, _diff
 
 
-def _page(rows, offset, limit):
+def _check_page(offset, limit):
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("invalid page")
+
+
+def _page(rows, offset, limit):
+    _check_page(offset, limit)
     return list(islice(rows, offset, offset + limit))
 
 
@@ -98,20 +103,19 @@ class Browser:
         )
 
     def history(self, key, rep="native", offset=0, limit=30):
-        ceiling = self.pack._seq(self.head)
-        return _page(
-            (
-                dict(
-                    generation=h["generation"],
-                    revision=h["revision"],
-                    author=h["evidence"].get("author"),
-                )
-                for h in self.pack.history(key, rep)
-                if self.pack._seq(h["generation"]) <= ceiling
-            ),
-            offset,
-            limit,
+        _check_page(offset, limit)
+        # Apply the pin and page before decoding any change evidence.
+        rows = self.pack.db.execute(
+            """SELECT g.hash, c.revision, c.evidence
+               FROM changes c JOIN generations g USING(seq)
+               WHERE c.resource=? AND c.rep=? AND c.seq<=?
+               ORDER BY c.seq DESC LIMIT ? OFFSET ?""",
+            (key, rep, self.pack._seq(self.head), limit, offset),
         )
+        return [
+            dict(generation=point, revision=revision, author=_object(evidence).get("author"))
+            for point, revision, evidence in rows
+        ]
 
     def view(self, key="file:README.md", rep="native"):
         return _preview(self.pack.resolve(key, rep, at=self.head))
@@ -141,19 +145,22 @@ class Browser:
             key, rep = row["resource_id"], row["representation_id"]
             old = self.pack.resolve(key, rep, at=base) if row["before_revision_id"] else None
             new = self.pack.resolve(key, rep, at=self.head) if row["after_revision_id"] else None
-            sides = [_preview(r) if r else None for r in (old, new)]
-            row.update(
-                before=sides[0],
-                after=sides[1],
-                metadata_changed=not old
-                or not new
-                or (old.kind, old.metadata) != (new.kind, new.metadata),
-                payload_changed=not old or not new or old.root != new.root,
-            )
-            if all(s is None or (s["state"] == "text" and not s["truncated"]) for s in sides):
-                lines = [s["text"].splitlines(keepends=True) if s else [] for s in sides]
-                row["unified"] = list(unified_diff(*lines, fromfile=base, tofile=self.head))
+            row.update(_comparison(old, new, base, self.head))
             yield row
+
+
+def _comparison(old, new, base, head):
+    sides = [_preview(r) if r else None for r in (old, new)]
+    result = dict(
+        before=sides[0],
+        after=sides[1],
+        metadata_changed=not old or not new or (old.kind, old.metadata) != (new.kind, new.metadata),
+        payload_changed=not old or not new or old.root != new.root,
+    )
+    if all(s is None or (s["state"] == "text" and not s["truncated"]) for s in sides):
+        lines = [s["text"].splitlines(keepends=True) if s else [] for s in sides]
+        result["unified"] = list(unified_diff(*lines, fromfile=base, tofile=head))
+    return result
 
 
 def demo_view() -> dict:
@@ -238,7 +245,7 @@ def _bounded(text, limit):
 
 def _diff_text(change):
     fields = [field for field in ("metadata", "payload") if change[field + "_changed"]]
-    lines = ["Changed: " + ", ".join(fields)]
+    lines = ["Changed: " + ", ".join(fields) if fields else "No differences"]
     lines.extend(line.rstrip("\n") for line in change.get("unified", ()))
     for side in ("before", "after"):
         value = change[side]
@@ -383,13 +390,14 @@ class _Controller:
             )
         return f"Generation · {point}", None
 
-    def _file(self, repo, key, rep):
+    def _file(self, repo, key, rep, pinned=None):
         data = repo.view(key, rep)
         self._row("content", f"{key} · {rep}", _content(data))
         if "structured" in data:
             self._row("json", "Formatted JSON", data["structured"])
         self._row(
-            "history", "Revision history", data["revision"], partial(self._history, repo, key, rep)
+            "history", "Revision history", data["revision"],
+            partial(self._history, repo, key, rep, pinned or repo),
         )
         self._row(
             "metadata",
@@ -398,25 +406,45 @@ class _Controller:
                 {k: v for k, v in data.items() if k not in {"text", "structured"}}, indent=2
             ),
         )
+        if pinned and repo.head != pinned.head:
+            self._revision_action(pinned, repo.head, key, rep)
         return f"{key} · {repo.head}", "code"
 
-    def _history(self, repo, key, rep, offset=0):
+    def _history(self, repo, key, rep, pinned, offset=0):
         items = repo.history(key, rep, offset, 31)
-        for item in self._paginate(items, offset, partial(self._history, repo, key, rep)):
+        render = partial(self._history, repo, key, rep, pinned)
+        for item in self._paginate(items, offset, render):
             point = item["generation"]
-            old = Browser.pin(repo.pack, point)
-            page = (
-                partial(self._file, old, key, rep)
-                if item["revision"]
-                else partial(self._generation, repo, point)
-            )
             self._row(
                 point,
                 f"{point[:12]} · {item['author'] or 'Unknown author'}",
                 f"{point}\n{item['revision'] or 'Removed'}",
-                page,
+                partial(self._revision, repo, item, pinned, key, rep),
             )
         return f"History · {key} · {rep}", None
+
+    def _revision(self, repo, item, pinned, key, rep):
+        point = item["generation"]
+        if item["revision"] is not None:
+            return self._file(Browser(repo.pack, point), key, rep, pinned)
+        page = self._generation(repo, point)
+        self._revision_action(pinned, point, key, rep, removed=True)
+        return page
+
+    def _revision_action(self, pinned, point, key, rep, removed=False):
+        self._row(
+            "compare-revision", "Compare to pinned revision",
+            f"{key} · {rep}\n{point} → {pinned.head}",
+            partial(self._revision_diff, pinned, point, key, rep, removed),
+        )
+
+    def _revision_diff(self, pinned, point, key, rep, removed):
+        old = None if removed else pinned.pack.resolve(key, rep, at=point)
+        new = pinned.pack.resolve(key, rep, at=pinned.head)
+        change = _comparison(old, new, point, pinned.head)
+        detail = f"{point} → {pinned.head}\n" + ("before: Removed\n" if removed else "")
+        self._row(json.dumps([key, rep]), f"{key} · {rep}", detail + _diff_text(change))
+        return f"Compare {point[:12]} → {pinned.head[:12]}", "diff"
 
     def _compare(self, repo, base, offset=0):
         items = list(repo.compare(base, offset, 31))

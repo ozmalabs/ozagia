@@ -1,10 +1,21 @@
 """Review pages for a single host-bound local identity."""
 
 import json
+from dataclasses import dataclass
 from functools import partial
+from itertools import accumulate
 
 from .native_changes import _Controller, _content
 from .native_forge import _DIFF_PAGE
+
+
+@dataclass(frozen=True)
+class _Passage:
+    proposal: str
+    point: str
+    resource: str
+    revision: str
+    text: str
 
 
 class ForgeController(_Controller):
@@ -134,10 +145,12 @@ class ForgeController(_Controller):
                 )
         point = item["point"]
         can_comment = item["status"] == "open" and self._can("comment")
+        passages = []
         for change in self._changes(key, offset, self._review):
             resource = change["resource_id"]
             preview = change["after"]
-            if can_comment and preview and preview["state"] == "text" and not preview["truncated"]:
+            if (can_comment and change["representation_id"] == "native" and preview
+                    and preview["state"] == "text" and not preview["truncated"]):
                 text = preview["text"]
                 self._row(
                     "comment:" + resource,
@@ -145,6 +158,8 @@ class ForgeController(_Controller):
                     text,
                     partial(self._compose, key, resource, text),
                 )
+                if text:
+                    passages.append(_Passage(key, point, resource, preview["revision"], text))
         if item["status"] == "open":
             actor = self.client.actor
             if (
@@ -180,7 +195,48 @@ class ForgeController(_Controller):
             )
         self._row('readiness', 'Review status', 'Inspect votes, checks and open discussions',
                   partial(self._readiness, key))
+        for passage in passages:
+            self._row("lines:" + passage.resource, "Comment on lines · " + passage.resource,
+                      f"Choose the first and last line.\nRevision: {passage.revision}",
+                      partial(self._lines, passage))
         return item["value"]["title"], None
+
+    def _available(self, passage):
+        item = self._item(passage.proposal)
+        if item["status"] == "open" and item["point"] == passage.point and self._can("comment"):
+            return True
+        self._row("unavailable", "Selection unavailable", "Return to the review and check access and revision.")
+        return False
+
+    def _lines(self, passage, first=None, offset=0):
+        if not self._available(passage):
+            return "Discussion unavailable", None
+        lines = passage.text.splitlines(keepends=True)
+        starts = list(accumulate(map(len, lines), initial=0))
+        render = partial(self._lines, passage, first)
+        for index in self._paginate(range((first or 0) + offset, len(lines)), offset, render):
+            line = lines[index].splitlines()[0]
+            if first is None:
+                target = partial(self._lines, passage, index)
+                verb = "Start at"
+            else:
+                end = starts[index] + len(line) if line else starts[index + 1]
+                target = partial(self._preview, passage, first + 1, index + 1, starts[first], end)
+                verb = "End at"
+            self._row(f"line:{index + 1}", f"{verb} line {index + 1} · {line or '(blank)'}",
+                      line or "(blank)", target)
+        title = "Choose first line" if first is None else f"From line {first + 1} · choose last line"
+        return f"{title} · {passage.resource}", None
+
+    def _preview(self, passage, first, last, start, end):
+        if not self._available(passage):
+            return "Discussion unavailable", None
+        label = f"Line {first}" if first == last else f"Lines {first}–{last}"
+        self._row("anchor", f"{label} · {passage.resource}",
+                  f"Revision: {passage.revision}\nCharacters [{start}, {end})\n\n{passage.text[start:end]}")
+        self._input = ("Comment on selection", partial(self._post, passage.point, passage.proposal,
+                                                       passage.resource, start, end))
+        return "Review selection · " + label, None
 
     def _compose(self, key, resource, text):
         item = self._item(key)
@@ -188,12 +244,12 @@ class ForgeController(_Controller):
         if item["status"] == "open" and self._can("comment"):
             self._input = (
                 "Comment on this revision",
-                partial(self._post, item["point"], key, resource, len(text)),
+                partial(self._post, item["point"], key, resource, 0, len(text)),
             )
         return "Discussion · " + item["status"], None
 
-    def _post(self, point, key, resource, end, body):
-        thread = self.client.comment(point, resource, 0, end, body)
+    def _post(self, point, key, resource, start, end, body):
+        thread = self.client.comment(point, resource, start, end, body)
         self._page = partial(self._thread, key, resource, thread["id"])
 
     def _thread(self, key, resource, tid):

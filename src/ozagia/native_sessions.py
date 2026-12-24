@@ -113,6 +113,8 @@ class _Navigation:
             raise ValueError('wrong session')
         if self.child is None:
             return self._history_page(run)
+        if self.child == 'turn-records':
+            return _turn_records(run)
         history = _history(run)
         for worker, row in zip(run['agents'], history['rows'][1:]):
             if row['id'] == self.child:
@@ -126,7 +128,11 @@ class _Navigation:
         raise ValueError('item unavailable')
 
     def _history_page(self, run):
-        return _history(run)
+        page = _history(run)
+        if run.get('turns'):
+            page['rows'].append(_row('turn-records', 'Turn records',
+                                     f"{len(run['turns'])} recorded · inspect requests and model selections"))
+        return page
 
     def view(self) -> dict:
         try:
@@ -160,6 +166,21 @@ class _Navigation:
         else:
             return None
         return self.view()
+
+
+def _turn_records(run):
+    rows = []
+    for i, turn in reversed(list(enumerate(run['turns'], 1))):
+        inference = turn.get('inference') or {}
+        lines = ['Requested by: ' + (_text(turn.get('by') or '') or 'Unknown'),
+                 'Approved by: ' + (_text(turn.get('approved_by') or '') or 'Not recorded'),
+                 'Profile: ' + (_text(inference.get('profile_id') or '') or 'Not recorded'),
+                 'Model override: ' + (_text(inference.get('model_override') or '') or 'None recorded')]
+        for role, model in sorted(inference.get('role_models', {}).items()):
+            lines.append(f'{_text(role)}: {_text(model)}')
+        lines.append('Request SHA-256: ' + (_text(turn.get('sha256') or '') or 'Not recorded'))
+        rows.append(_row(f'recorded:{i}', f'Recorded turn {i}', '\n'.join(lines)))
+    return dict(title='Recorded selections · execution and cost unverified', rows=rows)
 
 
 class _LocalReads(RunBridge):
@@ -264,7 +285,7 @@ class _Rehearsal(_Navigation):
         return page
 
     def _history_page(self, run):
-        page = _history(run)
+        page = super()._history_page(run)
         rows = page['rows']
         rows[0]['detail'] = 'Cancellation affects the whole turn · checkpoints for grammar counting and ledger totals'
         if run['controls']['cancel']:
