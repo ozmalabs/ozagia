@@ -70,6 +70,7 @@ def test_publication_event(tmp_path, monkeypatch, fault):
 def test_once_retries_only_hosted(tmp_path, monkeypatch, capsys, mode):
     import json
     import subprocess
+    import sys
     from ozagia.core import sdk_tracking_ci
 
     root = tmp_path / "sdk"
@@ -124,6 +125,16 @@ def test_once_retries_only_hosted(tmp_path, monkeypatch, capsys, mode):
         if mode == "wrong_plan":
             raise ValueError("invalid pin")
 
+    # This test drives publication explicitly. Supply only the monitor's
+    # readiness handshake on hosts without the inotify-tools package.
+    launch = subprocess.Popen
+
+    def start(cmd, *args, **kwargs):
+        if cmd[:5] == ['setpriv', '--pdeathsig', 'TERM', '--', 'inotifywait']:
+            cmd = [sys.executable, '-IB', '-c', 'import sys; print("Watches established.", file=sys.stderr)']
+        return launch(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, 'Popen', start)
     monkeypatch.setattr(events, "wake", wake)
     monkeypatch.setattr(events, "_await_publication", wait)
     monkeypatch.setattr(sdk_tracking_ci, "discover_revision", discover)
