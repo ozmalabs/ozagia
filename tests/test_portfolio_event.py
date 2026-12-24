@@ -378,3 +378,37 @@ def test_real_watcher_process_binding(tmp_path,fault):
                     event.confirm_watcher(controls,row)
         finally:
             proc.terminate()
+
+
+@pytest.mark.parametrize('mode',['replace','rewrite','twice','stop','invalid','link'])
+def test_status_snapshot_only_retries_one_atomic_replacement(tmp_path,monkeypatch,mode):
+    path=tmp_path/'event-status.json'
+    path.write_text('old')
+    calls=[]
+    original=event.load
+    def read(target):
+        calls.append(1)
+        if len(calls)==1:
+            other=tmp_path/'next'
+            if mode=='rewrite':
+                path.write_text('new')
+            else:
+                if mode=='link':
+                    other.symlink_to(tmp_path/'missing')
+                else:
+                    other.write_text('new')
+                other.replace(path)
+            raise ValueError('invalid input file' if mode=='invalid' else 'changed input')
+        if mode=='twice':
+            raise ValueError('changed input')
+        return original(target)
+    def guard():
+        if mode=='stop':
+            raise PermissionError()
+    monkeypatch.setattr(event,'load',read)
+    if mode=='replace':
+        assert event.status_snapshot(path,guard)==b'new'
+    else:
+        with pytest.raises(PermissionError if mode=='stop' else ValueError):
+            event.status_snapshot(path,guard)
+    assert len(calls)==(2 if mode in ('replace','twice') else 1)
