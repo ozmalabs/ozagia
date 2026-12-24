@@ -183,7 +183,13 @@ def run(args):
                         except ValueError as exc:
                             require('owner already active' in str(exc))
                         guard()
-                        raw,_=first.communicate(b'continue\n',timeout=4200)
+                        raw,err=first.communicate(b'continue\n',timeout=4200)
+                        if first.returncode:
+                            diagnostic=dict(exit_code=first.returncode,stdout_bytes=len(raw),stderr_sha256=sha256(err).hexdigest(),
+                                            waiting=b'waiting for publication' in err,approval=None,acceptance=None)
+                            retain(folder,'first-failure.json',json.dumps(diagnostic).encode(),guard)
+                            if not raw:
+                                raise RuntimeError('first listener exited without a report; inspect first-failure.json')
                         pin=retain(folder,'first.json',raw,guard)
                         require(first.returncode==0)
                         require(select.select([second.stderr],[],[],30)[0] and second.stderr.readline().strip()==b'SDK checkout claimed')
