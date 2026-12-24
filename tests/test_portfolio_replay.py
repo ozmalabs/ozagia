@@ -241,3 +241,72 @@ def test_private_successor_comparison(tmp_path,monkeypatch,fault):
     else:
         with pytest.raises(PermissionError):
             run()
+
+
+@pytest.mark.parametrize('mode',['restart','busy','interrupted','redirect','pause','manifest','plan','missing_pin'])
+def test_durable_handoff(tmp_path,monkeypatch,mode):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import portfolio_handoff as h
+    from ozagia.core.work_generation import digest
+    from ozagia.integrations.ozma.sdk_events import owner
+    ledger,work,state=[tmp_path/n for n in ('operations','work','controls')]
+    for d in (ledger,work,state):
+        d.mkdir(mode=0o700)
+    manifest=tmp_path/'history.json'
+    history=dict(rows=[dict(review_pin='f'*64,mergeCommit=dict(oid='a'*40))])
+    manifest.write_text(json.dumps(history))
+    settings=dict(on_publication='b'*40,initialize=True,reviewed_history=['repo',str(manifest),digest(history)],
+                  completed_pin=None,prepare_next=False,reconcile_sdk=None,follow_review=None,plan=None,pin=None,
+                  capture_merged=None,capture_dir=str(work/'incoming'),review=str(work),state=str(state),
+                  operation_dir=str(ledger),revision='c'*40,base='d'*40,os_ci=['project','push','1','1'],
+                  output=str(work/'results'),sdk=str(work/'sdk'))
+    calls=[]
+    def run(args):
+        calls.append(args.completed_pin)
+        with pytest.raises(ValueError),owner(ledger):
+            pytest.fail('admitted concurrent operation')
+        if args.completed_pin is not None:
+            assert not args.initialize and args.on_publication is args.reviewed_history is None
+            return dict(status='matched',reused=True)
+        if mode=='interrupted':
+            raise RuntimeError('interrupted')
+        args.pin='f'*64
+        args.plan=str(tmp_path/'sdk-aaaaaaaa-review.json')
+        result=dict(status='matched')
+        (work/'results').mkdir()
+        (work/'results/comparison.json').write_text(json.dumps(result))
+        return result
+    monkeypatch.setattr(h,'run',run)
+    def launch():
+        return h.durable_run(SimpleNamespace(**settings))
+    if mode=='busy':
+        with owner(ledger),pytest.raises(ValueError):
+            launch()
+        assert not calls
+        return
+    if mode=='interrupted':
+        with pytest.raises(RuntimeError):
+            launch()
+    else:
+        first=launch()
+    if mode=='restart':
+        prior={x:x.stat().st_mtime_ns for x in ledger.iterdir()}
+        assert launch()==dict(first,reused=True) and calls==[None,first['completed_pin']]
+        assert prior=={x:x.stat().st_mtime_ns for x in ledger.iterdir()}
+        return
+    if mode=='redirect':
+        other=tmp_path/'new'
+        other.mkdir(mode=0o700)
+        settings.update(review=str(other),sdk=str(other/'sdk'),output=str(other/'results'))
+    if mode=='pause':
+        (state/'PAUSE').touch()
+    if mode=='manifest':
+        manifest.write_text('{}')
+    if mode in ('plan','missing_pin'):
+        path=next(ledger.glob('*.completed.json'))
+        row=json.loads(path.read_bytes())
+        row.update({'plan':'other'} if mode=='plan' else {'completed':''})
+        path.write_text(json.dumps(row))
+    with pytest.raises(PermissionError):
+        launch()
+    assert calls==[None]

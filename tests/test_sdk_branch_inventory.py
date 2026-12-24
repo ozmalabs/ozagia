@@ -185,3 +185,26 @@ def test_paired_inventory(monkeypatch, fault):
                         branch={'headBranch':'main'},url={'url':'other'})[fault])
     with pytest.raises(PermissionError):
         branch.inventory(rows, revision, name)
+
+
+@pytest.mark.parametrize('paused',[False,True])
+def test_capacity_timeout_distinct_from_stop(tmp_path,monkeypatch,paused):
+    import shutil
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import sdk_premerge as capture, sdk_events
+    if not shutil.which('inotifywait') or not shutil.which('setpriv'):
+        pytest.skip('Linux watcher tools')
+    lock=tmp_path/'capacity'
+    lock.touch()
+    ticks=iter([10,11,311])
+    monkeypatch.setattr(capture,'time',SimpleNamespace(monotonic=lambda:next(ticks)))
+    @contextmanager
+    def timeout(binding,stream,*,deadline):
+        assert deadline==310
+        if paused:
+            (tmp_path/'PAUSE').touch()
+        yield False
+    monkeypatch.setattr(sdk_events,'_capacity',timeout)
+    with pytest.raises(PermissionError if paused else TimeoutError),capture.capacity_slot(lock,tmp_path,tmp_path,True):
+        pytest.fail('admitted after deadline')

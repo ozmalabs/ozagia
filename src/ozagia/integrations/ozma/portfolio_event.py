@@ -166,3 +166,165 @@ def initialize(args, controls):
         require(command(source,'config','--local','--get','remote.origin.url')==url)
         command(paths[0],'remote','add','origin',url)
         guard()
+
+
+def reviewed_delivery(args,controls):
+    """Resolve the published tip from one independently pinned paired inventory."""
+    from ozagia.core.work_generation import digest
+    from ozagia.core.sdk_tip import tracking, observe
+    from . import sdk_history_check
+    from .sdk_premerge import capacity_slot
+
+    checkout,manifest,pin=args.reviewed_history
+    manifest=Path(manifest).absolute()
+    checkout=Path(checkout).absolute()
+    folder=manifest.parent
+    lock=Path(args.lock).absolute()
+    tip=tracking(controls)
+    revision=observe(tip)
+    require(revision and revision!='invalid')
+    directories=(controls,controls.parent,folder,checkout,Path(args.review).absolute())
+    identities={d:d.lstat() for d in directories}
+    def guard():
+        for path,info in identities.items():
+            require(path.resolve(strict=True)==path and os.path.samestat(info,path.lstat()))
+            require(not any(os.path.lexists(path/k) for k in ('STOP','PAUSE')))
+        require(observe(tip)==revision and os.path.samestat(lock.lstat(),capacity))
+
+    with capacity_slot(lock,folder,controls,True) as capacity:
+        guard()
+        manifest_stamp=stamp(manifest)
+        data=parse(load(manifest))
+        require(digest(data)==pin and data['schema']=='org.ozagia.sdk-storage-history/2')
+        report=sdk_history_check.compare(checkout,manifest,pin)
+        guard()
+        require(stamp(manifest)==manifest_stamp)
+        delivery=report['deliveries'][-1]
+        row=data['rows'][-1]
+        require(delivery['ci']['revision']==revision==row['mergeCommit']['oid']
+                and delivery['ci']['verified'] is True and delivery['number']==row['number']
+                and delivery['base']==row['baseRefOid'] and delivery['tree']==row['headTree']
+                and delivery['branch_checks']['revision']==delivery['head']==row['headRefOid'])
+        plan=folder/('sdk-'+revision[:8]+'-review.json')
+        branch=folder/('sdk'+str(delivery['number'])+'-premerge.json')
+        stamps={p:stamp(p) for p in (plan,branch)}
+        ci.reviewed_input(parse(load(plan)),row['review_pin'],revision)
+        require(digest(parse(load(branch)))==row['branch_pin'])
+        guard()
+        require(stamp(manifest)==manifest_stamp and all(stamp(p)==i for p,i in stamps.items()))
+        args.plan=str(plan)
+        args.pin=row['review_pin']
+        args.capture_merged=(str(checkout),str(delivery['number']),delivery['head'],delivery['tree'],
+                             str(branch),row['branch_pin'])
+
+
+def confirm_watcher(controls,row):
+    from datetime import datetime, timedelta, timezone
+    from hashlib import sha256
+    from ozagia.core.consumer_intake import unique
+    from ozagia.core.round_owner import check_lock
+
+    pid,fd=row['pid'],row['owner_fd']
+    require(type(pid) is int and pid>1 and type(fd) is int and fd>=3)
+    check_lock(controls/'event.lock',fd,pid=pid)
+    proc=Path('/proc')/str(pid)
+    python=controls.parent/'ozagia-round-runtime/.venv/bin/python'
+    program=controls.parents[2]/'docs/status/ozagia-events.py'
+    expected=[python,'-IB',program,'--watch',str(fd)]
+    require((proc/'cmdline').read_bytes().split(b'\0')==[os.fsencode(x) for x in expected]+[b'']
+            and (proc/'exe').samefile(python))
+    proof=row['evidence']
+    renewal=json.loads(load(controls/'renewal.json'),object_pairs_hook=unique)
+    renewal.pop('evaluated_at')
+    require(proof['renewal']==sha256(json.dumps(renewal,sort_keys=True).encode()).hexdigest()
+            and renewal['snapshot']==proof['snapshot'] and renewal['dispatch_authorized'] is False
+            and renewal['approval'] is None and renewal['batches'])
+    deadlines=[r['expires_at'] for r in renewal['batches']]
+    if renewal['next_event'] is not None:
+        deadlines.append(renewal['next_event'])
+    for value in deadlines:
+        delta=datetime.fromisoformat(value)-datetime(1970,1,1,tzinfo=timezone.utc)
+        require(row['next_wake_us']<=delta//timedelta(microseconds=1))
+
+
+def status_snapshot(path,guard):
+    """Allow one atomic replacement before validation, never a changed publication proof."""
+    import stat
+    before=stamp(path)
+    try:
+        return load(path)
+    except ValueError as error:
+        after=stamp(path)
+        if (str(error) not in ('changed input','changed input during read','replaced input')
+                or not before or not after or before[:2]==after[:2]
+                or not all(stat.S_ISREG(s[2]) and s[3]==1 for s in (before,after))):
+            raise
+        guard()
+        raw=load(path)
+        require(raw and stamp(path)==after)
+        return raw
+
+
+def await_publication(controls, reservation, runtime, *, timeout=3600):
+    """Start once on a completed portfolio publication from a pinned live watcher."""
+    import re
+    from ozagia.core import bootstrap_review
+    from ozagia.core.consumer_intake import unique
+    from ozagia.core.sdk_tip import tracking, observe
+    from ozagia.core.work_generation import digest
+
+    require(re.fullmatch('[a-f0-9]{40}',runtime))
+    paths=(controls,controls.parent,reservation)
+    identities={p:p.lstat() for p in paths}
+    status=controls/'event-status.json'
+    deadline=time.monotonic()+timeout
+    def current():
+        for path,identity in identities.items():
+            require(path.resolve(strict=True)==path and os.path.samestat(path.lstat(),identity))
+            require(not any(os.path.lexists(path/k) for k in ('STOP','PAUSE')))
+        info=reservation.lstat()
+        require(info.st_uid==os.geteuid() and not info.st_mode&0o077 and not any(reservation.iterdir()))
+        if time.monotonic()>=deadline:
+            raise TimeoutError('portfolio publication deadline')
+
+    with sdk_events.owner(reservation):
+        current()
+        with subprocess.Popen(['setpriv','--pdeathsig','TERM','--','inotifywait','-m','-e',
+                               'create,moved_to,move_self,delete_self,attrib','--format','%e %f','--',*paths],
+                              stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0,
+                              env={'PATH':'/usr/bin','LC_ALL':'C'}) as monitor:
+            try:
+                for _ in range(2):
+                    require(select.select([monitor.stderr],[],[],10)[0])
+                    line=monitor.stderr.readline()
+                require(line.strip()==b'Watches established.')
+                print('Waiting for portfolio publication',file=sys.stderr,flush=True)
+                while True:
+                    current()
+                    raw=status_snapshot(status,current)
+                    row=json.loads(raw,object_pairs_hook=unique) if raw else {}
+                    if row.get('phase')=='idle' and row['evidence']['runtime']==runtime:
+                        proof=row['evidence']
+                        pid,fd=row['pid'],row['owner_fd']
+                        require(type(pid) is int and pid>0 and type(fd) is int and fd>=0)
+                        confirm_watcher(controls,row)
+                        queue,review=bootstrap_review.read_pair(controls)
+                        tip=observe(tracking(controls))
+                        require(queue['pins']['runtime']==runtime and queue['snapshot']==proof['snapshot']
+                                and tip and tip!='invalid' and queue['sdk_tip']['tracking']==tip
+                                and proof['dispatch_authorized'] is False and proof['approval'] is None)
+                        current()
+                        require(load(status)==raw and type(row['next_wake_us']) is int
+                                and row['next_wake_us']>time.time_ns()//1000)
+                        confirm_watcher(controls,row)
+                        current()
+                        require(load(status)==raw and observe(tracking(controls))==tip)
+                        return dict(runtime=runtime,watcher=pid,revision=tip,snapshot=proof['snapshot'],
+                                    publication=digest([queue,review]),dispatch_authorized=False)
+                    if not select.select([monitor.stdout],[],[],max(0,deadline-time.monotonic()))[0]:
+                        current()
+                        raise TimeoutError('portfolio publication deadline')
+                    event=monitor.stdout.readline()
+                    require(event and b'SELF' not in event.split()[0])
+            finally:
+                monitor.terminate()

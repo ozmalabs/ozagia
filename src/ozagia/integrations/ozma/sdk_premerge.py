@@ -114,8 +114,10 @@ def capacity_slot(lock, folder, controls, wait):
                 line=monitor.stderr.readline()
             require(line.strip()==b'Watches established.')
             def current():
-                require(time.monotonic()<deadline and all(os.path.samestat(d.lstat(),i) for d,i in identities.items()))
+                require(all(os.path.samestat(d.lstat(),i) for d,i in identities.items()))
                 require(not any(os.path.lexists(d/n) for d in dirs for n in ('STOP','PAUSE')))
+                if time.monotonic()>=deadline:
+                    raise TimeoutError('shared capacity unavailable after 300 seconds')
             while True:
                 current()
                 with _capacity((lock,info),monitor.stdout,deadline=deadline) as acquired:

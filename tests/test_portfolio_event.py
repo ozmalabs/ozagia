@@ -229,3 +229,186 @@ def test_create_private_checkouts(tmp_path,mode):
         with pytest.raises(PermissionError):
             event.initialize(args,controls)
     assert not args.sdk.exists() and not args.output.exists()
+
+
+@pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
+@pytest.mark.parametrize('mode',['ok','stale','unpaired','drift','branch','paused','moved','wrong_head','tree','late'])
+def test_reviewed_delivery(tmp_path,monkeypatch,mode):
+    from ozagia.core import sdk_tip
+    from ozagia.integrations.ozma import sdk_history_check
+    tip=tmp_path/'tip'
+    rev='b'*40
+    head='a'*40
+    tip.write_text(rev+'\n')
+    monkeypatch.setattr(sdk_tip,'tracking',lambda _:tip)
+    plan=dict(schema='org.ozagia.sdk-ci-review/1',revision=rev,capture='c'*64,
+              runs={name:i for i,name in enumerate(event.ci.ROLE_RUNS,1)})
+    row=dict(number=10,headTree='d'*40,baseRefOid='e'*40,mergeCommit=dict(oid=rev),headRefOid=head,review_pin=digest(plan),branch_pin=digest([]))
+    manifest=tmp_path/'history.json'
+    data=dict(schema='org.ozagia.sdk-storage-history/'+('1' if mode=='unpaired' else '2'),rows=[row])
+    manifest.write_text(json.dumps(data))
+    branch=tmp_path/'sdk10-premerge.json'
+    branch.write_text('[1]' if mode=='branch' else '[]')
+    (tmp_path/'sdk-bbbbbbbb-review.json').write_text(json.dumps(plan))
+    args=SimpleNamespace(reviewed_history=(tmp_path,manifest,digest(data)),review=tmp_path,lock=tmp_path/'lock')
+    args.lock.touch()
+    def compare(*args):
+        if mode=='drift':
+            manifest.write_text('{}')
+        if mode=='paused':
+            (tmp_path/'STOP').touch()
+        if mode=='moved':
+            tip.write_text('d'*40+'\n')
+        delivery=dict(ci=dict(revision='c'*40 if mode=='stale' else rev,verified=True),number=10,
+                      base='e'*40,tree='a'*40 if mode=='tree' else 'd'*40,head=head,branch_checks=dict(revision=rev if mode=='wrong_head' else head))
+        return dict(deliveries=[delivery])
+    if mode=='late':
+        original=event.ci.reviewed_input
+        def change(*args):
+            value=original(*args)
+            (tmp_path/'sdk-bbbbbbbb-review.json').write_text('{}')
+            return value
+        monkeypatch.setattr(event.ci,'reviewed_input',change)
+    monkeypatch.setattr(sdk_history_check,'compare',compare)
+    if mode=='ok':
+        event.reviewed_delivery(args,tmp_path)
+        assert args.pin==row['review_pin'] and args.capture_merged==(
+            str(tmp_path),'10',head,'d'*40,str(branch),digest([]))
+    else:
+        with pytest.raises(PermissionError):
+            event.reviewed_delivery(args,tmp_path)
+        assert not hasattr(args,'pin')
+
+
+@pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
+@pytest.mark.parametrize('mode',['idle','transition','paused','expired','unlocked','wrong_tip','changed','busy','timeout'])
+def test_await_watcher_publication(tmp_path,monkeypatch,mode):
+    import fcntl
+    import os
+    import time
+    from ozagia.core import bootstrap_review, sdk_tip
+    from ozagia.integrations.ozma import sdk_events
+    controls=tmp_path/'controls'
+    reserve=tmp_path/'reservation'
+    for d in (controls,reserve):
+        d.mkdir(mode=0o700)
+    runtime='a'*40
+    tip=tmp_path/'tip'
+    tip.write_text('b'*40+'\n')
+    monkeypatch.setattr(sdk_tip,'tracking',lambda _:tip)
+    status=controls/'event-status.json'
+    def pair(path):
+        if mode=='changed':
+            status.write_text('{}')
+        return dict(pins=dict(runtime=runtime),snapshot='s',sdk_tip=dict(tracking=('c' if mode=='wrong_tip' else 'b')*40)),{}
+    from ozagia.core.round_owner import check_lock
+    monkeypatch.setattr(event,'confirm_watcher',lambda path,row:check_lock(
+        path/'event.lock',row['owner_fd'],pid=row['pid']))
+    monkeypatch.setattr(bootstrap_review,'read_pair',pair)
+    with (controls/'event.lock').open('w') as lock:
+        if mode!='unlocked':
+            fcntl.flock(lock,fcntl.LOCK_EX)
+        row=dict(pid=os.getpid(),owner_fd=lock.fileno(),phase='idle',updated_at=time.time(),
+                 next_wake_us=0 if mode=='expired' else time.time_ns()//1000+10000000,
+                 evidence=dict(snapshot='s',runtime=runtime,dispatch_authorized=False,approval=None))
+        status.write_text(json.dumps(row))
+        if mode=='paused':
+            (controls/'PAUSE').touch()
+        if mode in ('transition','timeout'):
+            status.write_text(json.dumps(dict(phase='running')))
+            old=event.load
+            def load(path):
+                raw=old(path)
+                if mode=='transition' and b'running' in raw:
+                    status.write_text(json.dumps(row))
+                    (controls/'wakeup').touch()
+                return raw
+            monkeypatch.setattr(event,'load',load)
+        def run():
+            return event.await_publication(controls,reserve,runtime,timeout=.3 if mode=='timeout' else 5)
+        if mode in ('idle','transition'):
+            result=run()
+            assert result['watcher']==os.getpid() and result['revision']=='b'*40
+            assert not result['dispatch_authorized'] and not list(reserve.iterdir())
+        elif mode=='busy':
+            with sdk_events.owner(reserve),pytest.raises(ValueError):
+                run()
+        else:
+            with pytest.raises({'unlocked':RuntimeError,'timeout':TimeoutError}.get(mode,PermissionError)):
+                run()
+
+
+@pytest.mark.skipif(not __import__('sys').platform.startswith('linux'),reason='Linux procfs')
+@pytest.mark.parametrize('fault',['valid','command','deadline','renewal','lock','snapshot'])
+def test_real_watcher_process_binding(tmp_path,fault):
+    from hashlib import sha256
+    import subprocess
+    import sys
+    import select
+    from datetime import datetime,timezone
+    controls=tmp_path/'worker/coord/state'
+    controls.mkdir(parents=True)
+    python=controls.parent/'ozagia-round-runtime/.venv/bin/python'
+    python.parent.mkdir(parents=True)
+    python.symlink_to(sys.executable)
+    script=tmp_path/'docs/status/ozagia-events.py'
+    script.parent.mkdir(parents=True)
+    script.write_text('import sys,fcntl\nf=open("event.lock","a")\n'
+                      'fcntl.flock(f,fcntl.LOCK_EX)\nprint(f.fileno(),flush=True)\nsys.stdin.read()\n')
+    renewal=dict(snapshot='snap',dispatch_authorized=False,approval=None,next_event=None,
+                 batches=[dict(expires_at=datetime.fromtimestamp(2000000000,timezone.utc).isoformat())])
+    pin=sha256(json.dumps(renewal,sort_keys=True).encode()).hexdigest()
+    (controls/'renewal.json').write_text(json.dumps(dict(renewal,evaluated_at=0)))
+    with subprocess.Popen([python,'-IB',script,'--other' if fault=='command' else '--watch','3'],
+                          stdin=subprocess.PIPE,stdout=subprocess.PIPE,cwd=controls) as proc:
+        try:
+            assert select.select([proc.stdout],[],[],10)[0]
+            fd=int(proc.stdout.readline())
+            assert fd==3
+            row=dict(pid=proc.pid,owner_fd=fd,next_wake_us=2000000000000000+int(fault=='deadline'),
+                     evidence=dict(renewal='changed' if fault=='renewal' else pin,
+                                   snapshot='other' if fault=='snapshot' else 'snap'))
+            if fault=='lock':
+                (controls/'event.lock').rename(controls/'old')
+                (controls/'event.lock').touch()
+            if fault=='valid':
+                event.confirm_watcher(controls,row)
+            else:
+                with pytest.raises(RuntimeError if fault=='lock' else PermissionError):
+                    event.confirm_watcher(controls,row)
+        finally:
+            proc.terminate()
+
+
+@pytest.mark.parametrize('mode',['replace','rewrite','twice','stop','invalid','link'])
+def test_status_snapshot_only_retries_one_atomic_replacement(tmp_path,monkeypatch,mode):
+    path=tmp_path/'event-status.json'
+    path.write_text('old')
+    calls=[]
+    original=event.load
+    def read(target):
+        calls.append(1)
+        if len(calls)==1:
+            other=tmp_path/'next'
+            if mode=='rewrite':
+                path.write_text('new')
+            else:
+                if mode=='link':
+                    other.symlink_to(tmp_path/'missing')
+                else:
+                    other.write_text('new')
+                other.replace(path)
+            raise ValueError('invalid input file' if mode=='invalid' else 'changed input')
+        if mode=='twice':
+            raise ValueError('changed input')
+        return original(target)
+    def guard():
+        if mode=='stop':
+            raise PermissionError()
+    monkeypatch.setattr(event,'load',read)
+    if mode=='replace':
+        assert event.status_snapshot(path,guard)==b'new'
+    else:
+        with pytest.raises(PermissionError if mode=='stop' else ValueError):
+            event.status_snapshot(path,guard)
+    assert len(calls)==(2 if mode in ('replace','twice') else 1)

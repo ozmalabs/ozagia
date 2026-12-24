@@ -818,3 +818,32 @@ tracking revision with file transport and hooks disabled. It checks out the
 single parent for comparison, or the reviewed revision for `--prepare-next`.
 The coordinator has no remote. Partial setup stays reserved for inspection.
 Omit `--initialize` for completed readback.
+
+
+`--reviewed-history CHECKOUT MANIFEST PIN` replaces `--plan`, `--pin` and
+`--capture-merged` for a fresh handoff with `--capture-dir`. It checks the
+paired history and takes the final delivery only when it matches the local
+portfolio tracking tip. The manifest supplies no commands. To replay a
+completed run after tracking moves, use the original plan and its review
+pin with `--completed-pin`; no new capture is required.
+
+
+Use `--on-publication RUNTIME` with `--initialize` and `--reviewed-history`
+to subscribe before the offline watcher finishes a drain. The one-shot
+listener reserves the empty directory without occupying shared capacity.
+It accepts a current idle publication for the exact runtime, checking the
+watcher's exclusive lock, the paired queue and review, the tracking tip,
+and the next wake deadline. The receipt is part of the retained wake.
+STOP or PAUSE ends this wait. A completed readback omits `--on-publication`.
+This is a local input trigger only; the pinned workload remains fixed.
+
+
+For comparison work use `--operation-dir DIR` with `--on-publication` and a
+separate private directory retained by the coordinator. Keep the exact
+launch arguments and both directories for restart. Admission reserves the
+runtime, history pin, Ozagia range, state and OS check before any work.
+A second invocation with the same arguments rechecks a completed comparison
+without a gateway credential, a hosted request or a writer. A different
+work directory for the same reservation is refused. An interrupted request
+without a completion record stays held, including after a lost response.
+This same-account ledger is local to the configured directory.
