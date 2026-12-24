@@ -162,6 +162,15 @@ checks the private candidate again and retries only the hosted comparison
 once. Other holds remain in the final result. A wrong plan pin does not
 trigger this wait. STOP or PAUSE interrupts the wait.
 
+If the wait expires, preserve the original report. After publication, run
+`python -IB -m ozagia.integrations.ozma.retained_publication REPORT SHA256
+SDK BASE STATE PLAN PIN LOCK` with the single held JSON result, its reviewed
+byte digest, the original SDK checkout and base, the same SDK hosted inputs
+and shared heavy lock. The reader rechecks the private assessment, role
+history, rollback and integrated tree before and after the hosted comparison.
+It emits only the SDK result and source digest. It does not rerun the merge
+tests, invoke a writer, change the original report or clear unrelated holds.
+
 For a trusted self-check with a verified `--overview-bundle`, use
 `python -IB -m ozagia.integrations.ozma.overview_integration ROOT REPORT
 SHA256 BUNDLE_DIR LOCK CONTROLS`. Supply the original source checkout,
