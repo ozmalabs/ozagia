@@ -760,3 +760,17 @@ distinct journal records from their baseline counterparts. The storage-test
 change must leave their observed outcomes identical. OS checks exercise the
 pinned OS archive; this does not establish a native SDK link or host lease.
 A standby must reuse those records. An occupied checkout holds that comparison.
+
+
+### Prepare new work from a reviewed push
+
+Use `--prepare-next --capture-dir DIR` with a fresh SDK checkout at the
+reviewed push revision. The capture verifies the input revision only.
+The listener checks the ranked publication and runs its bounded storage
+strategy. A separate process checks the proposed test with an alternate
+fault before the writer stages a private commit. Candidate comparisons,
+rollback, standby replay and completed readback still apply. The result
+is `review_required`; it has no SDK integration revision or candidate CI.
+Use the retained coordinator ref for supervised review. Neither a capture
+nor a replay approves publication. A private run needs its original
+`--prepare-next` flag on completed readback.

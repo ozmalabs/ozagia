@@ -72,7 +72,22 @@ def publication(prior, later):
     require(digest(expected)==digest(prior))
 
 
-def compare(first, second, returned_report=None):
+def check_integration(row,base,prepared,assessment,local,staged):
+    tracking=row['tracking_comparison']
+    integrated=tracking['integration']
+    candidate=integrated['private_candidate']
+    hosted=tracking['hosted']
+    returned=row['coordinator_readback']
+    require(base==integrated['base'] and len(assessment['tests'])==candidate['tests']
+            and digest(assessment)==candidate['assessment_digest']==returned['assessment_digest'])
+    require(prepared['candidate']==candidate['commit']==hosted['private_commit']==returned['commit'])
+    require(prepared['tree']==integrated['tree']==hosted['tree']==returned['tree'])
+    require(tracking['verified'] is True and hosted['verified'] is True and returned['status']==integrated['status']=='matched'
+            and hosted['revision']==integrated['revision']==returned['revision'] and returned['hosted_capture']==hosted['capture']
+            and hosted['snapshot']==row['portfolio_readers']['snapshot'])
+
+
+def compare(first, second, returned_report=None, *, private=False):
     from . import sdk_portfolio_readers as portfolio, sdk_schema_readers, sdk_aperture, sdk_lease_comparison
     row=normalized(first,False)
     require(digest(row)==digest(normalized(second,True)))
@@ -106,22 +121,19 @@ def compare(first, second, returned_report=None):
     assessment=prepared['assessment']
     local=prepared['local']
     staged=prepared['coordinator']
-    tracking=row['tracking_comparison']
-    integrated=tracking['integration']
-    candidate=integrated['private_candidate']
-    hosted=tracking['hosted']
-    returned=row['coordinator_readback']
-    require(base==prepared['base']==assessment['base']==local['rollback_revision']==staged['base']==integrated['base'])
+    require(base==prepared['base']==assessment['base']==local['rollback_revision']==staged['base'])
     require(prepared['writer_lease']['agent']=='mock.writer' and assessment['review_lease']['agent']=='mock.review'
             and assessment['verified'] is True and assessment['results']['candidate_with_fault_failed']==[assessment['detected']]
-            and assessment['results']['candidate_passed']==candidate['tests']==len(assessment['tests'])
-            and digest(assessment)==candidate['assessment_digest']==returned['assessment_digest'])
-    require(prepared['candidate']==local['revision']==candidate['commit']==hosted['private_commit']==staged['commit']==returned['commit']
-            and local['status']=='passed' and local['readback']['exact_single_file'] is True and staged['status']=='staged')
-    require(prepared['tree']==assessment['tree']==local['readback']['integrated_tree']==staged['tree']==integrated['tree']==hosted['tree']==returned['tree'])
-    require(tracking['verified'] is True and hosted['verified'] is True and returned['status']==integrated['status']=='matched'
-            and hosted['revision']==integrated['revision']==returned['revision'] and returned['hosted_capture']==hosted['capture']
-            and hosted['snapshot']==readers['snapshot'])
+            and assessment['results']['candidate_passed']==len(assessment['tests']) and assessment['tests']==local['storage']['tests'])
+    require(prepared['candidate']==local['revision']==staged['commit'] and local['status']=='passed'
+            and local['readback']['exact_single_file'] is True and staged['status']=='staged' and staged['published'] is False)
+    require(prepared['tree']==assessment['tree']==local['readback']['integrated_tree']==staged['tree'])
+    if private:
+        require('tracking_comparison' not in row and 'hosted_ci' not in row and 'coordinator_readback' not in row
+                and returned_report is None and 'candidate_checks' in row and prepared['candidate']!=base
+                and prepared['advisory']['status']=='reported' and staged['ref']=='refs/ozagia/review/'+base)
+    else:
+        check_integration(row,base,prepared,assessment,local,staged)
     media=row['media']
     os_result=row['ozmaos']
     ci=row['os_ci']
@@ -138,9 +150,11 @@ def compare(first, second, returned_report=None):
             and proof['revision']==transfer['revision']==own['overview_bundle']['revision']
             and proof['tree']==transfer['tree']==own['overview_verification']['candidate_tree']
             and transfer['vacant'] is True and transfer['effects']==3 and transfer['transitions']==6)
-    return dict(scope='retained listener report comparison only',status='matched',comparison=digest(row),
+    return dict(scope='private candidate only' if private else 'retained listener report comparison only',
+                status='review_required' if private else 'matched',comparison=digest(row),
                 publication_recovered=returned_report is not None,
-                sdk=hosted['revision'],sdk_capture=hosted['capture'],candidate=candidate['commit'],
+                sdk=None if private else row['tracking_comparison']['hosted']['revision'],
+                sdk_capture=None if private else row['tracking_comparison']['hosted']['capture'],candidate=prepared['candidate'],
                 overview=proof['revision'],overview_tests=proof['tests'],overview_ledger=transfer['ledger'],
                 media_tests=media['tests'],os_tests=len(os_result['tests']),os_push=ci['run'],
                 approval=None,acceptance=None,dispatch_authorized=False,live_handover=False)

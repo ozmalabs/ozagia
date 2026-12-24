@@ -163,3 +163,16 @@ def test_denied_retry_checks_both_rejections_with_distinct_faults():
             verifier.control(source,count,name)
     with pytest.raises(PermissionError):
         verifier.control(anchor,count-1,name)
+
+
+def test_changed_rejection_retry_checks_authority_before_conflict():
+    product,count,name=verifier.CASES[iso.RETRY_BLOB]
+    assert product==iso.CHANGE_BLOB and count==22 and iso.CHANGE_TEST.endswith('.'+name)
+    anchor=b"        self.check(caller, 'commit', item)\n"
+    assert b"'quota'" in iso.denied_change_control(anchor)
+    assert b"'stale_revision'" in verifier.control(anchor,count,name)
+    for source in (b'',anchor*2):
+        with pytest.raises(PermissionError):
+            iso.denied_change_control(source)
+        with pytest.raises(PermissionError):
+            verifier.control(source,count,name)

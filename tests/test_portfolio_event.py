@@ -9,7 +9,7 @@ from ozagia.core.work_generation import digest
 
 
 @pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
-@pytest.mark.parametrize('fault',['none','wrong','pause','tip','pin','missing','public','produce','mismatch','existing'])
+@pytest.mark.parametrize('fault',['none','wrong','pause','tip','pin','missing','public','produce','mismatch','existing','next','wrong_base'])
 def test_capture_gate(tmp_path,monkeypatch,fault):
     base,revision='a'*40,'b'*40
     controls,root,folder,incoming=[tmp_path/n for n in ('state','sdk','results','incoming')]
@@ -23,6 +23,9 @@ def test_capture_gate(tmp_path,monkeypatch,fault):
     plan=tmp_path/'plan'
     plan.write_text(json.dumps(profile))
     args=SimpleNamespace(plan=plan,pin='bad' if fault=='pin' else digest(profile),capture_dir=incoming,lock=lock)
+    args.prepare_next=fault in ('next','wrong_base')
+    if fault=='next':
+        base=revision
     if fault in ('produce','mismatch','existing'):
         from ozagia.integrations.ozma import sdk_premerge
         prior=tmp_path/'before.json'
@@ -52,7 +55,7 @@ def test_capture_gate(tmp_path,monkeypatch,fault):
     monkeypatch.setattr(event.ci,'inspect',inspect)
     def run():
         return event.wait(args,root,controls,folder,lambda:None,timeout=.25 if fault=='missing' else 10)
-    if fault in ('none','produce','existing'):
+    if fault in ('none','produce','existing','next'):
         result=run()
         assert result['base']==base and result['revision']==revision and result['capture']==digest(rows)
     else:
@@ -74,3 +77,13 @@ def test_returned_evidence_must_match_event(fault):
         report['tracking_comparison']['hosted'][fault]='changed'
     with pytest.raises(PermissionError):
         event.match(wake,report)
+
+
+def test_next_candidate_cannot_claim_hosted_evidence():
+    wake=dict(base='tip',revision='tip',snapshot='s',ranked=['one'])
+    report=dict(revision='tip',portfolio_readers=dict(snapshot='s',ranked=['one']),
+                prepared=dict(base='tip',coordinator=dict(published=False)))
+    assert json.loads(event.match(wake,report))==wake
+    for key in ('tracking_comparison','hosted_ci'):
+        with pytest.raises(PermissionError):
+            event.match(wake,dict(report,**{key:dict(verified=True)}))

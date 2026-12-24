@@ -234,6 +234,50 @@ RETRY_CASE = '''
             self.assertEqual(self.store.page('a', None), ((), None))
 '''
 
+CHANGE_BLOB = '91f4fb8d1d67979b45439fbbaf6fa8e6cffe2293'
+CHANGE_TEST = MODULE + '.StorageSupplement.test_denied_change_precedes_rejection_conflict'
+CHANGE_CASE = '''
+    def test_denied_change_precedes_rejection_conflict(self):
+        for status, expected in (('quota', None), ('stale_revision', '1')):
+            args = ('a', status, 'item', expected)
+            recorded = (status, None)
+            self.assertEqual(self.store.commit(*args, b'x', quota=(status == 'quota')), recorded)
+            self.store.authorize = lambda caller, op, item: op != 'commit'
+            try:
+                with self.assertRaisesRegex(Refused, '^denied$'):
+                    self.store.commit(*args, b'y')
+            finally:
+                self.store.authorize = lambda *_: True
+            with self.assertRaisesRegex(Refused, '^conflict$'):
+                self.store.commit(*args, b'y')
+            try:
+                self.assertEqual(self.store.receipt('a', status), recorded)
+            except (KeyError, Refused) as exc:
+                self.fail(f'original receipt lost after changed retry: {exc}')
+            self.assertEqual(self.store.page('a', None), ((), None))
+'''
+
+def denied_change_control(model):
+    anchor = b"        self.check(caller, 'commit', item)\n"
+    require(model.count(anchor)==1)
+    return model.replace(anchor, b"""        prior = self.receipts.get((caller, request_id))
+        if prior and prior[1][0] == 'quota' and prior[0][-1] != value:
+            raise Refused('conflict')
+""" + anchor)
+
+def denied_change_scan(root,revision,current,storage,folder,original,model,baseline,followup,probe):
+    # The reviewed contract requires authorization before inspecting a receipt.
+    git = case.retention.migration_delivery.original
+    op=json.loads(git(root,'show',revision+':'+CONTRACT))['operations']['commit']
+    require('Authorize before checking the receipt.' in op['guarantees'][1])
+    observed=probe(denied_change_control(model))
+    require(observed['tests']==baseline['tests'])
+    if storage['files'][TARGET]==CHANGE_BLOB:
+        require(observed['failed_tests']==[CHANGE_TEST] and observed['failures']==1)
+        return dict(followup,detected=[CHANGE_TEST])
+    require(not observed['failures'])
+    return retry_proposal(root,revision,current,storage,folder,original,model)
+
 def denied_retry_control(model):
     anchor = b"        self.check(caller, 'commit', item)\n"
     require(model.count(anchor)==1)
@@ -311,7 +355,7 @@ LOOKUP_BLOB = '4aacb9f3b1514b10c47d63d728c7cc875526c8a9'
 REJECTED_BLOB = 'fe18a542b374abb89ba0d682f9572ab99cb61482'
 CONFLICT_BLOB = 'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d'
 DENIED_BLOB = '79fa2a3630f340185de890a03e7155bbc0eac801'
-CONFLICT_BLOBS = (CONFLICT_BLOB, DENIED_BLOB, RETRY_BLOB)
+CONFLICT_BLOBS = (CONFLICT_BLOB, DENIED_BLOB, RETRY_BLOB, CHANGE_BLOB)
 LOOKUP_BLOBS = (LOOKUP_BLOB, REJECTED_BLOB, *CONFLICT_BLOBS)
 LOOKUP_CASE = """
     def test_receipt_request_authority(self):
@@ -479,7 +523,10 @@ def retry_proposal(root, revision, current, storage, folder, original, model, *,
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
     extending = storage["files"][TARGET] == ITEM_BLOB
-    if storage['files'][TARGET] == DENIED_BLOB:
+    if storage['files'][TARGET] == RETRY_BLOB:
+        test, addition, kind = CHANGE_TEST, CHANGE_CASE, 'denial-before-rejection-conflict'
+        changed = denied_change_control(model)
+    elif storage['files'][TARGET] == DENIED_BLOB:
         test, addition, kind = RETRY_TEST, RETRY_CASE, 'denied-retry-preserves-rejection'
         changed = denied_retry_control(model)
     elif storage['files'][TARGET] == CONFLICT_BLOB:
@@ -625,6 +672,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         CONFLICT_BLOB: ('conflict_check', CONFLICT_TEST),
         DENIED_BLOB: ('denied_check', DENIED_TEST),
         RETRY_BLOB: ('denied_retry_check', RETRY_TEST),
+        CHANGE_BLOB: ('denied_change_check', CHANGE_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -839,7 +887,7 @@ def propose(root, revision, current, storage):
                                 changed = revoked_retry(model)
                                 result = run(True)
                                 revoked_hits = [REVOCATION_TEST]
-                                if storage['files'][TARGET] == RETRY_BLOB:
+                                if storage['files'][TARGET] in (RETRY_BLOB,CHANGE_BLOB):
                                     revoked_hits.append(RETRY_TEST)
                                 require(sorted(result['failed_tests']) == sorted(revoked_hits)
                                         and result['failures'] == len(revoked_hits))
@@ -864,7 +912,7 @@ def propose(root, revision, current, storage):
                                         quota_hits = [QUOTA_TEST]
                                         if storage['files'][TARGET] in CONFLICT_BLOBS:
                                             quota_hits.append(CONFLICT_TEST)
-                                        if storage['files'][TARGET] == RETRY_BLOB:
+                                        if storage['files'][TARGET] in (RETRY_BLOB,CHANGE_BLOB):
                                             quota_hits.append(RETRY_TEST)
                                         require(sorted(terminal['detected']['quota']) == sorted(quota_hits))
                                         extra['quota_check'] = dict(followup, detected=terminal['detected']['quota'])
@@ -902,21 +950,33 @@ def propose(root, revision, current, storage):
                                                     conflicts = rejection_scan(operation,baseline['tests'],conflict_probe)
                                                     extra['conflict_scan'] = conflicts
                                                     if storage['files'][TARGET] in CONFLICT_BLOBS:
-                                                        require(all(hits==[CONFLICT_TEST] for hits in conflicts['detected'].values()))
+                                                        conflict_hits=[CONFLICT_TEST]
+                                                        if storage['files'][TARGET]==CHANGE_BLOB:
+                                                            conflict_hits.append(CHANGE_TEST)
+                                                        require(all(sorted(hits)==sorted(conflict_hits) for hits in conflicts['detected'].values()))
                                                         extra['conflict_check'] = dict(followup,detected=[CONFLICT_TEST])
                                                         require('Denied, invalid_value, too_large, conflict and unavailable do not create or replace receipts' in operation['guarantees'][3])
                                                         changed = denied_control(model)
                                                         denied = run(True)
                                                         require(denied['tests']==baseline['tests'])
-                                                        if storage['files'][TARGET] in (DENIED_BLOB, RETRY_BLOB):
+                                                        if storage['files'][TARGET] in (DENIED_BLOB, RETRY_BLOB, CHANGE_BLOB):
                                                             require(denied['failed_tests']==[DENIED_TEST] and denied['failures']==1)
                                                             extra['denied_check'] = dict(followup,detected=[DENIED_TEST])
+                                                            def test_model(fault):
+                                                                nonlocal changed
+                                                                changed=fault
+                                                                return run(True)
                                                             changed = denied_retry_control(model)
                                                             probe = run(True)
                                                             require(probe['tests']==baseline['tests'])
-                                                            if storage['files'][TARGET]==RETRY_BLOB:
-                                                                require(probe['failed_tests']==[RETRY_TEST] and probe['failures']==1)
-                                                                extra['denied_retry_check'] = dict(followup,detected=[RETRY_TEST])
+                                                            if storage['files'][TARGET] in (RETRY_BLOB,CHANGE_BLOB):
+                                                                hits=[RETRY_TEST]
+                                                                if storage['files'][TARGET]==CHANGE_BLOB:
+                                                                    hits.append(CHANGE_TEST)
+                                                                require(sorted(probe['failed_tests'])==sorted(hits) and probe['failures']==len(hits))
+                                                                extra['denied_retry_check'] = dict(followup,detected=probe['failed_tests'])
+                                                                extra['denied_change_check'] = denied_change_scan(
+                                                                    root,revision,current,storage,folder,original,model,baseline,followup,test_model)
                                                             elif not probe['failures']:
                                                                 extra['denied_retry_check'] = retry_proposal(root,revision,current,storage,folder,original,model)
                                                         elif not denied['failures']:

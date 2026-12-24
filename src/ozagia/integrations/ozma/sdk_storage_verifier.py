@@ -16,6 +16,7 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    '87a59a7ddb7761fb513031a0e032de1c0073f369': ('91f4fb8d1d67979b45439fbbaf6fa8e6cffe2293', 22, 'test_denied_change_precedes_rejection_conflict'),
     '79fa2a3630f340185de890a03e7155bbc0eac801': ('87a59a7ddb7761fb513031a0e032de1c0073f369', 21, 'test_denied_retry_preserves_rejection'),
     'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d': (
         '79fa2a3630f340185de890a03e7155bbc0eac801', 20, 'test_denied_commit_leaves_request_unused',
@@ -74,7 +75,18 @@ CASES = {
 
 
 def control(source, count, name=None):
-    if name == 'test_denied_retry_preserves_rejection':
+    if name == 'test_denied_change_precedes_rejection_conflict':
+        require(count == 22)
+        old = b"        self.check(caller, 'commit', item)\n"
+        new = b"""        try:
+            self.check(caller, 'commit', item)
+        except Refused:
+            saved = self.receipts.get((caller, request_id))
+            if saved and saved[1][0] == 'stale_revision' and saved[0] != (item, expected, media_type, encoding, value):
+                raise Refused('conflict')
+            raise
+"""
+    elif name == 'test_denied_retry_preserves_rejection':
         require(count == 21)
         old = b"        self.check(caller, 'commit', item)\n"
         new = b"""        prior = self.receipts.get((caller, request_id))
