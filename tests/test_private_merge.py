@@ -4,7 +4,8 @@ import pytest
 from ozagia.integrations.ozma import private_merge as pm
 
 
-@pytest.mark.parametrize('fault', ['none', 'extra', 'changed', 'pause', 'interrupted', 'wrong_base'])
+@pytest.mark.parametrize('fault', ['none', 'extra', 'changed', 'pause', 'interrupted', 'wrong_base',
+                                   'missing_route', 'with_route', 'mode'])
 def test_private_merge_ref_and_replay(tmp_path, monkeypatch, fault):
     maintenance = tmp_path / 'maintenance'
     stage = maintenance / 'stage/ozagia'
@@ -31,6 +32,10 @@ def test_private_merge_ref_and_replay(tmp_path, monkeypatch, fault):
     transfer = dict(scope='scope', ledger='ledger', revision=head, tree=tree, vacant=True, effects=3, transitions=6)
     proof = dict(status='matched', base=source, revision=head, tree=tree, inventory='cases', tests=2)
     event = dict(ozagia=dict(base=base, skipped=[]), overview_integration=proof, overview_transfer=transfer)
+    if fault in ('missing_route', 'with_route'):
+        event['ozagia']['skipped'] = [pm.overview_integration.ROUTE]
+    if fault == 'mode':
+        output.chmod(0o755)
     raw = json.dumps(event).encode()
     (maintenance / 'jobs/result.json').write_bytes(raw)
     pin = pm.sha256(raw).hexdigest()
@@ -45,6 +50,7 @@ def test_private_merge_ref_and_replay(tmp_path, monkeypatch, fault):
 
     def suite(repo, plan, merged, report, checksum, check, folder, **kw):
         check()
+        assert kw['route_manifest'] == (tmp_path / 'route' if fault == 'with_route' else None)
         done = folder / 'completed.json'
         reused = done.exists()
         if not reused:
@@ -55,12 +61,13 @@ def test_private_merge_ref_and_replay(tmp_path, monkeypatch, fault):
     monkeypatch.setattr(pm.merge_tests, 'retained_suite', suite)
     summary = dict(result=pin, suite=dict(after='pin'))
     args = maintenance, summary, tmp_path, controls, output, lambda: None
-    if fault == 'wrong_base':
+    if fault in ('wrong_base', 'missing_route', 'mode'):
         with pytest.raises(PermissionError):
             pm.integrate(*args)
         assert not calls
         return
-    first = pm.integrate(*args)
+    route = tmp_path / 'route' if fault == 'with_route' else None
+    first = pm.integrate(*args, route=route)
     repo = output / 'integration.git'
     assert git('show', '-s', '--format=%P %T', pm.REF, root=repo).split() == [base, head, tree]
     assert not git('remote', root=repo) and not first['published']
@@ -72,8 +79,8 @@ def test_private_merge_ref_and_replay(tmp_path, monkeypatch, fault):
         (controls / 'PAUSE').touch()
     if fault == 'interrupted':
         (output / 'suite/completed.json').unlink()
-    if fault == 'none':
-        assert pm.integrate(*args) == dict(first, reused=True)
+    if fault in ('none', 'with_route'):
+        assert pm.integrate(*args, route=route) == dict(first, reused=True)
     else:
         with pytest.raises(PermissionError):
             pm.integrate(*args)
