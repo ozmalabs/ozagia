@@ -8,6 +8,39 @@ from pathlib import Path
 from ozagia.integrations.ozma import sdk_portfolio_readers as readers
 
 
+@pytest.mark.parametrize('fault', ['none', 'missing', 'changed', 'alias'])
+def test_storage_format_projection(tmp_path, monkeypatch, fault):
+    target = tmp_path/'staged'
+    target.mkdir()
+    for name in readers.FORMATS:
+        raw = name.encode()
+        monkeypatch.setitem(readers.FORMATS, name, sha256(raw).hexdigest())
+        (tmp_path/name).write_bytes(raw)
+    module = tmp_path/'rfc3339_validator.py'
+    if fault == 'none':
+        readers.formats(tmp_path, target)
+        assert all((target/k).read_bytes()==k.encode() for k in readers.FORMATS)
+        return
+    module.unlink()
+    if fault == 'changed':
+        module.write_bytes(b'drift')
+    if fault == 'alias':
+        original = tmp_path/'original'
+        original.write_bytes(module.name.encode())
+        module.symlink_to(original)
+    with pytest.raises((PermissionError, FileNotFoundError)):
+        readers.formats(tmp_path, target)
+
+
+def test_storage_and_matrix_rank_from_queue():
+    names = [readers.PREFIX + k for k in ('D0.1','Q1')]
+    tasks = [dict(id=k,project='ozma-sdk-coherence',source_revision_state='current',blockers=[]) for k in names]
+    graph = dict(snapshot_digest='snapshot',tasks=tasks, edges=[],
+                 members=[dict(id=name,state='ready',revision=readers.CURRENT) for name in ('ozma-sdk','ozma-sdk-coherence')])
+    queue = dict(snapshot_digest='snapshot',verified_done=[],candidates=tasks[::-1])
+    assert readers.rank(graph, queue) == [dict(task=k,affected=1) for k in names]
+
+
 @pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
 def test_listener_rearms_for_new_directory_and_publication_record(tmp_path):
     import select
