@@ -1,0 +1,123 @@
+"""Materialize a private delivery from local objects and separately pinned captures."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from ozagia.core import sdk_tip, sdk_tracking_ci
+from ozagia.core.consumer_intake import load, parse
+from ozagia.core.project_backup import _publish_no_replace
+from ozagia.core.work_generation import digest
+from . import sdk_history_check
+from .local_authority import require
+from .portfolio_handoff import retain
+from .sdk_events import owner
+from .sdk_premerge import capacity_slot
+
+
+def references(history, proposals):
+    rows = history['rows'] + [p['pr'] for p in proposals]
+    require([r['number'] for r in rows] == list(range(60, 75)))
+    refs = {}
+    for row in rows:
+        head = row['headRefOid']
+        number = row['number']
+        require(re.fullmatch('[a-f0-9]{40}', head) and head not in refs.values())
+        key = 'history/' + str(number) if number <= 72 else 'review/sdk' + str(number)
+        refs['refs/ozagia/' + key] = head
+    return refs
+
+
+def initialize(args, objects, incoming):
+    scope = args.folder.parent
+    require(args.folder == scope / 'operation' and args.sdk == scope / 'sdk'
+            and Path(args.web_subject[1]) == scope / 'captures' and args.history == scope / 'paired/history.json')
+    require(args.extend_history and args.interaction and args.private_merge)
+    manifest, pin, proposed, review_pin, _ = args.extend_history
+    tip = sdk_tip.tracking(args.controls)
+    paths = (Path(proposed), Path(args.interaction[1]) / 'proposed.json', incoming / 'proposed.json')
+    dirs = {p: p.lstat() for p in (scope.parent, objects, objects / '.git', args.controls, args.controls.parent,
+                                 Path(manifest).parent, *(p.parent for p in paths))}
+    require(all(not d.is_relative_to(scope) and not scope.is_relative_to(d) for d in dirs if d != scope.parent))
+    files = {}
+
+    def guard():
+        for path, info in dirs.items():
+            require(path.resolve(strict=True) == path and path.is_dir() and os.path.samestat(info, path.lstat()))
+            require(not any(os.path.lexists(path / k) for k in ('STOP', 'PAUSE')))
+        require(not any(os.path.lexists(d / k) for d in (scope, objects / '.ozagia') for k in ('STOP', 'PAUSE')))
+        require(all(load(p) == data for p, data in files.items()))
+
+    def read(path):
+        guard()
+        require(path.resolve(strict=True) == path)
+        files[path] = load(path)
+        return parse(files[path])
+
+    guard()
+    with owner(scope.parent), capacity_slot(args.lock, scope.parent, args.controls, True):
+        guard()
+        require(not os.path.lexists(scope))
+        history = read(Path(manifest))
+        require(digest(history) == pin)
+        proposals = [read(p) for p in paths]
+        for proposal, expected in zip(proposals, (review_pin, args.interaction[4], args.web_subject[4]), strict=True):
+            sdk_tracking_ci.reviewed_input(proposal['plan'], expected, proposal['pr']['mergeCommit']['oid'])
+        refs = references(history, proposals)
+        plan = proposals[-1]['plan']
+        revision = plan['revision']
+        require(sdk_tip.observe(tip) == revision)
+        runs = plan['capture'] + '-runs.json'
+        require(digest(read(incoming / runs)) == plan['capture'])
+        require(digest(read(incoming / 'premerge.json')) == args.web_subject[3])
+        with tempfile.TemporaryDirectory(dir=scope.parent) as tmp:
+            workspace = Path(tmp) / 'delivery'
+            workspace.mkdir(mode=0o700)
+            for name in ('sdk', 'operation', 'captures'):
+                (workspace / name).mkdir(mode=0o700)
+            repo = workspace / 'sdk'
+
+            def git(*cmd):
+                guard()
+                return subprocess.check_output(['git', '-c', 'core.hooksPath=/dev/null', *cmd], cwd=repo,
+                    env=dict(PATH='/usr/bin', HOME=tmp, GIT_ALLOW_PROTOCOL='file', GIT_CONFIG_NOSYSTEM='1',
+                             GIT_CONFIG_GLOBAL=os.devnull, GIT_NO_REPLACE_OBJECTS='1'),
+                    timeout=90, stderr=subprocess.PIPE).decode().strip()
+
+            git('init', '--quiet', '--template=')
+            git('fetch', '--quiet', '--no-tags', '--no-recurse-submodules', str(objects), revision,
+                *(oid + ':' + key for key, oid in refs.items()))
+            git('switch', '--detach', revision)
+            require(git('rev-parse', 'HEAD') == revision and not git('remote') and not git('status', '--porcelain'))
+            require(not os.path.lexists(repo / '.git/objects/info/alternates') and not os.path.lexists(repo / '.ozagia'))
+            require(git('for-each-ref', '--format=%(refname) %(objectname)').splitlines() ==
+                    sorted(key + ' ' + oid for key, oid in refs.items()))
+            sdk_history_check.compare(repo, Path(manifest), pin)
+            for name in ('proposed.json', 'premerge.json', runs):
+                retain(workspace / 'captures', name, files[incoming / name], guard)
+            guard()
+            require(sdk_tip.observe(tip) == revision)
+            _publish_no_replace(workspace, scope)
+            fd = os.open(scope.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+
+
+if __name__ == '__main__':
+    import json
+    import sys
+    from . import catalog_follow, delivery_owner
+    require(len(sys.argv) > 4 and sys.argv[1] == '--initialize')
+    objects, incoming = [Path(p).absolute() for p in sys.argv[2:4]]
+    del sys.argv[1:4]
+    args = catalog_follow.arguments()
+    if not os.path.lexists(args.folder.parent):
+        initialize(args, objects, incoming)
+    else:
+        require(os.path.lexists(args.folder.parent / 'owner-transfer.json'))
+    result = delivery_owner.transfer(args, sys.argv[1:])
+    print(json.dumps(result), flush=True)
+    raise SystemExit(2 if result['status'] == 'held' else 0)
