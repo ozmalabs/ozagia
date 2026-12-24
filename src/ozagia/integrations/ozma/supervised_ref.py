@@ -36,6 +36,7 @@ def observe(
     os_runs=(),
     recover_os=False,
     native_records=None,
+    media_patch=None,
     wait_publication=False,
     route_manifest=None,
     native_fixtures=None,
@@ -334,7 +335,8 @@ def observe(
                         require(dependent['checks']['sdk_integration']['status']=='matched'
                                 and dependent['checks']['sdk_integration']['revision']==sdk_integration)
                         native=native_reconcile(source,report,first_pin,completed_pin,output,dependents[1][0],
-                                                dependents[2][0],linked,result,checkpoint)
+                                                dependents[2][0],linked,result,checkpoint,
+                                                media_patch=media_patch,controls=controls)
                         require(native['sdk']==sdk_integration)
                     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
                         native=dict(status='held',reason=type(exc).__name__,acceptance=None,dispatch_authorized=False)
@@ -439,7 +441,10 @@ if __name__ == "__main__":
                         help='stage reviewed native lifecycle and SDK authority fixtures in private storage')
     parser.add_argument('--recover-os',action='store_true',help='allow one replacement for an empty OS test inventory')
     parser.add_argument('--native-records',nargs=3,metavar=('COMPLETED_PIN','OUTPUT','SDK'))
+    parser.add_argument('--media-patch')
     args = parser.parse_args()
+    if args.media_patch and not args.native_records:
+        parser.error('--media-patch requires --native-records')
     if args.native_records and not (args.dependent_ozmaos and args.dependent_media and args.sdk_integration and args.overview_evidence):
         parser.error('--native-records requires pinned dependents and overview evidence')
     if args.recover_os and not (args.dependent_ozmaos and args.os_ci and args.sdk_integration and args.overview_evidence):
@@ -505,6 +510,7 @@ if __name__ == "__main__":
         os_runs=args.os_ci,
         recover_os=args.recover_os,
         native_records=args.native_records,
+        media_patch=args.media_patch,
         wait_publication=args.wait_publication,
         wait_capacity=args.wait_capacity,
         save_tests=args.save_tests,

@@ -120,6 +120,99 @@ def verify(plan, guard, fetch, *, prior=None):
     )
 
 
+def staged_plan(previous,stage,pr,runs):
+    """Resolve metadata for a staged head against an already reviewed workflow inventory."""
+    require(previous['repository']==REPO and previous['base_branch']=='dev/supervised-execution'
+            and previous['event']=='pull_request' and previous['workflow_id']==418823229
+            and previous['path']=='.github/workflows/ci.yml' and digest(previous['jobs'])==JOBS)
+    require(stage['published'] is False and stage['approval'] is stage['acceptance'] is None
+            and stage['dispatch_authorized'] is False and type(stage['tests']) is int and stage['tests']>0)
+    require(pr['state']=='open' and pr['draft'] is False and pr['merged'] is False
+            and type(pr['number']) is int and pr['number']>0)
+    head=stage['head']
+    require(pr['head']['repo']['full_name']==pr['base']['repo']['full_name']==REPO
+            and pr['head']['sha']==head and pr['base']['ref']==previous['base_branch']
+            and re.fullmatch('dev/[a-zA-Z0-9_.-]+',pr['head']['ref']) and pr['head']['ref']!=previous['base_branch'])
+    require(all(re.fullmatch('[a-f0-9]{40}',value) for value in (head,pr['base']['sha'],stage['tree'],stage['base'])))
+    require(runs['total_count']==1 and len(runs['workflow_runs'])==1)
+    row=runs['workflow_runs'][0]
+    require(type(row['id']) is int and row['id']>0 and type(row['run_attempt']) is int and row['run_attempt']==1
+            and row['head_sha']==head and row['head_branch']==pr['head']['ref'] and row['event']=='pull_request'
+            and row['workflow_id']==previous['workflow_id'] and row['path']==previous['path']
+            and row['repository']['full_name']==REPO and row['head_repository']['full_name']==REPO)
+    return dict(previous,revision=head,branch=pr['head']['ref'],base_revision=pr['base']['sha'],
+                pull_request=pr['number'],run_id=row['id'],attempt=1)
+
+
+def discover_staged(template,pin,checkout,report,first_pin,number,destination,controls):
+    from .sdk_self_check import pinned_report
+    from .portfolio_handoff import retain
+    from .sdk_events import owner
+    from ozagia.core.migration_delivery import original
+    from ozagia.core.consumer_intake import stamp
+    template,checkout,destination,controls=[Path(p).absolute() for p in (template,checkout,destination,controls)]
+    require(type(number) is int and number>0 and re.fullmatch('[a-f0-9]{64}',first_pin))
+    folder=destination.parent
+    source=checkout/'.git/ozagia-stage.json'
+    report=Path(report).absolute()
+    dirs=(template.parent,checkout,checkout/'.git',checkout.parent,folder,controls,controls.parent,report.parent)
+    require(destination.name.endswith('.json') and destination not in (template,source,report)
+            and not folder.is_relative_to(controls) and not folder.is_relative_to(report.parent)
+            and not folder.is_relative_to(checkout.parent))
+    identities={d:d.lstat() for d in dirs}
+    require(all(d.resolve(strict=True)==d for d in dirs))
+    require(folder!=checkout and checkout not in folder.parents and folder not in (controls,checkout.parent))
+    previous=parse(load(template))
+    stage=parse(load(source))
+    require(stage['report']==first_pin and digest(previous)==pin)
+    def stable():
+        for d,info in identities.items():
+            require(d.resolve(strict=True)==d and os.path.samestat(d.lstat(),info)
+                    and not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
+        require(folder.stat().st_uid==os.geteuid() and not folder.stat().st_mode&0o077)
+        require(parse(load(template))==previous and parse(load(source))==stage)
+        require(original(checkout,'show','-s','--format=%H %P %T','HEAD').decode().split()==
+                [stage['head'],stage['base'],stage['tree']])
+        require(not original(checkout,'remote') and original(checkout,'rev-parse','--abbrev-ref','HEAD')==b'HEAD\n')
+        require(not original(checkout,'--no-optional-locks','-c','core.fsmonitor=false','status','--porcelain','--untracked-files=all'))
+    raw,guard=pinned_report(report,first_pin,stable)
+    evidence=parse(raw)
+    proof=evidence['overview_integration']
+    transfer=evidence['overview_transfer']
+    require(proof['status']=='matched' and transfer['vacant'] is True and transfer['effects']==3
+            and transfer['transitions']==6 and transfer['revision']==proof['revision']==stage['head']
+            and transfer['tree']==proof['tree']==stage['tree'] and transfer['ledger']==stage['ledger']
+            and transfer['scope']==stage['scope'] and all(proof[k]==stage[k] for k in ('inventory','tests','base')))
+    def fetch(route):
+        guard()
+        with tempfile.TemporaryDirectory() as tmp:
+            env={k:os.environ[k] for k in ('HOME','PATH','XDG_CONFIG_HOME','GH_CONFIG_DIR','GITHUB_TOKEN','GH_TOKEN')
+                 if k in os.environ}
+            env.update(GH_PROMPT_DISABLED='1',GH_NO_UPDATE_NOTIFIER='1')
+            return parse(subprocess.check_output(['gh','api','--hostname','github.com','repos/'+REPO+'/'+route],
+                                                 cwd=tmp,env=env,timeout=45))
+    with owner(folder):
+        guard()
+        require(re.fullmatch('[a-f0-9]{40}',stage['head']))
+        route='pulls/'+str(number)
+        pr=fetch(route)
+        require(pr['number']==number)
+        runs=fetch('actions/workflows/418823229/runs?event=pull_request&per_page=2&head_sha='+stage['head'])
+        plan=staged_plan(previous,stage,pr,runs)
+        require(staged_plan(previous,stage,fetch(route),runs)==plan)
+        require(plan['base_revision']==evidence['ozagia']['base'])
+        require(original(checkout,'merge-base',plan['base_revision'],stage['base']).decode().strip()==plan['base_revision'])
+        require(not original(checkout,'diff','--name-only',plan['base_revision'],stage['head'],'--','.github/workflows'))
+        guard()
+        raw=json.dumps(plan,sort_keys=True).encode()
+        if stamp(destination) is None:
+            retain(folder,destination.name,raw,guard)
+        require(load(destination)==raw)
+        guard()
+        return dict(plan=plan,proposed_pin=digest(plan),status='review_required',approval=None,
+                    acceptance=None,dispatch_authorized=False)
+
+
 def hosted(path, pin, *, merged=None, save=False, checkpoint=None):
     path = Path(path).absolute()
     captures = {}
@@ -216,7 +309,14 @@ if __name__ == "__main__":
     parser.add_argument("pin")
     parser.add_argument("--merged", nargs=3, metavar=("RUN", "JOBS", "CAPTURE_PIN"))
     parser.add_argument("--save", action="store_true")
+    parser.add_argument('--discover-staged',nargs=6,metavar=('CHECKOUT','REPORT','FIRST_PIN','PR','DESTINATION','CONTROLS'))
     args = parser.parse_args()
+    if args.discover_staged:
+        if args.save or args.merged:
+            parser.error('discovery produces a proposal only')
+        checkout,report,first,number,destination,controls=args.discover_staged
+        print(json.dumps(discover_staged(args.plan,args.pin,checkout,report,first,int(number),destination,controls),sort_keys=True))
+        raise SystemExit(0)
     result = hosted(args.plan, args.pin, merged=args.merged, save=args.save)
     print(json.dumps(result, sort_keys=True))
     raise SystemExit(

@@ -76,6 +76,13 @@ def packet(prepared):
             candidate_with_fault_failed=[assessment["detected"]],
         )
     )
+    contract_path=storage.CONTRACT
+    guarantees=guarantees[1:4]
+    if test=='test_cursor_is_local_to_collection':
+        contract_path='spec/contracts/item-catalog-draft-1.json'
+        catalog=json.loads(pinned(contract_path,'6231de293ed2abd59595e31b76644294861037f0'))
+        guarantees=catalog['operations']['search']['guarantees']
+        require('Bind cursor to the caller, collection, snapshot and filter;' in guarantees[0])
     context = dict(
         base=base,
         commit=commit,
@@ -88,8 +95,8 @@ def packet(prepared):
         else "",
         fixture=before.split(b"    def test_", 1)[0].decode(),
         reference_model=model.split(b"\ndef exclude_members(", 1)[0].decode(),
-        contract=storage.CONTRACT,
-        guarantees=guarantees[1:4],
+        contract=contract_path,
+        guarantees=guarantees,
         tests=assessment["tests"],
         detected=assessment["detected"],
         fault_only="\n".join(
@@ -194,3 +201,54 @@ def advisory(prepared, reviewer, guard):
         acceptance=None,
         dispatch_authorized=False,
     )
+
+
+def detached_suite(prepared,packages,scratch,guard):
+    """Check the actual exported candidate with a separate read-only SDK projection."""
+    from hashlib import sha256
+    from ozagia.core import diagnostic_suite,consumer_intake
+    from .sdk_events import owner
+    repo=Path(prepared['review_checkout']['path'])
+    commit=prepared['candidate']
+    base=prepared['base']
+    tree=prepared['tree']
+    require(repo.name==commit and repo.resolve(strict=True)==repo and repo.parent==Path(scratch))
+    def current():
+        guard()
+        require(not any(os.path.lexists(d/n) for d in (repo,repo/'.ozagia',repo.parent) for n in ('STOP','PAUSE')))
+        require(not git(repo,'remote') and not os.path.lexists(repo/'.git/objects/info/alternates'))
+        require(git(repo,'show','-s','--format=%H %P %T','HEAD').decode().split()==[commit,base,tree])
+        require(git(repo,'rev-parse','--abbrev-ref','HEAD')==b'HEAD\n')
+        require(git(repo,'diff','--no-renames','--name-only','-z',base,commit)==storage.TARGET.encode()+b'\0')
+    with owner(repo),tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        current()
+        context=packet(prepared)
+        folder=Path(tmp)
+        paths={storage.MODEL:'45f537d5753855a76198470f05794911d537db40',
+               'conformance/suites/core/test_storage_query.py':'fd8d1f451a232beb7fa236c5d7d24447df524a4c',
+               'conformance/suites/core/test_storage_reference.py':'fe1f5426b7cffab5b8e40fea97d82eb0bc29e331',
+               storage.TARGET:verifier.CASES[git(repo,'rev-parse',base+':'+storage.TARGET).decode().strip()][0]}
+        for path,pin in paths.items():
+            require(git(repo,'ls-tree',commit,'--',path)==f'100644 blob {pin}\t{path}\n'.encode())
+            dest=folder/path
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_bytes(git(repo,'show',commit+':'+path))
+        for name,pin in [('__init__.py','fa44927afd547caf7547247078bcf28863d1e69caf116d258c532b3f20ffd154'),
+                         ('_impl.py','c25bc3a046528482d53bee3487b837f31dd9c05f33e8f13288c7aab320932cec')]:
+            path=Path(packages)/'rfc8785'/name
+            require(path.resolve(strict=True)==path)
+            raw=consumer_intake.load(path)
+            require(raw and sha256(raw).hexdigest()==pin)
+            dest=folder/'packages/rfc8785'/name
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_bytes(raw)
+        current()
+        result=diagnostic_suite.run_suite({n:folder/n for n in ('tools','conformance','packages')},
+                    ['test_storage_query','test_storage_reference','test_storage_supplement'],[],folder)
+        current()
+        require(not result['errors'] and not result['failures'] and not result['excluded'])
+        selected=[t for t in context['tests'] if t.startswith('test_storage_supplement.')]
+        require(result['count']==len(result['tests'])==len(selected)+13 and result['tests'][13:]==selected)
+        require(context['detected'] in selected and context['tree']==tree and context['commit']==commit)
+        return dict(candidate=commit,tree=tree,base=base,passed=result['count'],tests=result['tests'],inventory=digest(result['tests']),
+                    contract=context['contract'],approval=None,acceptance=None,dispatch_authorized=False)

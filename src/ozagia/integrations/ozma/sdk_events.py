@@ -240,6 +240,7 @@ def storage_check(root, revision, current):
         storage_isolation.SCOPE_BLOB: 15,
         storage_isolation.REUSE_BLOB: 16,
         storage_isolation.COLLECTION_BLOB: 17,
+        storage_isolation.CURSOR_BLOB: 18,
     }
     if blob in additions:
         expected[supplement] = blob
@@ -631,7 +632,7 @@ def _prepare(root, event, review_dir=None, reviewer=None, coordinator=None):
     proposal = event.get("proposal") or {}
     if proposal.get("status") == "verified":
         proposal = (
-            proposal.get('collection_check') or proposal.get('reuse_check') or proposal.get('scope_check') or proposal.get('denied_change_check') or proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get('head_check') or proposal.get("revocation_check")
+            proposal.get('cursor_check') or proposal.get('collection_check') or proposal.get('reuse_check') or proposal.get('scope_check') or proposal.get('denied_change_check') or proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get('head_check') or proposal.get("revocation_check")
             or proposal.get("effect_check")
             or proposal.get("item_check")
             or proposal.get("revision_check")
@@ -1015,6 +1016,25 @@ def git_inputs(root, *, tracking=False):
     return watched
 
 
+HANDOFF_PHASES={
+    'storage_candidate':'candidate-reconstruction', '_prepare_owned':'candidate-preparation',
+    'stage_review':'review-checkout', 'packet':'review-packet', 'candidate_checks':'dependent-checks',
+    '_compare_tracking':'tracking', 'transfer':'transfer', 'wake':'assessment', '_watch':'listener',
+}
+
+
+def failure_phase(exc):
+    """Return only a known operation name. Never serialize exception text or locals."""
+    trace=exc.__traceback__
+    phase='listener'
+    while trace is not None:
+        frame=trace.tb_frame
+        if frame.f_globals.get('__name__','').startswith('ozagia.integrations.ozma.'):
+            phase=HANDOFF_PHASES.get(frame.f_code.co_name,phase)
+        trace=trace.tb_next
+    return phase
+
+
 def watch(root, *, standby=False, handoff_barrier=False, **options):
     with _stable_listener(), owner(root, standby=standby) as checkout:
         if handoff_barrier:
@@ -1023,7 +1043,12 @@ def watch(root, *, standby=False, handoff_barrier=False, **options):
             print('SDK checkout claimed',file=sys.stderr,flush=True)
             require(select.select([sys.stdin],[],[],60)[0] and os.read(sys.stdin.fileno(),32)==b'continue\n')
             options['handoff_report']=True
-        return _watch(checkout, **options)
+        try:
+            return _watch(checkout, **options)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            if handoff_barrier:
+                print('SDK handoff phase: '+failure_phase(exc),file=sys.stderr,flush=True)
+            raise
 
 
 def _os_inventory(root, result, checkout, coordinates):

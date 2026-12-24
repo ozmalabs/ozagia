@@ -948,3 +948,39 @@ and atomically stages `DIR/ozagia` with detached HEAD and no remotes. Source
 HEAD remains unchanged. Replay checks the staged tree, clean checkout, parent,
 ref and retained report. Unexpected files or a changed checkout hold staging.
 Only the separate supervised coordinator can publish the candidate.
+
+
+Supply `--media-patch SHA256` with `--native-follow` and again with
+`--native-records` to include the five media test proposals from the
+published portfolio. The private job checks ten proposal and verification
+records, reproduces the reviewed index and compares 139 baseline tests with
+148 patched tests. The resulting fourth record remains bound to the SDK
+comparison. Missing contributor certification keeps publication held.
+
+
+After supervised publication, `supervised_ci TEMPLATE TEMPLATE_PIN
+--discover-staged CHECKOUT REPORT FIRST_PIN PR DESTINATION CONTROLS` reads
+GitHub PR metadata and the workflow run for the staged commit. It checks the
+pinned transfer report, detached checkout, source parent, tree, PR base and
+unchanged workflow files. A single first attempt can produce a create-only
+plan using the template job inventory. Review the proposed pin separately;
+discovery neither evaluates job results nor authorizes integration.
+
+
+`portfolio_handoff --detached-storage` checks the exported SDK commit after
+standby replay and before announcing completion. It projects the pinned query,
+reference and supplement modules, the model and two pinned RFC 8785 Python
+sources into an offline sandbox. The 13 query and reference identifiers and
+the supplement identifiers from the separate assessment must match exactly.
+The completion digest covers the ordered inventory. Replay reopens it without
+executing tests. For the catalog cursor addition the advisory packet includes
+the item-catalog search guarantee. Publication and acceptance remain separate.
+
+
+`portfolio_handoff --await-inventory` allows a durable listener to subscribe
+before installation of the independently pinned `--reviewed-history` directory.
+Use a private parent and install the complete directory by atomic rename.
+The listener waits up to 30 minutes without occupying the heavy slot. It checks
+scope controls, directory identities, tracking, the manifest digest and the
+paired CI inventory before initializing either checkout. A proposed pin alone
+cannot authorize this operation.
