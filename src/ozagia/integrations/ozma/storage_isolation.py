@@ -193,10 +193,48 @@ QUOTA_CASE = """
         self.assertEqual(self.store.commit('a', 'next', 'item', '1', b'z'), ('committed', '2'))
 """
 
-def quota_write(model):
+STALE_BLOB = '9071eff29ff1f9a65f773ccf7bd0db584cfc3039'
+STALE_TEST = MODULE + '.StorageSupplement.test_stale_retry_has_no_write'
+STALE_CASE = """
+    def test_stale_retry_has_no_write(self):
+        args = ('a', 'early', 'item', '1', b'y')
+        self.assertEqual(self.store.commit(*args), ('stale_revision', None))
+        self.seed()
+        # The expected revision now exists, but the first rejection is terminal.
+        try:
+            self.assertEqual(self.store.commit(*args), ('stale_revision', None))
+        except Refused as exc:
+            self.fail(f'stale replay refused: {exc}')
+        self.assertEqual(self.store.page('a', None), ((('item', '1'),), None))
+        self.assertEqual(self.store.commit('a', 'next', 'item', '1', b'y'), ('committed', '2'))
+"""
+
+def rejection_write(model, status):
+    require(status in ('quota', 'stale_revision'))
     anchor = b'            return outcome\n'
     require(model.count(anchor) == 1)
-    return model.replace(anchor, b"            if outcome[0] == 'quota':\n                self.heads[item] = 'unexpected'\n" + anchor)
+    condition = f"outcome[0] == '{status}'"
+    if status == 'stale_revision':
+        condition += ' and expected == self.heads.get(item)'
+    return model.replace(anchor, f"            if {condition}:\n                self.heads[item] = 'unexpected'\n".encode() + anchor)
+
+def quota_write(model):
+    return rejection_write(model, 'quota')
+
+def rejection_scan(operation, baseline, probe):
+    """Choose only a terminal disposition whose replay fault escaped the suite."""
+    import re
+    matches = re.findall(r'persist (\w+) or (\w+) as terminal rejection receipts', '\n'.join(operation['guarantees']))
+    require(matches == [('stale_revision', 'quota')] and operation['repeatSafe'] is True)
+    hits = {}
+    for status in matches[0]:
+        require(status in operation['failures'])
+        row = probe(status)
+        require(row['tests'] == baseline and not row['errors'] and not row['excluded']
+                and row['failures'] == len(row['failed_tests']) and set(row['failed_tests']) <= set(baseline))
+        hits[status] = row['failed_tests']
+    pending = [status for status, detected in hits.items() if not detected]
+    return dict(scope=MODULE, contract=CONTRACT_BLOB, detected=hits, pending=pending, selected=pending[0] if pending else None)
 
 HEAD_TEST = MODULE + ".StorageSupplement.test_retry_preserves_newer_head"
 HEAD_CASE = """
@@ -294,7 +332,7 @@ def effect_control(model):
     )
 
 
-def retry_proposal(root, revision, current, storage, folder, original, model):
+def retry_proposal(root, revision, current, storage, folder, original, model, *, rejection=None):
     revision_field = storage["files"][TARGET] == MEDIA_BLOB
     test, addition, kind = (
         (REVISION_TEST, REVISION_CASE, "retry-expected-revision")
@@ -302,7 +340,11 @@ def retry_proposal(root, revision, current, storage, folder, original, model):
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
     extending = storage["files"][TARGET] == ITEM_BLOB
-    if storage["files"][TARGET] == HEAD_BLOB:
+    if storage['files'][TARGET] == QUOTA_BLOB:
+        require(rejection == 'stale_revision')
+        test, addition, kind = STALE_TEST, STALE_CASE, 'stale-retry-no-write'
+        changed = rejection_write(model, rejection)
+    elif storage["files"][TARGET] == HEAD_BLOB:
         test, addition, kind = QUOTA_TEST, QUOTA_CASE, 'quota-retry-no-write'
         changed = quota_write(model)
     elif storage["files"][TARGET] == REVOCATION_BLOB:
@@ -423,6 +465,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         REVOCATION_BLOB: ("revocation_check", REVOCATION_TEST),
         HEAD_BLOB: ("head_check", HEAD_TEST),
         QUOTA_BLOB: ('quota_check', QUOTA_TEST),
+        STALE_BLOB: ('stale_check', STALE_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -565,6 +608,7 @@ def propose(root, revision, current, storage):
             REVOCATION_BLOB,
             HEAD_BLOB,
             QUOTA_BLOB,
+            STALE_BLOB,
         ):
             require(
                 control["failed_tests"] == [TEST]
@@ -580,6 +624,7 @@ def propose(root, revision, current, storage):
                 REVOCATION_BLOB,
                 HEAD_BLOB,
                 QUOTA_BLOB,
+                STALE_BLOB,
             ):
                 changed = retry_control(model)
                 result = run(True)
@@ -598,6 +643,7 @@ def propose(root, revision, current, storage):
                     REVOCATION_BLOB,
                     HEAD_BLOB,
                     QUOTA_BLOB,
+                    STALE_BLOB,
                 ):
                     changed = retry_control(model, True)
                     result = run(True)
@@ -611,19 +657,20 @@ def propose(root, revision, current, storage):
                         REVOCATION_BLOB,
                         HEAD_BLOB,
                         QUOTA_BLOB,
+                        STALE_BLOB,
                     ):
                         require(
                             scan["status"] == "observed" and scan["detected"]["item"] == [ITEM_TEST]
                         )
                         extra["item_check"] = dict(followup, detected=[ITEM_TEST])
-                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB):
+                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB, STALE_BLOB):
                             changed = effect_control(model)
                             result = run(True)
                             require(
                                 result["failed_tests"] == [ITEM_TEST] and result["failures"] == 1
                             )
                             extra["effect_check"] = dict(followup, detected=[ITEM_TEST])
-                            if storage["files"][TARGET] in (REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB):
+                            if storage["files"][TARGET] in (REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB, STALE_BLOB):
                                 changed = revoked_retry(model)
                                 result = run(True)
                                 require(
@@ -633,7 +680,7 @@ def propose(root, revision, current, storage):
                                 extra["revocation_check"] = dict(
                                     followup, detected=[REVOCATION_TEST]
                                 )
-                                if storage["files"][TARGET] in (HEAD_BLOB, QUOTA_BLOB):
+                                if storage["files"][TARGET] in (HEAD_BLOB, QUOTA_BLOB, STALE_BLOB):
                                     changed = restore_old_head(model)
                                     result = run(True)
                                     require(
@@ -641,11 +688,25 @@ def propose(root, revision, current, storage):
                                         and result["failures"] == 1
                                     )
                                     extra["head_check"] = dict(followup, detected=[HEAD_TEST])
-                                    if storage['files'][TARGET] == QUOTA_BLOB:
-                                        changed = quota_write(model)
-                                        result = run(True)
-                                        require(result['failed_tests'] == [QUOTA_TEST] and result['failures'] == 1)
+                                    if storage['files'][TARGET] in (QUOTA_BLOB, STALE_BLOB):
+                                        def probe(status):
+                                            nonlocal changed
+                                            changed = rejection_write(model, status)
+                                            return run(True)
+
+                                        operation = json.loads(git(root, 'show', revision + ':' + CONTRACT))['operations']['commit']
+                                        terminal = rejection_scan(operation, baseline['tests'], probe)
+                                        extra['rejection_scan'] = terminal
+                                        require(terminal['detected']['quota'] == [QUOTA_TEST])
                                         extra['quota_check'] = dict(followup, detected=[QUOTA_TEST])
+                                        if terminal['selected']:
+                                            extra['stale_check'] = retry_proposal(
+                                                root, revision, current, storage, folder, original, model,
+                                                rejection=terminal['selected'],
+                                            )
+                                        else:
+                                            require(terminal['detected']['stale_revision'] == [STALE_TEST])
+                                            extra['stale_check'] = dict(followup, detected=[STALE_TEST])
                                     else:
                                         extra['quota_check'] = retry_proposal(
                                             root, revision, current, storage, folder, original, model

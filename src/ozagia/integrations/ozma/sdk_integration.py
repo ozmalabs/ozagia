@@ -51,13 +51,17 @@ def storage_candidate(root, parent):
             REVOCATION_CASE,
             HEAD_CASE,
             QUOTA_CASE,
+            STALE_CASE,
         )
 
         previous = git(root, "show", parent + ":" + path)
         revoked = (
             text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE + EFFECT_CASE + REVOCATION_CASE
         )
-        if previous == (revoked + HEAD_CASE).encode():
+        if previous == (revoked + HEAD_CASE + QUOTA_CASE).encode():
+            text = revoked + HEAD_CASE + QUOTA_CASE
+            addition = STALE_CASE
+        elif previous == (revoked + HEAD_CASE).encode():
             text = revoked + HEAD_CASE
             addition = QUOTA_CASE
         elif previous == revoked.encode():
@@ -369,7 +373,7 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     proposal = event["proposal"]
     if proposal["status"] == "verified":
         proposal = (
-            proposal.get('quota_check') or proposal.get("head_check")
+            proposal.get('stale_check') or proposal.get('quota_check') or proposal.get("head_check")
             or proposal.get("revocation_check")
             or proposal.get("effect_check")
             or proposal.get("item_check")
@@ -629,7 +633,7 @@ def rehearse(root, *, review=None, check_owner=None):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
                         proposed = (
-                            proposed.get('quota_check') or proposed.get("head_check")
+                            proposed.get('stale_check') or proposed.get('quota_check') or proposed.get("head_check")
                             or proposed.get("revocation_check")
                             or proposed.get("effect_check")
                             or proposed.get("item_check")
