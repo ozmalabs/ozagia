@@ -173,3 +173,58 @@ def test_completed_review_retains_one_claim_while_capacity_is_free(tmp_path,monk
     with pytest.raises(PermissionError):
         handoff.run(args)
     assert claims==['claimed','released'] and probe(args.sdk)==probe(args.lock)==0
+
+
+@pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
+@pytest.mark.parametrize('mode',['compare','next','occupied','pause','wrong_tip','wrong_remote','outside','busy'])
+def test_create_private_checkouts(tmp_path,mode):
+    import subprocess
+    from ozagia.integrations.ozma import sdk_events
+    source=tmp_path/'ozma-sdk'
+    controls=tmp_path/'projects'/'worker'/'coord'/'controls'
+    controls.mkdir(parents=True)
+    source.mkdir()
+    def git(repo,*args):
+        return subprocess.check_output(['git','-C',repo,'-c','user.name=Test','-c','user.email=test@localhost',
+                                        '-c','core.hooksPath=/dev/null',*args]).decode().strip()
+    git(source,'init','--template=','-b','main')
+    git(source,'commit','--allow-empty','-m','base')
+    base=git(source,'rev-parse','HEAD')
+    git(source,'commit','--allow-empty','-m','next')
+    rev=git(source,'rev-parse','HEAD')
+    url='https://github.com/ozmalabs/ozma-sdk.git'
+    git(source,'remote','add','origin','invalid' if mode=='wrong_remote' else url)
+    git(source,'update-ref','refs/remotes/origin/main',base if mode=='wrong_tip' else rev)
+    profile=dict(schema='org.ozagia.sdk-ci-review/1',revision=rev,capture='c'*64,
+                 runs={name:i for i,name in enumerate(event.ci.ROLE_RUNS,1)})
+    parent=tmp_path/'private'
+    parent.mkdir(mode=0o700)
+    args=SimpleNamespace(plan=tmp_path/'plan',lock=tmp_path/'lock',pin=digest(profile),review=parent,
+                         sdk=parent/'sdk',coordinator=parent/'coordinator',output=parent/'results',
+                         capture_dir=parent/'incoming',bundle=parent/'bundle',prepare_next=mode=='next')
+    args.plan.write_text(json.dumps(profile))
+    args.lock.touch()
+    if mode=='occupied':
+        (parent/'prior').touch()
+    if mode=='pause':
+        (controls/'PAUSE').touch()
+    if mode=='outside':
+        args.output=tmp_path/'outside'
+    if mode=='busy':
+        with sdk_events.owner(parent),pytest.raises(ValueError):
+            event.initialize(args,controls)
+    elif mode in ('compare','next'):
+        event.initialize(args,controls)
+        with pytest.raises(PermissionError):
+            event.initialize(args,controls)
+        for repo in (args.sdk,args.coordinator):
+            assert git(repo,'rev-parse','HEAD')==(rev if mode=='next' else base)
+            assert git(repo,'rev-parse','refs/remotes/portfolio/main')==rev
+            assert git(repo,'remote')==('origin' if repo==args.sdk else '')
+            assert not (repo/'.git/objects/info/alternates').exists()
+        assert git(source,'rev-parse','HEAD')==rev
+        return
+    else:
+        with pytest.raises(PermissionError):
+            event.initialize(args,controls)
+    assert not args.sdk.exists() and not args.output.exists()
