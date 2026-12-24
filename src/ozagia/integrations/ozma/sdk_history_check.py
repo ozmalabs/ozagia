@@ -208,6 +208,130 @@ def extend(root, manifest, pin, proposed, review_pin, branch, destination, guard
     return result
 
 
+def deliver(root,manifest,pin,controls,reservation,completed_pin):
+    """Relay an independently pinned paired delivery to its exact private candidate."""
+    from hashlib import sha256
+    from .portfolio_handoff import retain
+    from .sdk_events import owner
+
+    folder=Path(reservation).absolute()
+    inbox=folder/'inbox'
+    work=folder/'work'
+    results=work/'results'
+    manifest=Path(manifest).absolute()
+    controls=Path(controls).absolute()
+    directories=(folder,inbox,work,results,folder/'operations',work/'sdk',controls,controls.parent,
+                 manifest.parent,Path(root).absolute())
+    ids={d:d.lstat() for d in directories}
+    def guard():
+        for d,info in ids.items():
+            require(d.resolve(strict=True)==d and d.is_dir() and os.path.samestat(info,d.lstat()))
+            require(not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
+        for d in (folder,inbox,work,folder/'operations'):
+            require(d.stat().st_uid==os.geteuid() and not d.stat().st_mode&0o077)
+    guard()
+    with owner(inbox):
+        report=compare(root,manifest,pin)
+        last=report['deliveries'][-1]
+        head=last['head']
+        require(re.fullmatch('[0-9a-f]{40}',head) and last['branch_checks']['revision']==head)
+        data=inputs.parse(inputs.load(manifest))
+        require(digest(data)==pin and data['schema']=='org.ozagia.sdk-storage-history/2')
+        review=data['rows'][-1]['review_pin']
+        prefix=manifest.parent/('sdk-'+last['ci']['revision'][:8])
+        plan=prefix.with_name(prefix.name+'-review.json')
+        runs=prefix.with_name(prefix.name+'-ci.json')
+        raw=inputs.load(plan)
+        require(digest(inputs.parse(raw))==review)
+        notice=json.dumps(dict(candidate=head,pin=review),sort_keys=True).encode()
+        def check():
+            guard()
+            payload=inputs.load(results/'comparison.json')
+            require(sha256(payload).hexdigest()==completed_pin)
+            summary=inputs.parse(payload)
+            require(summary['status']=='review_required' and summary['candidate']==head
+                    and summary['sdk'] is None and summary['sdk_capture'] is None)
+            from .sdk_self_check import pinned_report
+            first,stable=pinned_report(results/'first.json',summary['first_pin'],guard)
+            prepared=inputs.parse(first)['prepared']
+            require((prepared['candidate'],prepared['base'],prepared['tree'])==(head,last['base'],last['tree']))
+            require(inputs.load(plan)==raw and digest(inputs.parse(inputs.load(manifest)))==pin)
+            live=ci.reconcile(controls,runs,plan_path=plan,pin=review)
+            require(live['verified'] is True and live['review_digest']==review
+                    and all(live[k]==v for k,v in last['ci'].items()))
+            stable()
+            guard()
+        check()
+        target=inbox/(head+'.plan.json')
+        marker=inbox/(head+'.review.json')
+        reused=os.path.lexists(marker)
+        if not os.path.lexists(target):
+            require(not reused)
+            retain(inbox,target.name,raw,check)
+        def ready():
+            check()
+            require(inputs.load(target)==raw)
+        ready()
+        if not reused:
+            retain(inbox,marker.name,notice,ready)
+        require(inputs.parse(inputs.load(marker))==inputs.parse(notice))
+        ready()
+        return dict(candidate=head,review=review,reused=reused,revision=last['ci']['revision'],
+                    approval=None,acceptance=None,dispatch_authorized=False)
+
+
+def await_history(root,manifest,pin,controls,reservation,completed_pin,lock,*,timeout=1800):
+    """A separately reviewed history may arrive after the private supervisor parks."""
+    import select
+    import subprocess
+    import time
+    from .sdk_premerge import capacity_slot
+
+    manifest,controls,folder,lock=[Path(p).absolute() for p in (manifest,controls,reservation,lock)]
+    require(manifest.name=='history.json' and re.fullmatch('[0-9a-f]{64}',pin)
+            and re.fullmatch('[0-9a-f]{64}',completed_pin))
+    parent=manifest.parent.parent
+    dirs={parent,controls,controls.parent,folder,folder/'inbox',folder/'operations',folder/'work',
+          folder/'work/results',folder/'work/sdk',Path(root).absolute()}
+    ids={d:d.lstat() for d in dirs}
+    deadline=time.monotonic()+timeout
+    capacity_id=lock.lstat()
+    def guard():
+        for d,info in ids.items():
+            require(d.resolve(strict=True)==d and d.is_dir() and os.path.samestat(info,d.lstat()))
+            require(not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
+        require(parent.stat().st_uid==os.geteuid() and not parent.stat().st_mode&0o077)
+        require(lock.resolve(strict=True)==lock and os.path.samestat(capacity_id,lock.lstat()))
+    guard()
+    with subprocess.Popen(['setpriv','--pdeathsig','TERM','--','inotifywait','-m','-e',
+                           'create,moved_to,move_self,delete_self,attrib,delete,moved_from','--format','%e','--',*dirs],
+                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0,
+                          env={'PATH':'/usr/bin','LC_ALL':'C'}) as monitor:
+        try:
+            for _ in range(2):
+                require(select.select([monitor.stderr],[],[],10)[0])
+                line=monitor.stderr.readline()
+            require(line.strip()==b'Watches established.')
+            while True:
+                guard()
+                if time.monotonic()>=deadline:
+                    raise TimeoutError('reviewed history unavailable')
+                if os.path.lexists(manifest.parent):
+                    break
+                if not select.select([monitor.stdout],[],[],max(0,deadline-time.monotonic()))[0]:
+                    guard()
+                    raise TimeoutError('reviewed history unavailable')
+                require(monitor.stdout.readline())
+        finally:
+            monitor.terminate()
+    ids[manifest.parent]=manifest.parent.lstat()
+    guard()
+    with capacity_slot(lock,folder/'inbox',controls,True) as info:
+        guard()
+        require(os.path.samestat(capacity_id,info))
+        return deliver(root,manifest,pin,controls,folder,completed_pin)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
@@ -215,8 +339,19 @@ if __name__ == "__main__":
     parser.add_argument("pin")
     parser.add_argument('--extend',nargs=4,metavar=('PROPOSED','REVIEW_PIN','BRANCH_CAPTURE','DESTINATION'))
     parser.add_argument('--controls',type=Path)
+    parser.add_argument('--deliver',nargs=2,metavar=('RESERVATION','COMPLETED_PIN'))
+    parser.add_argument('--await-history',type=Path,metavar='CAPACITY_LOCK')
     args = parser.parse_args()
-    if args.extend:
+    if args.await_history and not args.deliver:
+        parser.error('--await-history requires --deliver')
+    if args.deliver:
+        if args.extend or not args.controls:
+            parser.error('--deliver requires --controls and a separately pinned existing history')
+        if args.await_history:
+            result=await_history(args.checkout,args.manifest,args.pin,args.controls,*args.deliver,args.await_history)
+        else:
+            result=deliver(args.checkout,args.manifest,args.pin,args.controls,*args.deliver)
+    elif args.extend:
         if not args.controls:
             parser.error('--extend requires --controls')
         controls=args.controls.absolute()

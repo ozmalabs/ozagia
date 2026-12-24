@@ -877,3 +877,22 @@ under the host capacity lock. Supply the independently checked push plan
 pin, original branch capture and merged `sdk_premerge` report. The command
 checks the old and extended histories and publishes a new directory without
 overwriting any destination. It never advances a Git ref or grants approval.
+
+
+To relay a separately reviewed successor to a private supervisor, use the
+same command with the **new** manifest and independently supplied digest,
+`--controls STATE --deliver RESERVATION COMPLETED_PIN` in place of `--extend`.
+The reservation contains `work`, `operations` and `inbox`. Pin the original
+private comparison before publication. The relay compares the reviewed PR
+head, parent and tree with that comparison, reopens live tracking and publishes
+the plan followed by a create-only review notice. An identical restart can
+finish a partial delivery or confirm an existing notice. Delivery supplies
+technical evidence only. The recipient checks integration separately.
+
+
+With `--deliver`, add `--await-history CAPACITY_LOCK` to subscribe before
+another process atomically installs the independently pinned history. The
+parent of the new directory must already exist and be private. This mode
+acquires capacity internally after publication. It waits up to 30 minutes
+for publication, then up to five minutes for capacity. Never wrap this
+mode in an outer capacity lock.

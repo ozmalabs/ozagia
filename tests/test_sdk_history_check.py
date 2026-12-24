@@ -148,3 +148,106 @@ def test_create_only_paired_extension(tmp_path,monkeypatch,fault):
         with pytest.raises((ValueError,PermissionError)):
             run()
         assert not (dest/'history.json').exists()
+
+
+@pytest.mark.parametrize('fault',['ok','partial','wrong_plan','wrong_notice','pause','base','tree','head','pin','tracking','held'])
+def test_relay_only_matching_review(tmp_path,monkeypatch,fault):
+    from hashlib import sha256
+    folder=tmp_path/'reservation'
+    inbox=folder/'inbox'
+    state=tmp_path/'controls'
+    results=folder/'work/results'
+    for d in (folder,inbox,state,folder/'operations',folder/'work',folder/'work/sdk',results):
+        d.mkdir(mode=0o700)
+    head='a'*40
+    revision='b'*40
+    plan=tmp_path/'sdk-bbbbbbbb-review.json'
+    plan.write_bytes(b'{}')
+    review=history.digest({})
+    data=dict(schema='org.ozagia.sdk-storage-history/2',rows=[dict(review_pin=review)])
+    manifest=tmp_path/'history.json'
+    manifest.write_text(json.dumps(data))
+    ci=dict(verified=True,revision=revision)
+    last=dict(head=head,tree='tree',base='base',ci=ci,branch_checks=dict(revision=head))
+    monkeypatch.setattr(history,'compare',lambda *args:dict(deliveries=[last]))
+    monkeypatch.setattr(history.ci,'reconcile',lambda *a,**kw:dict(ci,review_digest=review,
+        verified=fault!='held',revision='other' if fault=='tracking' else revision))
+    first=results/'first.json'
+    first.write_text(json.dumps(dict(padding=' '*(1024*1024),prepared=dict(candidate=head,base='x' if fault=='base' else 'base',
+                                                   tree='x' if fault=='tree' else 'tree'))))
+    summary=results/'comparison.json'
+    summary.write_text(json.dumps(dict(status='review_required',candidate='x' if fault=='head' else head,
+                     sdk=None,sdk_capture=None,first_pin=sha256(first.read_bytes()).hexdigest())))
+    target=inbox/(head+'.plan.json')
+    notice=inbox/(head+'.review.json')
+    if fault in ('partial','wrong_plan','wrong_notice'):
+        target.write_bytes(b'[]' if fault=='wrong_plan' else b'{}')
+    if fault=='wrong_notice':
+        notice.write_bytes(b'{}')
+    if fault=='pause':
+        (state/'PAUSE').touch()
+    def run():
+        return history.deliver(tmp_path,manifest,history.digest(data),state,folder,
+                               'bad' if fault=='pin' else sha256(summary.read_bytes()).hexdigest())
+    if fault in ('ok','partial'):
+        assert run()['reused'] is False and target.read_bytes()==plan.read_bytes()
+        stamp=notice.stat().st_mtime_ns
+        assert json.loads(notice.read_bytes())==dict(candidate=head,pin=review)
+        assert run()['reused'] is True and notice.stat().st_mtime_ns==stamp
+    else:
+        with pytest.raises(PermissionError):
+            run()
+        assert not notice.exists() or notice.read_bytes()==b'{}'
+
+
+@pytest.mark.parametrize('fault',['present','publish','timeout','pause','replace','lock'])
+def test_wait_for_atomic_paired_history(tmp_path,monkeypatch,fault):
+    import shutil
+    import subprocess
+    import fcntl
+    if not shutil.which('setpriv') or not shutil.which('inotifywait'):
+        pytest.skip('Linux watcher tools')
+    tmp_path.chmod(0o700)
+    folder=tmp_path/'private'
+    controls=tmp_path/'controls'
+    lock=tmp_path/'lock'
+    lock.touch()
+    manifest=tmp_path/'paired/history.json'
+    for d in (folder,folder/'inbox',folder/'operations',folder/'work',folder/'work/results',folder/'work/sdk',controls):
+        d.mkdir()
+    staged=tmp_path/'staging'
+    staged.mkdir()
+    (staged/'history.json').write_text('{}')
+    if fault=='present':
+        staged.rename(manifest.parent)
+    native=subprocess.Popen
+    def launch(cmd,**kw):
+        proc=native(cmd,**kw)
+        if 'inotifywait' in cmd and tmp_path in cmd:
+            with lock.open('rb') as stream:
+                fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if fault=='pause':
+                (controls/'PAUSE').touch()
+            elif fault=='replace':
+                controls.rename(tmp_path/'old')
+                controls.mkdir()
+            elif fault=='lock':
+                lock.rename(tmp_path/'old')
+                lock.touch()
+            elif fault=='publish':
+                staged.rename(manifest.parent)
+        return proc
+    def deliver(*args):
+        with lock.open('rb') as stream,pytest.raises(BlockingIOError):
+            fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return args[1].read_text()
+    monkeypatch.setattr(subprocess,'Popen',launch)
+    monkeypatch.setattr(history,'deliver',deliver)
+    def run():
+        return history.await_history(tmp_path,manifest,'a'*64,controls,folder,'b'*64,lock,
+                                     timeout=.2 if fault=='timeout' else 5)
+    if fault in ('publish','present'):
+        assert run()=='{}'
+    else:
+        with pytest.raises(TimeoutError if fault=='timeout' else PermissionError):
+            run()
