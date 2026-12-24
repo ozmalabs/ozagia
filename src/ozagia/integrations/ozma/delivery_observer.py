@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from hashlib import sha256
 
 from ozagia.core import bootstrap_review
 from ozagia.core.consumer_intake import load, parse, stamp
@@ -26,6 +27,13 @@ def bind(packet, plan, pin):
     require(packet['publication_authorized'] is packet['dispatch_authorized'] is packet['live_handover'] is False
             and packet['approval'] is packet['acceptance'] is None)
     return {name + '_pin': packet[name + '_pin'] for name in ('request', 'result', 'suite', 'products')}
+
+
+def selected_route(raw, pin, route):
+    require(sha256(raw).hexdigest() == pin)
+    if any(t['nodeid'] == 'tests/test_harness_native.py::test_bootstrap_b4_mr1_cli' for t in parse(raw)['tests']):
+        return route
+    return None
 
 
 def observe(scope, controls, lock, folder, plan, plan_pin, review_pin):
@@ -57,6 +65,10 @@ def observe(scope, controls, lock, folder, plan, plan_pin, review_pin):
         route = controls.parent / 'ozagia-round-runtime/rust/noncore/route-policy/Cargo.toml'
         require(inputs['route'] == str(route) and route.resolve(strict=True) == route)
         fixed[route] = stamp(route)
+        suite = scope / 'operation/maintenance/suite' / (pins['suite_pin'] + '-tests.json')
+        fixed[suite] = stamp(suite)
+        guard()
+        route = selected_route(load(suite), pins['suite_pin'], route)
 
         def reopen():
             guard()

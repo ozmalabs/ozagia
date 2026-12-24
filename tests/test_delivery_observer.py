@@ -50,7 +50,12 @@ def test_resume_observer_without_reissuing_capture(tmp_path, monkeypatch):
     route.touch()
     request = dict(route=str(route))
     (scope / 'operation/request.json').write_text(json.dumps(request))
-    monkeypatch.setattr(observer, 'bind', lambda *args: dict(request_pin=digest(request)))
+    suite = scope / 'operation/maintenance/suite'
+    suite.mkdir(parents=True)
+    raw = b'{"tests":[{"nodeid":"other"}]}'
+    pin = observer.sha256(raw).hexdigest()
+    (suite / (pin + '-tests.json')).write_bytes(raw)
+    monkeypatch.setattr(observer, 'bind', lambda *args: dict(request_pin=digest(request), suite_pin=pin))
     monkeypatch.setattr(observer.delivery_review, 'proposal', lambda *args, **kwargs: packet)
     monkeypatch.setattr(observer.catalog_observer, 'observe', resume)
     monkeypatch.setattr(observer.bootstrap_review, 'read_pair', lambda controls: ({}, None))
@@ -64,3 +69,13 @@ def test_resume_observer_without_reissuing_capture(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         observer.observe(*args)
     assert len(calls) == 4
+
+
+def test_route_bound_to_selected_cli_test():
+    from ozagia.integrations.ozma.delivery_observer import selected_route, sha256
+    raw = b'{"tests":[{"nodeid":"tests/test_harness_native.py::test_bootstrap_b4_mr1_cli"}]}'
+    assert selected_route(raw, sha256(raw).hexdigest(), 'manifest') == 'manifest'
+    other = raw.replace(b'cli', b'other')
+    assert selected_route(other, sha256(other).hexdigest(), 'manifest') is None
+    with pytest.raises(PermissionError):
+        selected_route(other, sha256(raw).hexdigest(), 'manifest')
