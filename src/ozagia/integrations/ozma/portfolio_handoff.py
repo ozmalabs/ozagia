@@ -165,6 +165,51 @@ def reconcile(args,root,controls,folder,summary,guard):
                 approval=None,acceptance=None,live_handover=False,dispatch_authorized=False)
 
 
+def wait_review(directory, candidate, guard, *, watch=(), timeout=3600):
+    """Only a separate, configured review directory can supply the next review."""
+    import time
+    import re
+    from ozagia.core.consumer_intake import stamp
+    require(re.fullmatch('[a-f0-9]{40}', candidate))
+    directory=Path(directory).absolute()
+    info=directory.lstat()
+    target=directory/(candidate+'.review.json')
+    deadline=time.monotonic()+timeout
+
+    def current():
+        guard()
+        require(time.monotonic()<deadline and directory.resolve(strict=True)==directory and directory.is_dir())
+        now=directory.lstat()
+        require(os.path.samestat(now,info) and now.st_uid==os.geteuid() and not now.st_mode&0o077)
+        require(not any(os.path.lexists(directory/n) for n in ('STOP','PAUSE')))
+
+    current()
+    with subprocess.Popen(['setpriv','--pdeathsig','TERM','--','inotifywait','-m','-e',
+                           'create,moved_to,delete_self,move_self,attrib','--format','%e','--',str(directory),*map(str,watch)],
+                          stdout=subprocess.PIPE,stderr=subprocess.PIPE,bufsize=0,env={'PATH':'/usr/bin','LC_ALL':'C'}) as monitor:
+        try:
+            for _ in range(2):
+                require(select.select([monitor.stderr],[],[],10)[0])
+                line=monitor.stderr.readline()
+            require(line.strip()==b'Watches established.')
+            while True:
+                current()
+                before=stamp(target)
+                if before is not None:
+                    receipt=parse(load(target))
+                    require(set(receipt)=={'candidate','pin'} and receipt['candidate']==candidate
+                            and re.fullmatch('[a-f0-9]{64}',receipt['pin']))
+                    plan=directory/(candidate+'.plan.json')
+                    require(overview_transfer.digest(parse(load(plan)))==receipt['pin'] and before==stamp(target))
+                    current()
+                    return plan,receipt['pin']
+                remaining=deadline-time.monotonic()
+                require(remaining>0 and select.select([monitor.stdout],[],[],remaining)[0])
+                require(monitor.stdout.readline())
+        finally:
+            monitor.terminate()
+
+
 def run(args):
     require(sys.flags.isolated and sys.flags.dont_write_bytecode)
     root,controls,folder=[Path(p).absolute() for p in (args.sdk,args.state,args.output)]
@@ -178,6 +223,14 @@ def run(args):
          '--overview-bundle',args.bundle,'--verify-overview-bundle','--overview-transfer',str(controls),
          ]
     require(not args.reconcile_sdk or (args.prepare_next and args.completed_pin))
+    require(not args.follow_review or (args.prepare_next and not args.reconcile_sdk))
+    if args.follow_review:
+        directory=Path(args.follow_review).absolute()
+        require(args.capture_dir and directory.resolve(strict=True)==directory)
+        for peer in (folder,root,Path(args.capture_dir).absolute(),Path(args.coordinator).absolute(),Path(args.bundle).absolute()):
+            require(directory!=peer and peer not in directory.parents and directory not in peer.parents)
+        identity=directory.lstat()
+        require(directory.is_dir() and not identity.st_mode&0o077 and identity.st_uid==os.geteuid())
     if args.prepare_next:
         require(args.capture_dir)
     else:
@@ -186,6 +239,36 @@ def run(args):
     if args.route:
         cmd+=['--overview-route-manifest',args.route]
     key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
+    def follow(summary,pin,guard):
+        from .sdk_premerge import capacity_slot
+        from ozagia.core.consumer_intake import stamp
+        args.completed_pin=pin
+        locked={}
+        def check():
+            guard()
+            now=directory.lstat()
+            require(directory.resolve(strict=True)==directory and os.path.samestat(now,identity)
+                    and now.st_uid==os.geteuid() and not now.st_mode&0o077)
+            require(all(stamp(path)==prior for path,prior in locked.items()))
+            require(not any(os.path.lexists(d/n) for d in (directory,controls.parent,root/'.ozagia') for n in ('STOP','PAUSE')))
+        check()
+        print(json.dumps(dict(summary,completed_pin=pin),sort_keys=True),flush=True)
+        args.reconcile_sdk=wait_review(directory,summary['candidate'],check,watch=(controls,controls.parent,root,root/'.ozagia',folder))
+        plan,review_pin=args.reconcile_sdk
+        receipt=directory/(summary['candidate']+'.review.json')
+        locked.update({p:stamp(p) for p in (plan,receipt)})
+        require(parse(load(receipt))==dict(candidate=summary['candidate'],pin=review_pin))
+        require(overview_transfer.digest(parse(load(plan)))==review_pin)
+        check()
+        lock=Path(args.lock).absolute()
+        with capacity_slot(lock,folder,controls,True) as info:
+            check()
+            require(os.path.samestat(lock.lstat(),info))
+            saved=completed(args,root,controls,folder,pin)
+            result=reconcile(args,root,controls,folder,saved,check)
+            check()
+            return result
+
     with owner(folder):
         if args.completed_pin is not None:
             from .sdk_premerge import capacity_slot
@@ -197,7 +280,10 @@ def run(args):
                 summary=completed(args,root,controls,folder,args.completed_pin)
                 if args.reconcile_sdk:
                     return reconcile(args,root,controls,folder,summary,guard)
-                return summary
+            if args.follow_review:
+                with owner(root):
+                    return follow(summary,args.completed_pin,guard)
+            return summary
         require(key and (not args.capture_merged or args.capture_dir))
         guard=reserve(folder,controls,root)
         wake=None
@@ -259,7 +345,9 @@ def run(args):
                 result['wake_sha256']=sha256(expected).hexdigest()
             result.update(first_pid=first.pid,standby_pid=second.pid,first_pin=pin,replay_pin=again,
                           unchanged_files=len(before),evidence_digest=overview_transfer.digest(before))
-            retain(folder,'comparison.json',json.dumps(result,sort_keys=True).encode(),guard)
+            completed_pin=retain(folder,'comparison.json',json.dumps(result,sort_keys=True).encode(),guard)
+            if args.follow_review:
+                return follow(result,completed_pin,guard)
             return result
 
 
@@ -270,6 +358,7 @@ if __name__=='__main__':
     for name in ('revision','base','pin'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--follow-review',help='wait up to one hour for a separately supplied successor review')
     parser.add_argument('--reconcile-sdk',nargs=2,metavar=('MERGE_PLAN','MERGE_PIN'))
     parser.add_argument('--prepare-next',action='store_true',help='use the captured revision as the base for a new private candidate')
     parser.add_argument('--capture-dir',help='wait for the reviewed SDK run array before starting the handoff')

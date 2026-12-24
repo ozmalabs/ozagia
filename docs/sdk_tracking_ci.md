@@ -787,3 +787,17 @@ checks the sole changed path, parent, tree, private assessment and coordinator
 ref, then rechecks the original file hashes. It returns a separate comparison
 on stdout. The original `review_required` record remains intact. A held
 comparison supplies no approval and never launches the writer again.
+
+
+With `--prepare-next --follow-review DIRECTORY`, the supervisor reports the
+private candidate and its completed pin and retains checkout ownership for
+up to one hour without holding shared capacity. Use a separate trusted,
+private coordinator directory. After supervised publication and independent
+verification, the coordinator writes `CANDIDATE.plan.json` with the reviewed
+push plan and atomically installs `CANDIDATE.review.json` containing exactly
+`candidate` and `pin`. The listener consumes no commands or grants. It
+rechecks the completed work and compares the successor, returning a second
+JSON line. A restart with the same arguments and `--completed-pin` can
+consume an already delivered review without invoking the writer. This is a
+local, same-account delivery mechanism. It does not authenticate a separate
+organization or confer approval.

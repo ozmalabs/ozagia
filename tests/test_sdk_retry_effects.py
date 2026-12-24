@@ -176,3 +176,16 @@ def test_changed_rejection_retry_checks_authority_before_conflict():
             iso.denied_change_control(source)
         with pytest.raises(PermissionError):
             verifier.control(source,count,name)
+
+
+def test_rejected_receipt_isolation_uses_distinct_terminal_outcomes():
+    product,count,name=verifier.CASES[iso.CHANGE_BLOB]
+    assert product==iso.SCOPE_BLOB and count==23 and iso.SCOPE_TEST.endswith('.'+name)
+    anchor=b"        if (caller, request_id) not in self.receipts:\n            raise Refused('not_found')\n"
+    assert b"'quota'" in iso.scope_control(anchor)
+    assert b"'stale_revision'" in verifier.control(anchor,count,name)
+    for source in (b'',anchor*2):
+        with pytest.raises(PermissionError):
+            iso.scope_control(source)
+        with pytest.raises(PermissionError):
+            verifier.control(source,count,name)
