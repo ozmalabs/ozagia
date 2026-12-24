@@ -82,7 +82,7 @@ def test_gateway_checks_each_phase(fault):
             media.gateway_phases(proc,expected,2)
 
 
-@pytest.mark.parametrize('fault',['ok','repeat','missing','wrong_scope','wrong_parent','extra','changed','start'])
+@pytest.mark.parametrize('fault',['ok','repeat','missing','wrong_scope','wrong_parent','extra','changed','start','media','omitted_media'])
 def test_native_selection_readback(tmp_path,fault):
     from ozagia.core.work_generation import Worklist,digest
     snap='f'*64
@@ -96,13 +96,15 @@ def test_native_selection_readback(tmp_path,fault):
     work=Worklist(tmp_path,snap,allocate,require_journal=True)
     keys=[]
     expected=[]
-    for i in range(3):
+    for i in range(4 if fault in ('media','omitted_media') else 3):
         expected.append(('ozmaos',str(i),digest([i])))
         parents=keys[:1] if fault!='wrong_parent' or i!=2 else keys[1:]
         keys.append(work.add('ozmaos',str(i),[i],lambda:dict(status='passed'),parents=parents))
         work.execute()
-    if fault=='ok':
-        assert len(media.native_records(tmp_path,snap,expected))==3
+    if fault=='omitted_media':
+        expected.pop()
+    if fault in ('ok','media'):
+        assert len(media.native_records(tmp_path,snap,expected))==len(keys)
         return
     if fault=='repeat':
         journal.write_bytes(journal.read_bytes()*2)
@@ -119,3 +121,30 @@ def test_native_selection_readback(tmp_path,fault):
         (work.history.folder/keys[1]).unlink()
     with pytest.raises((PermissionError,ValueError)):
         media.native_records(tmp_path,snap,expected)
+
+
+@pytest.mark.parametrize('fault',['proposal','snapshot','sdk','base','policy','filename','status'])
+def test_media_packet_rejects_out_of_scope_publication(tmp_path,monkeypatch,fault):
+    from ozagia.core import bootstrap_review as review,media_delivery as delivery
+    link=dict(record='a'*64,file='media-'+'a'*64+'.patch',status='awaiting_contributor',
+              publication_authorized=False,base=delivery.BASE,tree=delivery.REVIEW_TREE)
+    queue=dict(snapshot=delivery.SNAPSHOT,sdk_tip=dict(tracking='revision'),media_handoff=link)
+    if fault=='proposal':
+        link['tree']='other'
+    if fault=='snapshot':
+        queue['snapshot']='other'
+    if fault=='sdk':
+        queue['sdk_tip']['tracking']='other'
+    if fault=='base':
+        link['base']='other'
+    if fault=='policy':
+        link['publication_authorized']=True
+    if fault=='filename':
+        link['file']='other.patch'
+    if fault=='status':
+        link['status']='approved'
+    monkeypatch.setattr(review,'read_pair',lambda *_:(queue,{}))
+    monkeypatch.setattr(media,'head',lambda *_:delivery.BASE)
+    with pytest.raises(PermissionError):
+        media.media_packet(tmp_path,tmp_path,tmp_path,dict(sdk='revision'),lambda:None)
+    assert not list(tmp_path.iterdir())

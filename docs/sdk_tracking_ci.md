@@ -948,3 +948,11 @@ and atomically stages `DIR/ozagia` with detached HEAD and no remotes. Source
 HEAD remains unchanged. Replay checks the staged tree, clean checkout, parent,
 ref and retained report. Unexpected files or a changed checkout hold staging.
 Only the separate supervised coordinator can publish the candidate.
+
+
+Supply `--media-patch SHA256` with `--native-follow` and again with
+`--native-records` to include the five media test proposals from the
+published portfolio. The private job checks ten proposal and verification
+records, reproduces the reviewed index and compares 139 baseline tests with
+148 patched tests. The resulting fourth record remains bound to the SDK
+comparison. Missing contributor certification keeps publication held.

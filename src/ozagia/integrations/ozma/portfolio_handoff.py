@@ -333,7 +333,7 @@ def native_follow(args,result,check):
     check()
     try:
         row=sdk_media.gateway_follow(args.controller,packet,output,args.state,args.lock,args.output,
-                                     result['completed_pin'],provider=(args.os,sdk),checkpoint=check)
+                                     result['completed_pin'],provider=(args.os,sdk),checkpoint=check,media_patch=getattr(args,'media_patch',None))
         require(row['sdk']==result['sdk'])
     except (ValueError,OSError,subprocess.SubprocessError,TimeoutError):
         row=dict(status='held',reason='native comparison incomplete',dispatch_authorized=False)
@@ -628,6 +628,7 @@ if __name__=='__main__':
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
     parser.add_argument('--stage-review',help='private sibling directory for the detached review checkout')
+    parser.add_argument('--media-patch')
     parser.add_argument('--native-follow',nargs=3,metavar=('GATEWAY_PACKET','OUTPUT','SDK'))
     parser.add_argument('--after-operation',nargs=3,metavar=('DIRECTORY','OPERATION','REQUEST_SHA256'))
     parser.add_argument('--operation-dir',help='separate private directory for one-shot admission and completed restart')
@@ -643,6 +644,8 @@ if __name__=='__main__':
     args=parser.parse_args()
     if args.stage_review and not args.operation_dir:
         parser.error('--stage-review requires durable comparison')
+    if args.media_patch and not args.native_follow:
+        parser.error('--media-patch requires --native-follow')
     if args.native_follow and not args.operation_dir:
         parser.error('--native-follow requires durable comparison')
     if args.after_operation and not (args.operation_dir and args.prepare_next):

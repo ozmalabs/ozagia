@@ -397,7 +397,60 @@ def gateway_product(name,text,patch):
     return result
 
 
-def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provider=None,checkpoint=None):
+def media_packet(controls,controller,scratch,summary,guard):
+    """Rebuild the five proposed media files from published observations in a private index."""
+    from ozagia.core import bootstrap_review,media_delivery as delivery,media_handoff
+    from ozagia.core.work_generation import StartHistory,prior_selections
+    from .sdk_events import dependent_owner
+    from hashlib import sha256
+
+    guard()
+    queue,review=bootstrap_review.read_pair(controls)
+    snapshot=queue['snapshot']
+    require(snapshot in delivery.REVIEWED_SNAPSHOTS and queue['sdk_tip']['tracking']==summary['sdk'])
+    link=queue['media_handoff']
+    require(link['base']==head(controller)==delivery.BASE and link['tree']==delivery.REVIEW_TREE
+            and link['status']=='awaiting_contributor' and link['publication_authorized'] is False
+            and link['file']=='media-'+link['record']+'.patch')
+    folder=controls/('generated-'+snapshot)
+    history=StartHistory(controls,snapshot,readonly=True)
+    prior=prior_selections(controls,snapshot)
+    records={}
+    def read(key):
+        guard()
+        row=bootstrap_review.read_record(folder,key,snapshot)
+        require(prior[key]==1 and history.check(key,row,readonly=True)==row
+                and records.setdefault(key,row)==row)
+        return row['result']
+    def current():
+        guard()
+        require(bootstrap_review.read_pair(controls)==(queue,review) and head(controller)==delivery.BASE)
+    with dependent_owner(controller),tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        current()
+        proof=read(queue['proposal_reconciliation'])
+        refs={proof['links'][task][name] for task in delivery.TARGETS for name in ('proposal','verification')}
+        require(len(refs)==10)
+        member=dict(id=delivery.PROJECT,revision=delivery.PINS[delivery.PROJECT][1],root=str(controller))
+        files,edits=delivery.prepare(member,proof,{k:read(k) for k in refs},snapshot=snapshot)
+        current()
+        dest=Path(tmp)/'review'
+        index=delivery.stage(dest,controller,files,edits)
+        require(index==read(queue['media_change']['index']))
+        current()
+        verified=delivery.verify(dest,files,edits,index)
+        require(verified==read(queue['media_change']['verification']))
+        patch,record=media_handoff.inspect(dest,index,verified)
+        require(record==read(link['record']) and dict(record,record=link['record'],file=link['file'])==link)
+        media_handoff.verify_patch(controls/link['file'],patch)
+        current()
+        for key in list(records):
+            read(key)
+        current()
+        return dict(status='verified',published=False,source=digest(records),sdk=summary['sdk'],
+                    patch=sha256(patch).hexdigest(),check=verified,handoff=link)
+
+
+def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provider=None,checkpoint=None,media_patch=None):
     """Run once after a completed SDK comparison, keeping controller publication held."""
     from ozagia.core.consumer_intake import parse,load
     from ozagia.core.controller_hls import __file__ as runner
@@ -489,6 +542,34 @@ def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provide
         require(result['patch']==GATEWAY_PATCH and result['tests']==20 and result['integrated'] is False
                 and result['ownership']['paths_with_one_owner']==963 and result['callback']['pass'] is True
                 and result['publication']=='awaiting_contributor' and not result['dispatch_authorized'])
+        if media_patch:
+            from ozagia.core import media_delivery,media_handoff,bootstrap_review
+            try:
+                current()
+                queue,_=bootstrap_review.read_pair(controls)
+                link=queue['media_handoff']
+                require(queue['sdk_tip']['tracking']==summary['sdk'] and link['patch']==media_patch and link['status']=='awaiting_contributor'
+                        and link['publication_authorized'] is False and link['base']==head(controller))
+                values=[pin,media_patch,queue['snapshot'],link['record'],queue['proposal_reconciliation'],
+                        digest(Path(media_delivery.__file__).read_text()),digest(Path(media_handoff.__file__).read_text())]
+                job=work.add('ozma-media','media-packet-rebuild',values,
+                             lambda:media_packet(controls,controller,output,summary,current),heavy=True,parents=[parent])
+                cached=job in work.results
+                if not cached:
+                    work.execute()
+                current()
+                verified=work.results[job]
+                require(verified['handoff']==link and verified['patch']==media_patch and verified['sdk']==summary['sdk'])
+                media_delivery.check_combined(verified['check'],link)
+                from hashlib import sha256
+                require(link['file']=='media-'+link['record']+'.patch')
+                patch=load(controls/link['file'])
+                require(sha256(patch).hexdigest()==media_patch)
+                media_handoff.verify_patch(controls/link['file'],patch)
+                require(bootstrap_review.read_pair(controls)[0]==queue)
+                extra['media_patch']=dict(verified,record=job,reused=cached)
+            except (ValueError,OSError,KeyError,subprocess.SubprocessError):
+                extra['media_patch']=dict(status='held',published=False)
         return dict(result,status='passed',record=key,reused=reused,parent=parent,sdk=summary['sdk'],**extra)
 
 
@@ -497,7 +578,7 @@ def native_records(output,snapshot,expected):
     from ozagia.core.work_generation import StartHistory,prior_selections
     history=StartHistory(output,snapshot,readonly=True)
     prior=prior_selections(output,snapshot)
-    require(len(prior)==3 and set(prior.values())=={1})
+    require(len(prior)==len(expected) and len(expected) in (3,4) and set(prior.values())=={1})
     generated=output/('generated-'+snapshot)
     require(generated.resolve(strict=True)==generated and set(generated.iterdir())=={
         generated/(key+'.json') for key in prior})
@@ -512,7 +593,7 @@ def native_records(output,snapshot,expected):
     return records
 
 
-def native_reconcile(source,report,first_pin,completed_pin,output,controller,checkout,sdk,merged,checkpoint):
+def native_reconcile(source,report,first_pin,completed_pin,output,controller,checkout,sdk,merged,checkpoint,*,media_patch=None,controls=None):
     """Read the original three records against the exact integrated Ozagia tree."""
     from ozagia.core.consumer_intake import parse
     from .sdk_self_check import pinned_report
@@ -561,11 +642,32 @@ def native_reconcile(source,report,first_pin,completed_pin,output,controller,che
         expected=[('ozma-media','verified-sdk-media',digest([completed_pin])),
                   ('ozmaos','sdk-native-provider',digest(provider)),
                   ('ozma-controller','gateway-rehearsal',snapshot)]
+        extra={}
+        if media_patch:
+            from ozagia.core import media_delivery,media_handoff,bootstrap_review
+            queue,_=bootstrap_review.read_pair(controls)
+            link=queue['media_handoff']
+            require(link['patch']==media_patch and link['status']=='awaiting_contributor'
+                    and link['publication_authorized'] is False and link['base']==media['controller']
+                    and link['file']=='media-'+link['record']+'.patch')
+            values=[completed_pin,media_patch,queue['snapshot'],link['record'],queue['proposal_reconciliation'],
+                    profile('core/media_delivery'),profile('core/media_handoff')]
+            expected.append(('ozma-media','media-packet-rebuild',digest(values)))
         journal=output/'stream-events.jsonl'
         from ozagia.core.consumer_intake import load
         saved=load(journal)
         rows=native_records(output,snapshot,expected)
-        parent,native,gateway=[row['result'] for row in rows]
+        parent,native,gateway=[row['result'] for row in rows[:3]]
+        if media_patch:
+            rebuilt=rows[3]['result']
+            require(rebuilt['handoff']==link and rebuilt['patch']==media_patch and not rebuilt['published']
+                    and rebuilt['sdk']==data['sdk'] and rebuilt['status']=='verified')
+            media_delivery.check_combined(rebuilt['check'],link)
+            patch=load(controls/link['file'])
+            require(sha256(patch).hexdigest()==media_patch)
+            media_handoff.verify_patch(controls/link['file'],patch)
+            require(bootstrap_review.read_pair(controls)[0]==queue)
+            extra['media_patch']=dict(patch=media_patch,tests=rebuilt['check']['passed'],published=False)
         require(parent==dict(sdk=data['sdk'],media=media['record'],tests=151,controller=media['controller']))
         require(native['tests']==sdk_os.PROVIDER_TESTS and native['sdk_revision']==data['sdk']
                 and native['sdk_archive']==sdk_os.PROVIDER_ARCHIVE and native['revision']==sdk_os.HANDOFF_REVISION
@@ -586,7 +688,7 @@ def native_reconcile(source,report,first_pin,completed_pin,output,controller,che
         guard()
         return dict(status='matched',merge=merged['merge'],sdk=data['sdk'],snapshot=snapshot,
                     records=digest(rows),journal=sha256(saved).hexdigest(),provider=native['tests'],
-                    gateway_tests=gateway['tests'],publication=gateway['publication'],host_lease=None,
+                    **extra,gateway_tests=gateway['tests'],publication=gateway['publication'],host_lease=None,
                     acceptance=None,approval=None,dispatch_authorized=False,live_handover=False)
 
 
@@ -596,6 +698,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=gateway_follow.__doc__)
     for field in ('controller','packet','output','controls','lock','comparison','pin'):
         parser.add_argument(field)
+    parser.add_argument('--media-patch')
     parser.add_argument('--provider',nargs=2,metavar=('OS','SDK'))
     require(sys.flags.isolated and sys.flags.dont_write_bytecode)
     print(json.dumps(gateway_follow(**vars(parser.parse_args())),sort_keys=True))
