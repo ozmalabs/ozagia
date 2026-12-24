@@ -1,6 +1,6 @@
 # Native workspace · nineteenth integration run
 
-This work is separate from the [CI research proposal](../plans/2026-12-25_ci_research.md). No new CI runner or dashboard is included.
+This work is separate from the [CI research proposal](../plans/2026-12-25_ci_research.md). No new CI runner or dashboard is included. The native example binds one observed function call to one test case. The journey SLO evaluator operates on supplied records; no production monitoring has been deployed.
 
 * [Bulk priority](native-bulk.md) reviews changes to two through five visible, unfinished demo tasks. The existing owner writes sequentially, and interrupted operations show per-task results.
 * [User journey requirements](native-journey-requirements.md) attach directed graphs to project tasks. Actors can be human or nonhuman, and transitions can cross actor boundaries.
