@@ -1,7 +1,6 @@
 """Bounded listener handoff. Run a reviewed local workload once and compare standby replay."""
 
 import argparse
-import fcntl
 from hashlib import sha256
 import json
 import os
@@ -149,9 +148,12 @@ def run(args):
     key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
     with owner(folder):
         if args.completed_pin is not None:
-            with owner(root), Path(args.lock).open('rb') as capacity:
-                fcntl.flock(capacity,fcntl.LOCK_EX|fcntl.LOCK_NB)
-                require(os.path.samestat(Path(args.lock).lstat(),os.fstat(capacity.fileno())))
+            from .sdk_premerge import capacity_slot
+            guard=controls_guard(folder,controls,root)
+            lock=Path(args.lock).absolute()
+            with owner(root), capacity_slot(lock,folder,controls,True) as info:
+                guard()
+                require(os.path.samestat(lock.lstat(),info))
                 return completed(args,root,controls,folder,args.completed_pin)
         require(key)
         guard=reserve(folder,controls,root)
