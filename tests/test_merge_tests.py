@@ -99,3 +99,88 @@ def test_merge_report_retention(tmp_path, monkeypatch, fault):
     else:
         with pytest.raises(OSError):
             m.verify(*args, replay=(dest, pin))
+
+
+@pytest.mark.parametrize('mode',['ok','pause','scope','dirty','inventory','started','changed','approval','remote'])
+def test_stage_suite_replays_exact_inventory(tmp_path,monkeypatch,mode):
+    import subprocess
+    from ozagia.integrations.ozma import overview_bundle
+    folder=tmp_path/'suite'
+    folder.mkdir(mode=0o700)
+    repo=tmp_path/'stage/ozagia'
+    repo.mkdir(parents=True)
+    def git(*args):
+        return subprocess.check_output(['git','-c','user.name=Test','-c','user.email=test@example.invalid',
+                                        *args],cwd=repo).decode().strip()
+    git('init','-q','--template=')
+    git('commit','-qm','base','--allow-empty')
+    base=git('rev-parse','HEAD')
+    target=repo/overview_bundle.TARGET
+    target.write_text('fixed')
+    git('add','.')
+    git('commit','-qm','repair')
+    head=git('rev-parse','HEAD')
+    git('checkout','-q','--detach',head)
+    file='tests/test_example.py'
+    def report(rev):
+        return dict(
+            integration=dict(base=base, head=rev, ozagia_source="src/ozagia/__init__.py"),
+            verification="self-check",
+            independent_review=False,
+            ok=True,
+            status="passed",
+            timed_out=False,
+            exit_code=0,
+            collection_errors=[],
+            unsupported_files=[],
+            unreported_files=[],
+            reported_files=[file],
+            selection=dict(
+                selected_files=[file],
+                changed_files=[file],
+                refused=False,
+                range=dict(base=base, head=rev),
+            ),
+            counts=dict(passed=1, skipped=0, failed=0, error=0),
+            tests=[dict(nodeid=file + "::test_one", file=file, outcome="passed")],
+        )
+
+    before=tmp_path/'before.json'
+    before.write_text(json.dumps(report(head)))
+    pin=sha256(before.read_bytes()).hexdigest()
+    stage=dict(head=head,base=base,tree=git('rev-parse','HEAD^{tree}'),tests=1,
+               inventory=m.inventory(report(head),base,head)['inventory'],approval=None,
+               acceptance=None,dispatch_authorized=False,published=False)
+    (repo/'.git/ozagia-stage.json').write_text(json.dumps(stage))
+    calls=[]
+    def execute(root,merged,parent,revision,check,**kw):
+        check()
+        assert root==repo and revision==head and kw['stage_parent']==base
+        calls.append(True)
+        result=report(head)
+        if mode=='inventory':
+            result['selection']['changed_files']=['other']
+        return json.dumps(result).encode()
+    monkeypatch.setattr(m,'execute',execute)
+    def run():return m.staged_suite(repo,stage,before,pin,folder,lambda:None)
+    if mode=='pause':
+        (repo/'STOP').touch()
+    if mode=='dirty':
+        target.write_text('other')
+    if mode=='remote':
+        git('remote','add','other','file:///missing')
+    if mode=='scope':
+        stage['base']='a'*40
+    if mode=='approval':
+        stage['approval']=True
+    if mode=='started':
+        (folder/'started').touch()
+    if mode in ('ok','changed'):
+        result=run()
+        if mode=='ok':
+            assert run()==dict(result,reused=True) and calls==[True]
+            return
+        (folder/(result['after']+'-tests.json')).write_text('{}')
+    with pytest.raises(PermissionError):
+        run()
+    assert len(calls)==int(mode in ('inventory','changed'))

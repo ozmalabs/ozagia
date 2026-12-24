@@ -123,7 +123,87 @@ def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=Non
     return result
 
 
-def execute(root, merged, base, head, recheck, *, route_manifest=None, native_fixtures=None):
+def staged_suite(checkout,stage,report,pin,folder,checkpoint,*,route_manifest=None):
+    """Recheck a staged repair in a disposable checkout; never publish it."""
+    import re
+    from ozagia.core.consumer_intake import load,parse
+    from ozagia.core.migration_delivery import original
+    from . import sdk_events,overview_integration,overview_bundle
+    checkout,folder=Path(checkout).absolute(),Path(folder).absolute()
+    require(checkout.name=='ozagia' and not folder.is_relative_to(checkout.parent)
+            and not checkout.is_relative_to(folder))
+    with sdk_events.owner(checkout.parent),sdk_events.owner(folder):
+        ids={p:p.lstat() for p in (checkout.parent,checkout,checkout/'.git',folder)}
+        def guard():
+            checkpoint()
+            for path,info in ids.items():
+                require(path.resolve(strict=True)==path and os.path.samestat(info,path.lstat())
+                        and not any(os.path.lexists(path/n) for n in ('STOP','PAUSE')))
+            require(folder.stat().st_uid==os.geteuid() and not folder.stat().st_mode&0o077)
+            require(not any(os.path.lexists(checkout/'.ozagia'/n) for n in ('STOP','PAUSE')))
+        before,stable=pinned_report(report,pin,guard)
+        doc=json.loads(before,object_pairs_hook=unique)
+        base,head=doc['integration']['base'],stage['head']
+        require(all(re.fullmatch('[a-f0-9]{40}',v) for v in (base,head,stage['base'],stage['tree'])))
+        expected=inventory(doc,base,head)
+        require(stage['inventory']==expected['inventory'] and stage['tests']==expected['total']
+                and stage['approval'] is stage['acceptance'] is None and stage['published'] is False
+                and stage['dispatch_authorized'] is False)
+        if not any(t['nodeid']==overview_integration.ROUTE for t in doc['tests']):
+            route_manifest=None
+        def current():
+            stable()
+            require(parse(load(checkout/'.git/ozagia-stage.json'))==stage)
+            require(not original(checkout,'remote') and not os.path.lexists(checkout/'.git/objects/info/alternates'))
+            require(original(checkout,'rev-parse','--abbrev-ref','HEAD')==b'HEAD\n')
+            require(original(checkout,'show','-s','--format=%H %P %T','HEAD').decode().split()==
+                    [head,stage['base'],stage['tree']])
+            require(original(checkout,'diff','--name-only','-z','--no-renames',stage['base'],head)==
+                    overview_bundle.TARGET.encode()+b'\0')
+            require(not original(checkout,'--no-optional-locks','-c','core.fsmonitor=false','status','--porcelain','--untracked-files=all'))
+        current()
+        key=digest([stage,pin,sha256(Path(__file__).read_bytes()).hexdigest()])
+        marker=folder/(key+'.stage.json')
+        saved=load(marker)
+        if saved is None:
+            require(not any(folder.iterdir()))
+            with (folder/'started').open('xb') as out:
+                out.write(key.encode())
+                out.flush()
+                os.fsync(out.fileno())
+            fd=os.open(folder,os.O_DIRECTORY|os.O_NOFOLLOW)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            current()
+            output=execute(checkout,dict(merge=head,tree=stage['tree']),base,head,stable,
+                           route_manifest=route_manifest,stage_parent=stage['base'])
+            current()
+        else:
+            stored=parse(saved)
+            require(re.fullmatch('[a-f0-9]{64}',stored['after']))
+            output,unchanged=pinned_report(folder/(stored['after']+'-tests.json'),stored['after'],current)
+        require(load(folder/'started')==key.encode() and len(output)<=4194304)
+        after=json.loads(output,object_pairs_hook=unique)
+        require(inventory(after,base,head)==expected and
+                doc['selection']['changed_files']==after['selection']['changed_files'])
+        result=dict(status='matched',revision=head,base=base,tree=stage['tree'],before=pin,
+                    after=sha256(output).hexdigest(),inventory=expected['inventory'],passed=expected['total'],
+                    approval=None,acceptance=None,independent_review=False,dispatch_authorized=False)
+        if saved is None:
+            from .portfolio_handoff import retain as publish
+            retain(folder,output,current)
+            publish(folder,marker.name,json.dumps(result,sort_keys=True).encode(),current)
+        else:
+            unchanged()
+        current()
+        require(parse(load(marker))==result and {p.name for p in folder.iterdir()}==
+                {'started',marker.name,result['after']+'-tests.json'})
+        return dict(result,reused=saved is not None)
+
+
+def execute(root, merged, base, head, recheck, *, route_manifest=None, native_fixtures=None,stage_parent=None):
     revision = merged["merge"]
     if native_fixtures is not None:
         root = Path(root).resolve(strict=True)
@@ -160,13 +240,14 @@ def execute(root, merged, base, head, recheck, *, route_manifest=None, native_fi
             )
 
         git("init", "-q", "--template=")
-        git("fetch", "--quiet", "--no-tags", "--depth=2", str(root), revision)
+        depth=[] if stage_parent else ['--depth=2']
+        git('fetch','--quiet','--no-tags',*depth,str(root),revision)
         git("checkout", "-q", "--detach", revision)
 
         def clean():
             require(
                 git("show", "-s", "--format=%H %P %T", "HEAD").split()
-                == [revision, base, head, merged["tree"]]
+                == ([revision,stage_parent,merged['tree']] if stage_parent else [revision,base,head,merged['tree']])
             )
             require(
                 git("rev-parse", head + "^{tree}") == merged["tree"]
@@ -190,7 +271,7 @@ def execute(root, merged, base, head, recheck, *, route_manifest=None, native_fi
         try:
             output = subprocess.check_output(
                 [*prefix,sys.executable,'-IB','-m','ozagia.check','--root',str(repo),
-                 '--integrated','--json','--python',sys.executable],
+                 '--integrated',*(['--integration-base',base] if stage_parent else []),'--json','--python',sys.executable],
                 cwd=folder,env=test_env,stderr=subprocess.PIPE,timeout=350,
             )
         finally:

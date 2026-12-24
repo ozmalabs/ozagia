@@ -15,6 +15,73 @@ from .supervised_ci import digest, hosted, load, parse, require
 REF = "refs/remotes/origin/dev/supervised-execution"
 
 
+def portfolio_inputs(reservation,operation,request_pin,completed_pin,plan,controls,lock):
+    """Resolve a readback from an independently pinned, completed comparison only."""
+    import re
+    from hashlib import sha256
+    from .sdk_self_check import pinned_report
+    from ozagia.core.consumer_intake import stamp
+    require(all(re.fullmatch('[a-f0-9]{64}',k) for k in (operation,request_pin,completed_pin)))
+    root=Path(reservation).absolute()
+    work=root/'work'
+    ledger=root/'operations'
+    output=work/'results'
+    dirs=(root,work,output,ledger,root/'native',work/'bundle',root/'stage',root/'stage/ozagia',root/'stage/ozagia/.git',Path(controls).absolute())
+    identities={p:p.lstat() for p in dirs}
+    files={}
+    def guard():
+        for p,info in identities.items():
+            require(p.resolve(strict=True)==p and p.is_dir() and os.path.samestat(info,p.lstat())
+                    and not any(os.path.lexists(p/n) for n in ('STOP','PAUSE')))
+        require(all(stamp(path)==prior for path,prior in files.items()))
+    def read(path):
+        guard()
+        files[path]=stamp(path)
+        raw=load(path)
+        guard()
+        return raw
+    raw=read(ledger/(operation+'.request.json'))
+    require(sha256(raw).hexdigest()==request_pin)
+    request=parse(raw)
+    saved=parse(read(ledger/(operation+'.completed.json')))
+    require(saved['operation']==operation and saved['request']==request_pin and saved['completed']==completed_pin)
+    require(operation==digest(dict(runtime=request['on_publication'],history=request['reviewed_history'][2],
+                                   revision=request['revision'],base=request['base'],state=request['state'],
+                                   os_ci=request['os_ci'])))
+    require(request['state']==str(Path(controls).absolute()) and request['lock']==str(Path(lock).absolute())
+            and request['operation_dir']==str(ledger) and request['review']==str(work)
+            and request['output']==str(output) and request['bundle']==str(work/'bundle')
+            and request['stage_review']==str(root/'stage') and not request['prepare_next']
+            and request['base']==plan['base_revision'] and request['native_follow'][1]==str(root/'native'))
+    summary,stable=pinned_report(output/'comparison.json',completed_pin,guard)
+    summary=parse(summary)
+    require(summary['status']=='matched' and summary['overview']==plan['revision'] and summary['sdk'])
+    first,check=pinned_report(output/'first.json',summary['first_pin'],stable)
+    event=parse(first)
+    proof=event['overview_integration']
+    stage=parse(read(root/'stage/ozagia/.git/ozagia-stage.json'))
+    require(stage['head']==proof['revision']==plan['revision'] and stage['tree']==proof['tree']
+            and stage['report']==summary['first_pin'] and stage['ledger']==summary['overview_ledger']
+            and stage['base']==request['revision']==event['ozagia']['revision']
+            and stage['inventory']==proof['inventory'] and stage['tests']==proof['tests'])
+    require(event['revision']==event['prepared']['base'] and event['prepared']['candidate']==summary['candidate']
+            and event['tracking_comparison']['hosted']['revision']==summary['sdk']
+            and event['tracking_comparison']['hosted']['review_digest']==saved['review'])
+    manifest=Path(request['reviewed_history'][1])
+    require(saved['plan']==str(manifest.parent/('sdk-'+summary['sdk'][:8]+'-review.json')))
+    require(digest(parse(read(Path(saved['plan']))))==saved['review'])
+    require(request['os_ci'][1:]==['push',str(event['os_ci']['run']),str(event['os_ci']['attempt'])]
+            and event['os_ci']['verified'] is True)
+    check()
+    return dict(overview_evidence=(request['source'],work/'bundle',output/'first.json',summary['first_pin']),
+                native_records=(completed_pin,root/'native',request['native_follow'][2]),
+                media_patch=request.get('media_patch'),sdk_integration=summary['sdk'],
+                sdk_hosted=(controls,saved['plan'],saved['review']),sdk_history=request['reviewed_history'],
+                dependent_media=(request['controller'],event['media']['controller']),
+                dependent_ozmaos=(request['os'],event['ozmaos']['revision']),
+                sdk_base=event['revision'],os_push=request['os_ci']),check
+
+
 def observe(
     root,
     path,
@@ -44,6 +111,7 @@ def observe(
     overview_evidence=None,
     merge_response=False,
     retain_capture=False,
+    portfolio_guard=None,
 ):
     require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
     require(route_manifest is None or (tests is not None and replay_tests is None))
@@ -94,6 +162,8 @@ def observe(
     identities = {d: d.stat() for d in dirs}
 
     def guard():
+        if portfolio_guard is not None:
+            portfolio_guard()
         require(os.path.samestat(config, (repo / "config").stat()))
         require(os.path.samestat(lock_info, Path(lock).stat()))
         require(all(d.is_dir() == (d in dirs) for d in states))
@@ -442,7 +512,21 @@ if __name__ == "__main__":
     parser.add_argument('--recover-os',action='store_true',help='allow one replacement for an empty OS test inventory')
     parser.add_argument('--native-records',nargs=3,metavar=('COMPLETED_PIN','OUTPUT','SDK'))
     parser.add_argument('--media-patch')
+    parser.add_argument('--portfolio-operation',nargs=4,metavar=('RESERVATION','OPERATION','REQUEST_PIN','COMPLETED_PIN'))
     args = parser.parse_args()
+    portfolio_guard=None
+    if args.portfolio_operation:
+        if (len(args.inputs)<2 or not args.dependent_sdk or not args.verify_tests or not args.prepare_storage
+                or any((args.media_patch,args.native_records,args.overview_evidence,args.sdk_integration,
+                        args.sdk_hosted,args.sdk_history,args.dependent_media,args.dependent_ozmaos))):
+            parser.error('supply separate observer and SDK checkout with pinned tests; omit derived coordinates')
+        plan=parse(load(Path(args.plan)))
+        require(digest(plan)==args.pin)
+        values,portfolio_guard=portfolio_inputs(*args.portfolio_operation,plan,args.inputs[-1],args.inputs[-2])
+        require(values.pop('sdk_base')==args.dependent_sdk[1])
+        args.os_ci.append(values.pop('os_push'))
+        for name,value in values.items():
+            setattr(args,name,value)
     if args.media_patch and not args.native_records:
         parser.error('--media-patch requires --native-records')
     if args.native_records and not (args.dependent_ozmaos and args.dependent_media and args.sdk_integration and args.overview_evidence):
@@ -503,6 +587,7 @@ if __name__ == "__main__":
         overview_evidence=args.overview_evidence,
         merge_response=args.merge_response,
         retain_capture=args.retain_capture,
+        portfolio_guard=portfolio_guard,
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,
         sdk_hosted=args.sdk_hosted,

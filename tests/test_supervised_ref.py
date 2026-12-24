@@ -164,3 +164,64 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
         else:
             with pytest.raises((PermissionError, BlockingIOError)):
                 check()
+
+
+@pytest.mark.parametrize('fault',['none','wrong_pin','changed','held','head','pause','base','late','receipt'])
+def test_bind_completed_operation(tmp_path,fault):
+    from hashlib import sha256
+    work=tmp_path/'work'
+    output=work/'results'
+    ledger=tmp_path/'operations'
+    stage=tmp_path/'stage/ozagia/.git'
+    controls=tmp_path/'controls'
+    for d in (output,ledger,stage,controls,work/'bundle',tmp_path/'native'):
+        d.mkdir(parents=True)
+    def save(path,value):
+        raw=json.dumps(value).encode()
+        path.write_bytes(raw)
+        return sha256(raw).hexdigest()
+    plan=dict(revision='head',base_revision='base')
+    review=tmp_path/'sdk-aaaaaaaa-review.json'
+    save(review,{})
+    pin=ref.digest({})
+    sdk='a'*40
+    request=dict(state=str(controls),lock=str(tmp_path/'lock'),operation_dir=str(ledger),review=str(work),
+                 output=str(output),bundle=str(work/'bundle'),stage_review=str(stage.parent.parent),prepare_next=False,
+                 base='base',revision='source',native_follow=['packet',str(tmp_path/'native'),'linked'],source='source',
+                 reviewed_history=['checkout',str(tmp_path/'history.json'),'pin'],on_publication='runtime',
+                 os_ci=['branch','push','123','1'],controller='controller',os='os')
+    key=ref.digest(dict(runtime='runtime',history='pin',revision='source',base='base',state=str(controls),os_ci=request['os_ci']))
+    request_pin=save(ledger/(key+'.request.json'),request)
+    proof=dict(revision='head',tree='tree',inventory='suite',tests=5)
+    event=dict(overview_integration=proof,revision='parent',prepared=dict(base='parent',candidate='candidate'),
+               ozagia=dict(revision='source'),tracking_comparison=dict(hosted=dict(revision=sdk,review_digest=pin)),
+               os_ci=dict(run=123,attempt=1,verified=True),media=dict(controller='controller'),ozmaos=dict(revision='os'))
+    first=save(output/'first.json',event)
+    save(stage/'ozagia-stage.json',dict(head='other' if fault=='head' else 'head',tree='tree',base='source',
+                                        inventory='suite',tests=5,ledger='roles',report=first))
+    summary=dict(status='held' if fault=='held' else 'matched',overview='head',sdk=sdk,first_pin=first,
+                 overview_ledger='roles',candidate='candidate')
+    complete=save(output/'comparison.json',summary)
+    save(ledger/(key+'.completed.json'),dict(operation=key,request=request_pin,completed='bad' if fault=='receipt' else complete,
+                                             plan=str(review),review=pin))
+    if fault=='pause':
+        (controls/'PAUSE').touch()
+    if fault=='changed':
+        (output/'first.json').write_bytes(b'{}')
+    if fault=='wrong_pin':
+        request_pin='f'*64
+    if fault=='base':
+        plan['base_revision']='other'
+    def read():return ref.portfolio_inputs(tmp_path,key,request_pin,complete,plan,controls,tmp_path/'lock')
+    if fault in ('none','late'):
+        row,guard=read()
+        assert row['sdk_integration']==sdk and row['native_records'][0]==complete and row['sdk_base']=='parent'
+        if fault=='late':
+            review.write_text('changed')
+            with pytest.raises(PermissionError):
+                guard()
+        else:
+            guard()
+    else:
+        with pytest.raises(PermissionError):
+            read()

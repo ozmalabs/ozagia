@@ -984,3 +984,22 @@ The listener waits up to 30 minutes without occupying the heavy slot. It checks
 scope controls, directory identities, tracking, the manifest digest and the
 paired CI inventory before initializing either checkout. A proposed pin alone
 cannot authorize this operation.
+
+
+Add `--stage-suite DIR` alongside `--stage-review` to check the staged
+repair from a new disposable clone. Supply an empty private sibling directory.
+The check compares the selected and reported files, changed paths and every
+test identifier to the pinned integration report. Its start marker precedes
+execution; an interrupted run stays held. Replay checks saved results without
+launching tests. Inspect `stage_suite.status` separately from native results
+and the original SDK comparison. This self-check cannot grant approval.
+
+
+`supervised_ref --portfolio-operation RESERVATION OPERATION REQUEST_PIN
+COMPLETED_PIN` resolves the pinned overview, SDK branch and push history,
+controller, OS push and native evidence from a completed staged comparison.
+The caller supplies the independently reviewed PR plan, tests, dedicated
+observer and dependent SDK checkout, plus any OS PR run. The request pin must
+come from the trusted launch configuration. The request, completion and
+staged head must agree. The observer checks their stability throughout the
+run. A private proposal is ineligible. External publication remains separate.
