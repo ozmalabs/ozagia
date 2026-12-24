@@ -88,3 +88,41 @@ def test_next_candidate_cannot_claim_hosted_evidence():
     for key in ('tracking_comparison','hosted_ci'):
         with pytest.raises(PermissionError):
             event.match(wake,dict(report,**{key:dict(verified=True)}))
+
+
+@pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
+@pytest.mark.parametrize('mode',['prior','arrive','other','command','drift','stop','timeout'])
+def test_review_inbox(tmp_path,mode):
+    from ozagia.integrations.ozma.portfolio_handoff import wait_review
+    candidate='a'*40
+    directory=tmp_path/'private'
+    directory.mkdir(mode=0o700)
+    plan=directory/(candidate+'.plan.json')
+    plan.write_text('{}')
+    receipt=dict(pin=digest({}),candidate=candidate)
+    if mode=='other':
+        receipt['candidate']='b'*40
+    if mode=='command':
+        receipt['command']='unused'
+    if mode=='drift':
+        plan.write_text('[]')
+    target=directory/(candidate+'.review.json')
+    pending=directory/'pending'
+    pending.write_text(json.dumps(receipt))
+    if mode not in ('arrive','timeout','stop'):
+        pending.rename(target)
+    calls=[]
+    def guard():
+        calls.append(1)
+        if len(calls)==2:
+            if mode=='arrive':
+                pending.rename(target)
+            if mode=='stop':
+                (directory/'STOP').touch()
+    def run():
+        return wait_review(directory,candidate,guard,timeout=.2 if mode=='timeout' else 5)
+    if mode in ('prior','arrive'):
+        assert run()==(plan,receipt['pin'])
+    else:
+        with pytest.raises(PermissionError):
+            run()
