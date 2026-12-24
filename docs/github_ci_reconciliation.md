@@ -44,7 +44,19 @@ lock, and waits for the coordinator's fetch. A second JSON line reports the
 integration comparison. A fetch between capture and subscription is covered
 by reading the ref after subscription. To resume after an interruption use
 the explicit capture arguments above with the preserved files and digest.
-This command never approves, merges or fetches a PR.
+The observer never approves or merges a PR. Packed refs are supported even
+when the loose tracking directory does not exist at startup.
+
+Optionally supply `--merge-notice FILE` on a dedicated clone of the public
+repository. Atomically publish a small JSON object containing `action: closed`,
+the integer PR `number`, `repository.full_name: ozmalabs/ozagia` and
+`pull_request.merged: true`. This only wakes the observer. It checks the
+retained capture, merged PR, hosted commit parents and tree before fetching
+the exact merge from the fixed HTTPS origin. It checks the remote tip twice,
+compares local objects and advances only the supervised tracking ref from
+the reviewed base. The checkout and FETCH_HEAD stay unchanged. A restart
+with the original capture reads an already imported merge without fetching.
+An external event source must supply the notice; no webhook is installed.
 
 For **trusted code only**, add `--verify-tests REPORT SHA256` to either
 `supervised_ref` command. Supply the raw SHA-256 of the reviewed branch's

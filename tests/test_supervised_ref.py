@@ -23,6 +23,8 @@ from ozagia.integrations.ozma import supervised_ref as ref
         "wait_pause",
         "remote",
         "follow",
+        "packed",
+        "packed_follow",
         "held",
         "early",
         "pause_after",
@@ -57,8 +59,16 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
         git("add", "file")
         tree = git("write-tree")
     merge = git("commit-tree", tree, "-p", base, "-p", head, "-m", "integration")
-    follow = fault in ("follow", "held", "early", "pause_after")
+    follow = fault in ("follow", "held", "early", "pause_after", "packed_follow")
     git("update-ref", ref.REF, base if follow else merge)
+    if fault.startswith('packed'):
+        git('pack-refs', '--all')
+        folder = (root / '.git' / ref.REF).parent
+        while folder.name != 'refs':
+            if folder.exists():
+                folder.rmdir()
+            folder = folder.parent
+        assert not (folder / 'remotes').exists()
     plan = dict(
         base_branch="dev/supervised-execution",
         base_revision=head if fault == "wrong_base" else base,
@@ -149,7 +159,7 @@ def test_ref_rechecks_local_and_hosted(tmp_path, monkeypatch, fault):
             assert result["merge"] == merge and result["local_tests"]["status"] == (
                 "held" if fault == "tests_held" else "matched"
             )
-        elif fault in ("none", "follow", "wait"):
+        elif fault in ("none", "follow", "wait", "packed", "packed_follow"):
             assert check()["merge"] == merge
         else:
             with pytest.raises((PermissionError, BlockingIOError)):
