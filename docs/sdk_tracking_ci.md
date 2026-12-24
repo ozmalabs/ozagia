@@ -868,3 +868,12 @@ revision against the new base, verifies the completed work and reviewed SDK
 input, and records the dependency in the wake report. The event carries no
 commands or authority. Missing or changed proof stops admission. An already
 completed private workload continues to use its recorded restart path.
+
+
+`python -IB -m ozagia.integrations.ozma.sdk_history_check CHECKOUT MANIFEST PIN
+--extend PROPOSED REVIEW_PIN BRANCH_CAPTURE DESTINATION --controls STATE`
+verifies and stages the next paired delivery under a private parent. Run
+under the host capacity lock. Supply the independently checked push plan
+pin, original branch capture and merged `sdk_premerge` report. The command
+checks the old and extended histories and publishes a new directory without
+overwriting any destination. It never advances a Git ref or grants approval.
