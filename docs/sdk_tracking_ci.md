@@ -355,6 +355,13 @@ omits that field from tuple comparison and requires only the new test to fail.
 Built-in verification is cached separately from custom callbacks.
 Both processes use the same local account; neither supplies project approval.
 
+After the terminal rejection checks, `proposal.lookup_check` exercises
+request-level receipt authorization. The listener checks the pinned
+`lookupReceipt` guarantee and tests whether the supplement distinguishes
+denied lookup from an authorized missing ID. The verifier independently
+checks both existing and missing IDs. The proposed test restores access
+and confirms the original outcome and `not_found` response.
+
 When that same checkout advances directly to the integrated change, the
 event readback and joined hosted comparison look for the private commit
 created by this verifier version. `private_candidate` reports its ID,

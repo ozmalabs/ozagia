@@ -2,6 +2,22 @@ import pytest
 
 from ozagia.integrations.ozma import sdk_storage_verifier as verifier, storage_isolation as iso
 
+def test_receipt_request_authority_controls():
+    blob, count, name = verifier.CASES[iso.STALE_BLOB]
+    assert blob == iso.LOOKUP_BLOB and count == 17 and iso.LOOKUP_TEST.endswith('.' + name)
+    source = b"        self.check(caller, 'lookup', None)\n"
+    assert iso.lookup_control(source) == b''
+    assert verifier.control(source, count, name) == (
+        b'        if (caller, request_id) in self.receipts:\n    ' + source
+    )
+    for bad in (b'', source * 2):
+        with pytest.raises(PermissionError):
+            iso.lookup_control(bad)
+        with pytest.raises(PermissionError):
+            verifier.control(bad, count, name)
+    with pytest.raises(PermissionError):
+        verifier.control(source, count - 1, name)
+
 
 def test_superseded_receipt_controls_are_distinct():
     blob, count, name = verifier.CASES[iso.REVOCATION_BLOB]
