@@ -14,6 +14,7 @@ from .native_changes import Browser, Package, forge_controller
 from .native_code import _Controller as Explorer, index_texts
 from .native_forge import Client, initialize
 from .native_forge_publication import Publication, provision
+from .native_delivery_remote import Remote
 from .native_release import Releases
 from .native_inference import demo_view as route
 from .native_projects import local_controller as planning
@@ -61,6 +62,8 @@ class Delivery:
         initialize(self.directory, source, expected=self.base, reviewers=['bea', 'cy'])
         self.publication = None
         self.expected = provision(self.client('publisher')) if which('git', path=os.defpath) else None
+        if self.expected:
+            self.remote = Remote(self, source)
         author = self.client('ada')
         point = author.propose({FILE: HEAD}, base=self.base, title='Allow digits after the first letter',
                                issue=TASK, session=SESSION, description='Manual candidate, independent of the session.')
@@ -142,6 +145,7 @@ class Delivery:
                 rows.append(row('publication', 'Inspect Git publication', 'Disposable local main · no network'))
                 if self.publication and self.publication.result:
                     rows.append(row('releases', 'Local releases', 'Create or verify a version tag on the published commit'))
+                    rows.append(row('remote', 'Inspect disposable remote', 'Separate bare Git repository · local path only'))
         return dict(title='Atlas · Issue 42 · Linked delivery', rows=rows, show_details=True, focus=self.focus)
 
     def _decorate(self, page):
@@ -204,6 +208,8 @@ class Delivery:
                                           at=self.head, base=self.base)
         elif key == 'releases':
             self.child = Releases(self.client('publisher'), self.publication.result)
+        elif key == 'remote':
+            self.child = self.remote
         elif key == 'publication':
             if self.publication is None:
                 self.publication = Publication(self.client('publisher'), self.expected, receipt,

@@ -25,6 +25,10 @@ Each node starts from the [eleventh run](../results/native-workspace-eleventh.md
 
 [Thirteenth integration results](../results/native-workspace-thirteenth.md) cover six-process partition rehearsal (F), interrupted installation and recovery (P), event subscriptions and large workload measurements (S). Preparations for M and L include remote diff projections and one governed local model read. The existing graph remains unchanged because independent environments and representative users are still required. **Settings → Release readiness** exposes each gate, prerequisites and evidence in the native workspace.
 
+## Wave 3 progress · local qualification
+
+[Fourteenth integration results](../results/native-workspace-fourteenth.md) cover signed restart recovery (P), startup and feed measurements (S), a separate bare Git receiver (M), local model inspection and persistent usage (L), and migration between two sandbox checkpoint formats (W). Keep all eight gates open. Priority after this run: account for slow default demo starts, test the service feed independently of local recordings, then repeat partition and identity tests across independently administered hosts.
+
 ## Subsequent waves · open
 
 | Node | Requires | Owner and evidence to close |

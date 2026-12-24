@@ -434,6 +434,9 @@ class SelectedCode:
 def local_workspace(stack, args):
     factories = {}
     registry = None
+    if getattr(args, 'ollama', False):
+        from .native_ollama import Inventory
+        factories['inference'] = Inventory
     if args.root:
         registry = Registry(args.root, args.project)
         preferences = getattr(args, 'notification_preferences', None)
@@ -484,6 +487,7 @@ def run_native(ws, *, keys=None):
         return ws.frame.admit(directory, view) if view is not None else None
 
     return _run(ws.frame.admit(directory, ws.current), on_open=admitted(ws.open), on_tick=refresh,
+                fast_timeline=lambda: ws.section == 'code',
                 on_back=admitted(ws.back), on_search=admitted(ws.search), on_submit=admitted(ws.submit), keys=keys)
 
 
@@ -561,6 +565,7 @@ def main(argv=None):
                                               'milestone', 'due_date', 'timeline', 'iteration'])
     parser.add_argument('--query', help='filter the project backlog and session list')
     parser.add_argument('--agent-service', type=Path, help='trusted local operator service socket')
+    parser.add_argument('--ollama', action='store_true', help='inspect installed and loaded models at 127.0.0.1:11434')
     parser.add_argument('--session', help='inspect a particular session on the trusted service')
     parser.add_argument('--blocked', action='store_true', help='show only blocked work')
     parser.add_argument('--section', choices=VIEWS)
@@ -575,7 +580,9 @@ def main(argv=None):
             parser.error('--notification-preferences requires --root, --project and an absolute directory')
     if args.view_preferences is not None and not args.demo:
         parser.error('--view-preferences requires --demo')
-    if args.demo == bool(args.root or args.source or args.pack):
+    if args.ollama and (args.root or args.source or args.pack or args.agent_service):
+        parser.error('--ollama is a standalone operator inspection')
+    if args.demo == bool(args.root or args.source or args.pack or args.ollama):
         parser.error('choose --demo or one or more local data sources')
     if args.demo and os.environ.get('OZAGIA_STATE_DIR'):
         parser.error('unset OZAGIA_STATE_DIR for the disposable demo')

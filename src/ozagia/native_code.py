@@ -609,7 +609,7 @@ class _Controller:
             if self.watching:
                 self.current['watching'] = True
             self._add('Stop watching' if self.watching else 'Watch worker timeline',
-                      'Check the selected recording every 2 seconds only while this timeline is open.',
+                      'Check the selected recording while this timeline is open. In the terminal, press r.',
                       View(rev, 'toggle-watch'))
             status = self.activity_notice
             if self.watching:

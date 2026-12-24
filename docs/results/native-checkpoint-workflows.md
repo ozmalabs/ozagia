@@ -17,12 +17,34 @@ trimming); additional arguments select the existing grammar rehearsal.
    saved balance, yielding 155. Denial, cancellation or interrupted restore
    gives no result and cannot reuse the earlier checkpoint.
 
+## Worker restart and compatibility
+
+New checkpoints use version 2. Both workflows store the task key, source
+turn, cursor, total units and integer accumulator (`letters` or `balance`).
+The `input` object holds `identity` (regular file metadata) and `sha256`
+of the bounded decoded input. `revision` pins the counting or summing rules
+(`alphabetic-v1` or `signed-decimal-v1`). `migrated_from` is null for new saves.
+
+On `reopen(restart=True)` the replacement fixture worker checks the owner
+map and interrupted records in the same temporary directory. For a valid
+v1 checkpoint it moves `file` and `content` into `input`, assigns the known
+historical revision, sets `migrated_from` to 1 and atomically replaces the
+record with a new checksum. This preserves the transcript, progress and
+turn history. A client reconnect alone does no conversion. A second restart
+leaves v2 bytes unchanged. Unknown versions or revisions, unexpected fields,
+invalid progress, stale source turns, changed metadata and checksum failures
+leave the record untouched and disable checkpoint restore.
+
+The restore row and review show **Migrated v1 → v2** or **Checkpoint v2**.
+Migration checks file metadata only. Confirmation consumes the checkpoint;
+the new turn still waits for fresh consent before reading or checking the
+content digest. Replaying an older session file cannot restore it once the
+owner map has advanced to a new turn.
+
 ## Contract and limits
 
-The two fixed workflows share a version 1 checkpoint: task key, source turn,
-cursor, total units, integer accumulator (`letters` or `balance`), regular
-file identity and SHA-256 of the bounded decoded input. The entire session
-record has a separate checksum to detect changes. It provides no authentication
+The entire session record has a separate checksum to detect changes.
+It provides no authentication
 against someone able to rewrite the sandbox and recompute the checksum.
 Restore checks the current session, owner mapping, latest turn, archive state,
 review binding and saved record before dispatch. The service checks the
@@ -46,8 +68,11 @@ access or change to read-only local session navigation.
 ```sh
 .venv/bin/python -m pytest -q -rs tests/test_native_checkpoint_workflows.py tests/test_native_session*.py tests/test_native_journeys.py
 .venv/bin/ruff check src/ozagia/native_session*.py tests/test_native_checkpoint_workflows.py
+# With the native SDK host installed:
+OZAGIA_NATIVE_TEST=1 xvfb-run -a .venv/bin/python -m pytest -q tests/test_native_journeys.py
 ```
 
-Coverage includes native workspace row bindings, worker restart, suffix-only
+Coverage includes native workspace row bindings, independently reconstructed
+v1 records for both tasks, repeat restart, incompatible records, replay, suffix-only
 processing, expired consent, denial without a read, checkpoint mutation,
 input replacement, malformed entries and existing grammar/session actions.

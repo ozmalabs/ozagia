@@ -102,6 +102,12 @@ with ExitStack() as stack:
     choose('Publish to disposable main')
     choose('Confirm · Publish to disposable main')
     shell.back()
+    choose('Inspect disposable remote')
+    choose('Push to disposable remote')
+    choose('Confirm · Push to disposable remote')
+    if 'Verified remote main' not in shell.current['title']:
+        raise RuntimeError('missing remote readback')
+    shell.back()
     choose('Local releases')
     run_native(shell, keys=iter(['submit:v1.2.3', 'space', 'tab-space', 'render']))
     if 'Verified release' not in shell.current['title']:

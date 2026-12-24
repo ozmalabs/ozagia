@@ -297,6 +297,7 @@ def _run(
     *,
     on_submit=None,
     on_tick=None,
+    fast_timeline=None,
     keys: Iterator[str] | None = None,
 ):
     rows = _rows(view)
@@ -370,8 +371,9 @@ def _run(
             if view.get('watching') and on_tick is not None:
                 if not hasattr(host.lib, 'host_step_v4'):
                     raise RuntimeError('Rebuild the native host for live monitoring')
-                step = host.lib.host_step_v4
-                step.argtypes = [c.c_char_p] * 5 + [_Tick]
+                fast = fast_timeline and fast_timeline() and hasattr(host.lib, 'host_step_v5')
+                step = host.lib.host_step_v5 if fast else host.lib.host_step_v4
+                step.argtypes = [c.c_char_p] * 5 + [_Tick] + ([c.c_int] if fast else [])
                 step.restype = c.c_char_p
                 updates = []
 
@@ -386,7 +388,7 @@ def _run(
                         updates.append(exc)
                     return 1
 
-                event = step(*args, tick)
+                event = step(*args, tick, 250) if fast else step(*args, tick)
                 if event and event.partition(b'\n')[0] == b'@refresh':
                     update, = updates
                     if isinstance(update, BaseException):

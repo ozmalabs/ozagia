@@ -308,6 +308,12 @@ async function run() {
         await audit(); await select('Confirm · Publish to disposable main');
         assert(state.view.rows[0].detail.includes('Published commit:'));
         await select('Back');
+        await select('Inspect disposable remote'); await audit();
+        await select('Push and simulate lost reply'); await select('Confirm · Push and simulate lost reply');
+        assert(state.view.title.includes('reply unavailable'));
+        await select('Reconcile remote main'); await audit(); await select('Confirm · Reconcile remote main');
+        assert(state.view.title.includes('Verified remote main'));
+        await select('Back');
         await select('Local releases');
         await page.getByRole('textbox').fill('v1.2.3');
         await select('Submit draft'); await select('Create local tag v1.2.3');

@@ -213,3 +213,97 @@ def test_failed_signed_probe_preserves_floor(signed, tmp_path, monkeypatch):
     with pytest.raises(subprocess.CalledProcessError):
         runtime.install(archive, tmp_path / "candidate", receipt, **trust)
     assert trust["state"].read_bytes() == b"0\n"
+
+
+@pytest.fixture
+def interrupted(signed, tmp_path, monkeypatch):
+    archive, receipt, trust = signed(2, "candidate")
+    destination = tmp_path / "runtime"
+    rename = runtime.Path.rename
+
+    def stop(stage, target):
+        if target == destination:
+            raise InterruptedError
+        return rename(stage, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runtime.Path, "rename", stop)
+        with pytest.raises(InterruptedError):
+            runtime.install(archive, destination, receipt, **trust)
+    state = trust["state"]
+    assert state.read_text() == f"2 {runtime.digest(receipt.read_bytes())}\n"
+    pending = runtime.pending_path(destination, state, receipt.read_bytes())
+    assert pending.is_dir() and not destination.exists()
+    return archive, destination, receipt, trust, pending
+
+
+def test_recover_only_exact_committed_release(interrupted, signed, tmp_path, monkeypatch):
+    archive, destination, receipt, trust, pending = interrupted
+    archive.unlink()
+    state = trust["state"]
+    before = state.stat().st_ino
+    _, old, previous = signed(1, "old")
+    host = tmp_path / "source/host.so"
+    host.write_bytes(host.read_bytes() + b"other")
+    _, conflict, other = signed(2, "other")
+    probes = []
+    monkeypatch.setattr(runtime, "probe", probes.append)
+    for record, options in [(old, previous), (conflict, other)]:
+        with pytest.raises(ValueError, match="downgrade"):
+            runtime.check(destination, record, **options)
+    with pytest.raises(ValueError):
+        runtime.check(tmp_path / "different", receipt, **trust)
+    with pytest.raises(ValueError):
+        runtime.check(destination, receipt, runtime.digest(receipt.read_bytes()))
+    assert not probes and not destination.exists()
+    runtime.check(destination, receipt, **trust)
+    assert probes == [pending, destination]
+    assert not pending.exists() and state.stat().st_ino == before
+    runtime.check(destination, receipt, **trust)
+    assert probes[-1] == destination
+
+
+def test_interrupted_recovery_rechecks_stage(interrupted, monkeypatch):
+    _, destination, receipt, trust, pending = interrupted
+    with monkeypatch.context() as patch:
+
+        def stop(stage, target):
+            assert (stage, target) == (pending, destination)
+            raise InterruptedError
+
+        patch.setattr(runtime.Path, "rename", stop)
+        with pytest.raises(InterruptedError):
+            runtime.check(destination, receipt, **trust)
+    assert pending.is_dir() and not destination.exists()
+    runtime.check(destination, receipt, **trust)
+    assert destination.is_dir() and not pending.exists()
+
+
+@pytest.mark.parametrize("damage", ["signature", "bytes", "mode", "link", "occupied", "probe"])
+def test_recovery_fails_closed(interrupted, damage, monkeypatch):
+    _, destination, receipt, trust, pending = interrupted
+    before = trust["state"].read_bytes()
+    if damage == "signature":
+        trust["signature"].write_bytes(bytes(64))
+    elif damage == "bytes":
+        host = pending / "host.so"
+        host.write_bytes(host.read_bytes() + b"!")
+    elif damage == "mode":
+        (pending / "host.so").chmod(0o777)
+    elif damage == "link":
+        pending.symlink_to(pending.rename(destination.parent / "outside"))
+    elif damage == "occupied":
+        destination.mkdir()
+
+    def reject(path):
+        assert damage == "probe" and path == pending
+        raise subprocess.CalledProcessError(1, "probe")
+
+    monkeypatch.setattr(runtime, "probe", reject)
+    with pytest.raises((ValueError, subprocess.CalledProcessError)):
+        runtime.check(destination, receipt, **trust)
+    assert pending.exists() and trust["state"].read_bytes() == before
+    if damage == "occupied":
+        assert not list(destination.iterdir())
+    else:
+        assert not destination.exists()

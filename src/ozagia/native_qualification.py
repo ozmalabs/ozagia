@@ -14,11 +14,11 @@ GATES = {
 
 EVIDENCE = {
     'F': 'Six local processes · lost requests and replies · one decision · zero attempts',
-    'P': 'Linux x86-64 · two binary variants · interrupted upgrade and forward recovery',
-    'S': '100 repetitions each · 10,000 board rows · 100,000 edges · 1,000 changed files',
-    'M': 'Loopback TLS · separate owner process · revision-bound diff pages',
-    'L': 'Local Ollama · one synthetic question · 20 input and 3 output tokens',
-    'W': 'Two sandbox tasks · restored cursors require fresh read consent',
+    'P': 'Linux x86-64 · signed launcher recovered an interrupted install from verified staged files',
+    'S': '600 Qt launches · default demo exceeded two seconds in 12 of 100 runs · 100 timeline updates',
+    'M': 'Loopback TLS review · separate bare Git receiver · lost push reply reconciled locally',
+    'L': 'Local Ollama · 20 input and 3 output tokens · receipt reopened after restart',
+    'W': 'Two sandbox tasks · v1 to v2 checkpoint migration · fresh read consent',
     'H': 'Automated checks and trial scoring only · no participant results',
     'U4': 'Production controls remain gated. No release approval is available here.',
 }

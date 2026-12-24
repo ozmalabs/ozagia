@@ -18,6 +18,9 @@ def test_native_upgrade():
     )
     print(output)
     lines = output.splitlines()
+    assert "SIGKILL before publishing floor" in lines
+    assert "SIGKILL before publishing 2.runtime" in lines
+    assert "verified launcher recovered v2 without installer retry" in lines
     before, after, restored = [line.split()[-1] for line in lines if " archive " in line]
     assert before != after
     assert restored == before

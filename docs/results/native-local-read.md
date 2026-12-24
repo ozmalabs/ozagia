@@ -1,0 +1,19 @@
+# Native local read · one persistent evaluation
+
+From the Ozagia checkout on Linux, with a trusted Ollama at `127.0.0.1:11434` and `gemma3:4b` already installed:
+
+```sh
+OZAGIA_EVAL_LIVE=1 .venv/bin/python scripts/native_local_read.py --live --state-dir "$HOME/.ozagia-local-read-14"
+```
+
+Select **1** to review the fixed Atlas question and model digest. Select **2** to confirm or **1** to cancel. Quit with **q**. Repeat the exact command to inspect the result. A matching answer exits 0; mismatch, no assignment or uncertain outcome exits 1. Startup refusal exits 2. Omit `--state-dir` for the original disposable evaluation, which deletes its ledger on exit.
+
+Use an absolute path to a dedicated, empty 0700 directory on local storage. The command can create the last directory. Ancestors must belong to the caller or root, with no symlinks or group/other write access except on sticky directories such as `/tmp`. An exclusive, nonblocking directory lock covers the entire terminal session. The scope fingerprint and SQLite database are owner-only (0600). Unexpected files, unsafe links, incomplete file sets and changed scope or model digest block reuse. Keep the entire directory, including any SQLite rollback journal, together. The account, storage and local service are trusted. Removing or rolling back state, or choosing another directory, can allow another evaluation.
+
+The owner reserves 256 token units before generation. Once reserved, the directory never offers another generation. Validated input and output counts, assignment identity, scope fingerprint and match flag are committed before settlement. On restart, matching durable usage can settle an interrupted assignment. Without evidence the full hold remains, including after expiry. Restart still checks the installed model via `/api/tags`; it never resends a reserved question to `/api/generate`. No raw answer is saved. The eight-token generation limit and reported usage checks do not enforce a provider billing cap. Tag checks cannot attest which weights actually ran.
+
+Fake endpoint regression checks (including process exit during generation and before settlement):
+
+```sh
+.venv/bin/python -m pytest -q tests/test_native_local_read*.py
+```

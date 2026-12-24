@@ -113,11 +113,19 @@ class TimelineWorker:
             return True
         try:
             if self.subscription and monotonic() < self.subscription.recheck:
-                return self.subscription.changed()
+                if not self.subscription.changed():
+                    return False
+                # Same-size rewrites can share timestamps on coarse filesystems.
+                self.force = True
+                return True
             # Rebind periodically in case an ancestor was moved or events were missed.
+            if self.subscription:
+                self.force = True
             self._unsubscribe()
             self.subscription = _Subscription(self.recording)
         except (AttributeError, ImportError, OSError, ValueError):
+            if self.subscription:
+                self.force = True  # overflow, parent move or invalidated watch
             self._unsubscribe()
         # Check immediately after subscribing, and poll normally if unavailable.
         return True

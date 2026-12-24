@@ -3,8 +3,9 @@
 Open `ozagia-workspace --source calc.py --recording activity.jsonl` with trusted
 relative inputs. **Refresh worker timeline** opens the cached timeline with a
 **Refreshing** title. **Worker timeline → Watch worker timeline** enables repeated
-checks. Both use the same read-only job slot. Only the explicit refresh forces a
-read on an unchanged file. Initial selection and **Reload selected files** still
+checks. Both use the same read-only job slot. Explicit refresh, matching events
+and periodic rechecks bypass metadata caching so same-size rewrites with equal
+timestamps are read again. Initial selection and **Reload selected files** still
 load the entire selection synchronously.
 
 On Linux, the first local workspace watch tick subscribes to the validated
@@ -19,7 +20,8 @@ triggers a check and resubscription on a subsequent tick. If Linux inotify,
 `/proc/self/fd` or the selected parent is unavailable, checks fall back to
 polling. Standalone callers without a recording path on the worker also poll.
 
-Qt sends a tick every two seconds. Notifications do not wake Qt directly.
+Qt sends a tick every 250 ms with `host_step_v5` (two seconds with v4).
+Notifications do not wake Qt directly.
 A watch tick starts a due check; a later tick collects it. A quick check
 therefore takes two ticks from start through display,
 and a pending check leaves the current handles usable. The terminal uses `r` for
@@ -42,6 +44,17 @@ cannot be interrupted safely and holds the slot until it finishes. Closing the
 workspace detaches the job without waiting. No worker callback can publish a page.
 
 ## Verification
+
+`OZAGIA_NATIVE_TEST=1 xvfb-run -a .venv/bin/python scripts/native_feed_lag.py`
+appends 100 synthetic changes to a selected Studio recording at roughly five
+per second. It checks the timeline retained every revision. Lag is measured
+from the buffered write (before close) to the first workspace tick returning
+a page that covers the revision, before final SDK admission and painting.
+Under Xvfb the [v4 sample](native-feed-lag.json) had p95 5,882.399 ms, maximum
+6,124.550 ms. With a rebuilt [v5 host](native-feed-lag-v5.json), p95 was
+718.624 ms, maximum 749.290 ms. These are single traces under uncontrolled
+machine load, with small synthetic frames. Direct service latency, CPU overhead
+and larger inputs remain unqualified.
 
 ```sh
 OZAGIA_NATIVE_TEST=1 xvfb-run -a .venv/bin/python -m pytest -q \

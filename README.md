@@ -20,6 +20,8 @@ through review and local Git publication. Demo changes disappear on exit by
 default. [Opt in to saving named board views](docs/results/native-workspace-seventh.md)
 to keep grouping and filter preferences between launches.
 Local inspection is read-only and intended for trusted operators.
+Use `ozagia-workspace --ollama` to [inspect local models](docs/results/native-workspace-fourteenth.md)
+at `127.0.0.1:11434`, compare disk sizes and check loaded memory without sending prompts.
 See [signed runtime startup](docs/results/native-runtime.md) for optional
 verification before Qt loads, and [local notification delivery](docs/results/native-notify.md)
 to receive redacted project events independently of the workspace.

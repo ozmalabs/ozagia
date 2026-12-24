@@ -283,9 +283,10 @@ class _Rehearsal(_Navigation):
         elif self.session in self._archive() and not self.pending:
             rows.append(_row('restore', 'Restore to inbox', 'Show this session in the recent list again'))
         elif run['controls']['continue'] and not self.pending:
-            if self._checkpoint(run):
+            checkpoint = self._checkpoint(run)
+            if checkpoint:
                 rows.append(_row('resume', 'Restore checkpoint and continue',
-                                 'Review remaining work · any new turn consumes this checkpoint'))
+                                 checkpoint[0] + ' · any new turn consumes this checkpoint'))
             if run['state'] in ('finished', 'interrupted'):
                 rows.append(_row('archive', 'Archive session', 'Hide from this sandbox inbox; keep history and handoff'))
             if run['state'] in _STOPPED:
@@ -303,7 +304,7 @@ class _Rehearsal(_Navigation):
             return None
         record = self.bridge._read_record(self.session)
         try:
-            saved = self.bridge.server.service.checkpoint(record)
+            saved = self.bridge.server.service.checkpoint(record, self.session)
         except (OSError, KeyError, TypeError, IndexError):
             return None
         if not saved:

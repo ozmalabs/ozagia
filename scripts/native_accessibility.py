@@ -145,6 +145,10 @@ def run():
         else:
             raise RuntimeError("Demo did not register with AT-SPI")
         send = keyboard()
+        required_speech = (
+            'Confirm rejection', 'Review installation instructions', 'Awaiting accessibility review',
+            'Pinned tree ID', 'Diff read-only text', 'Project members', 'Task · question',
+        )
 
         def step(key, expected):
             current = []
@@ -194,6 +198,18 @@ def run():
             if row["role"] == "text":
                 row["value"] = Atspi.Text.get_text(node, 0, -1)
             print(json.dumps(row, ensure_ascii=False))
+            # AT-SPI can report focus before Orca has spoken the new control.
+            # Avoid sending the next key while an assertion target is pending.
+            if '--speech' in sys.argv:
+                wanted = [s for s in required_speech if s in row['name'] or s in row['description']
+                          or (s == 'Diff read-only text' and row['name'] == 'Diff')]
+                if wanted:
+                    for _ in range(30):
+                        output = [line for line in log.read_text(errors='replace').splitlines()
+                                  if 'SPEECH OUTPUT: ' in line]
+                        if all(any(s in line for line in output) for s in wanted):
+                            break
+                        pump(0.1)
             return row, [n.get_name() for n in controls]
 
         journey(step)
@@ -211,15 +227,7 @@ def run():
             ]
             print(json.dumps(dict(orca=speech), ensure_ascii=False))
             assert any("SPEECH DISPATCHER: Speaking" in line for line in lines)
-            for phrase in (
-                "Confirm rejection",
-                "Review installation instructions",
-                "Awaiting accessibility review",
-                "Pinned tree ID",
-                "Diff read-only text",
-                "Project members",
-                "Task · question",
-            ):
+            for phrase in required_speech:
                 assert any(phrase in line for line in speech), phrase
     finally:
         for process in reversed(processes):

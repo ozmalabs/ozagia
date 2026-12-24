@@ -257,6 +257,14 @@ def test_periodic_recovery_after_missed_notification(workspace, subscribed):
     assert subscribed.subscription is not old and not old.close.alive
 
 
+def test_notification_overrides_unchanged_file_stamp(workspace, subscribed, monkeypatch):
+    controller = workspace.controllers['code'].controller
+    load = controller.load_activity
+    monkeypatch.setattr(controller, 'load_activity', lambda *, polling: None if polling else load())
+    Path('feed').write_text(snapshot(4))
+    assert 'through r4' in check(workspace, subscribed)['title']
+
+
 @pytest.mark.parametrize('workspace', ['parent/feed'], indirect=True)
 def test_rebind_after_parent_move(workspace, subscribed):
     old = subscribed.subscription

@@ -13,16 +13,16 @@ contain `00f7f426a5f4f604c73494000abb641896a26715`.
 ```sh
 TMPDIR=/tmp/opencode .venv/bin/python scripts/native_upgrade.py --sdk ../ozma-sdk-coherence
 TMPDIR=/tmp/opencode OZAGIA_UPGRADE_SDK=../ozma-sdk-coherence .venv/bin/python -B -m pytest -p no:cacheprovider -qs tests/test_native_upgrade.py --tb=short
-.venv/bin/ruff check --no-cache scripts/native_upgrade.py tests/test_native_upgrade.py
+.venv/bin/ruff check --no-cache scripts/native_{runtime,upgrade}.py tests/test_native_{runtime,upgrade}.py
 ```
 
-Both invocations passed; pytest reported **1 passed in 14.45s** and Ruff passed.
+The opt-in pytest invocation passed (**1 passed in 15.27s**) and Ruff passed.
 Archive SHA-256 from the pytest run (independent rebuilds produced different hashes):
 
 ```text
-v1  e00fc22934cea09f4b38562c1a5fdb4cb49dc781fe1c91b45ef9f4af1ecc4adb
-v2  11204f61ae5b13aa144d8aa0638a981db5633423b9d02da46c1970f4596eee6f
-v3  e00fc22934cea09f4b38562c1a5fdb4cb49dc781fe1c91b45ef9f4af1ecc4adb
+v1  425ba874e86ed7f7860e87f2364b057c5016911f0666c175e0ec1bf0ed814140
+v2  b5bf4384a2c652a5e3bc67aff75861a4c31e768849316f8dda0ed7a31424a2e8
+v3  425ba874e86ed7f7860e87f2364b057c5016911f0666c175e0ec1bf0ed814140
 ```
 
 The installed `ozagia-build-native` archived the pinned SDK into temporary
@@ -43,14 +43,24 @@ specified rename, leaving staging debris in the disposable tree.
 | Event | Floor | Observation |
 | --- | --- | --- |
 | Install v1 | 1 | Verified menu and Qt passed. |
-| Kill v2 before floor replacement | 1 | No v2 directory; v1 still launched and rendered. |
+| Kill v2 before floor replacement | 1 | Verified startup refused missing v2 despite its complete stage; v1 still launched and rendered. |
 | Kill retry before publishing v2 directory | 2 | No v2 directory; installer and verified launcher refused signed v1. |
-| Retry exact signed v2 | 2 | Verified menu and Qt passed. |
+| Delete v2 archive and start verified launcher for v2 | 2 | Launcher published the staged directory (same inode) without another install. Verified menu and Qt passed. |
 | Sign original build as v3 and install | 3 | Installer and launcher refused both earlier versions. v3 matched v1 archive and installed files, launched and rendered. |
 
-The post-floor interruption creates an availability gap until an operator retries
-the matching release or installs a higher authorized version. The drill never
-reset the floor. It tests process death, not power-loss durability. The same
+Signed installation puts the verified stage beside its destination under a
+`.ozagia-pending-` name derived from the state path, absolute destination and
+exact signed manifest. The state directory lock covers floor replacement and
+publication. On the next signed `check` or verified startup for that missing
+destination, the helper authenticates the manifest again and requires an exact
+floor match. It reconstructs the canonical archive and manifest from the stage,
+checks contents, modes and links, then probes the ABI before renaming. It also
+verifies the published runtime. Digest mode never discovers pending installs.
+
+Keep the destination parent private and stable. A missing or damaged stage
+fails closed; install the same signed release at a fresh path or a higher signed
+version. Earlier abandoned random temporary directories are never searched.
+The drill never reset the floor. It tests process death, not power-loss durability. The same
 local account owns the trust directory; this does not establish protection
 against that account replacing state. No production signing, automatic cutover,
 SDK revision change or cross-machine compatibility was exercised. All keys,

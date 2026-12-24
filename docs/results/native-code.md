@@ -156,7 +156,7 @@ workspace root. That separate action reloads all inputs and resets navigation an
 saved views. Revision continuity cannot establish that every mutation was sampled.
 
 **Watch worker timeline** enables automatic checks for this selection. The native
-host calls `tick()` every two seconds while the timeline reports `watching=True`.
+host calls `tick()` every 250 ms (two seconds with v4) while the timeline reports `watching=True`.
 Opening assignment evidence or leaving the timeline pauses checks; returning
 resumes them. **Stop watching** disables checks. Toggling adds no Back entry.
 No thread runs in the controller. An idle tick checks file identity, size and

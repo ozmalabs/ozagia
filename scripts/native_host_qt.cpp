@@ -433,8 +433,8 @@ extern "C" void host_end() {
 }
 
 // Empty test key waits for real input. Other keys are private automation only.
-extern "C" const char *host_step_v4(const char *records, const char *focus, const char *key,
-                                    const char *search, const char *input, int (*tick)()) {
+extern "C" const char *host_step_v5(const char *records, const char *focus, const char *key,
+                                    const char *search, const char *input, int (*tick)(), int interval) {
     try {
         result.clear();
         QEventLoop loop;
@@ -482,7 +482,7 @@ extern "C" const char *host_step_v4(const char *records, const char *focus, cons
                     loop.quit();
                 }
             });
-            refresh.start(2000);
+            refresh.start(interval == 250 ? 250 : 2000);
         }
         if (action == "wait-refresh") {
             QTimer::singleShot(6000, &loop, &QEventLoop::quit);
@@ -560,6 +560,11 @@ extern "C" const char *host_step_v4(const char *records, const char *focus, cons
     } catch (...) {
         return nullptr;
     }
+}
+
+extern "C" const char *host_step_v4(const char *records, const char *focus, const char *key,
+                                    const char *search, const char *input, int (*tick)()) {
+    return host_step_v5(records, focus, key, search, input, tick, 2000);
 }
 
 extern "C" const char *host_step_v3(const char *records, const char *focus, const char *key,

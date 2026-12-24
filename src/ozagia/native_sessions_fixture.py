@@ -14,7 +14,7 @@ from threading import Event, Thread
 from types import SimpleNamespace
 
 from .core import gate_policy
-from .core.agent_bridge import RunBridge
+from .core.agent_bridge import RunBridge, RunError, SessionMap
 from .harness.agent_service import AgentService, LIMIT
 from .harness.terminal_catalog import read_record, save_record
 from .intent import permission_request
@@ -76,6 +76,7 @@ class _Workflow:
     title: str
     unit: str
     metric: str
+    revision: str
     split: Callable
     advance: Callable
 
@@ -89,6 +90,7 @@ class _Workflow:
     def review(self, saved):
         progress = self.progress(saved['cursor'], saved['total'], saved[self.metric])
         return (f"Restore {self.filename} checkpoint from turn {saved['turn']} · {progress} · "
+                f'{checkpoint_format(saved)} · '
                 'finish with fresh read consent')
 
     def process(self, record, decision, text, identity, saved):
@@ -97,7 +99,7 @@ class _Workflow:
         content = sha256(text.encode()).hexdigest()
         start = value = 0
         if decision.restoring:
-            if identity != saved['file'] or content != saved['content'] or total != saved['total']:
+            if saved['input'] != dict(identity=identity, sha256=content) or total != saved['total']:
                 raise ValueError('Input changed')
             start, value = saved['cursor'], saved[self.metric]
         end = total // 2 if decision.checkpoint else total
@@ -106,19 +108,55 @@ class _Workflow:
         value = self.advance(items, start, end, value)
         progress = self.progress(end, total, value)
         if decision.checkpoint:
-            record['checkpoint'] = dict(version=1, task=self.key, turn=decision.turn, cursor=end, total=total,
-                                        file=identity, content=content, **{self.metric: value})
+            record['checkpoint'] = dict(version=2, task=self.key, turn=decision.turn, cursor=end, total=total,
+                                        revision=self.revision, migrated_from=None, **{self.metric: value},
+                                        input=dict(identity=identity, sha256=content))
             return 'interrupted', 'Checkpointed', 'Checkpoint saved · ' + progress
         source = saved['turn'] if decision.restoring else decision.turn
         record[self.key + '_result'] = dict(source=source, cursor=end, **{self.metric: value})
         return 'finished', 'Finished', ('Checkpoint complete · ' if decision.restoring else 'Complete · ') + progress
 
 
-_GRAMMAR = _Workflow('grammar', 'Check grammar', 'characters', 'letters', str,
+_GRAMMAR = _Workflow('grammar', 'Check grammar', 'characters', 'letters', 'alphabetic-v1', str,
                      lambda *args: _count(*args))
-_LEDGER = _Workflow('ledger', 'Total ledger', 'entries', 'balance', str.splitlines,
+_LEDGER = _Workflow('ledger', 'Total ledger', 'entries', 'balance', 'signed-decimal-v1', str.splitlines,
                     lambda *args: _balance(*args))
 _TASKS = {task.key: task for task in (_GRAMMAR, _LEDGER)}
+# Historical semantics stay fixed even if a future worker changes its revision.
+_V1_REVISIONS = {'grammar': 'alphabetic-v1', 'ledger': 'signed-decimal-v1'}
+
+
+def checkpoint_format(saved):
+    return 'Migrated v1 → v2' if saved['migrated_from'] == 1 else 'Checkpoint v2'
+
+
+def _compatible(data, task, *, legacy):
+    common = {'task', 'version', 'turn', 'cursor', 'total', task.metric}
+    fields = {'file', 'content'} if legacy else {'revision', 'migrated_from', 'input'}
+    if (set(data) != common | fields or data['version'] != (1 if legacy else 2)
+            or any(type(data[k]) is not int for k in ('version', 'cursor', 'total', task.metric))
+            or not 2 <= data['total'] <= 400 or data['cursor'] != data['total'] // 2):
+        return None
+    if legacy:
+        data = dict(data)
+        data.update(version=2, revision=_V1_REVISIONS.get(task.key), migrated_from=1,
+                    input=dict(identity=data.pop('file'), sha256=data.pop('content')))
+    source = data['input']
+    origin = data['migrated_from']
+    if (data['revision'] != task.revision or (origin is not None and (type(origin) is not int or origin != 1))
+            or (origin == 1 and task.revision != _V1_REVISIONS.get(task.key))
+            or not isinstance(source, dict) or set(source) != {'identity', 'sha256'}
+            or not isinstance(source['sha256'], str) or not re.fullmatch('[0-9a-f]{64}', source['sha256'])
+            or not isinstance(source['identity'], list) or len(source['identity']) != 5
+            or any(type(n) is not int for n in source['identity'])):
+        return None
+    size = source['identity'][2]
+    if task is _GRAMMAR:
+        if not 0 <= data['letters'] <= data['cursor'] or data['total'] > size:
+            return None
+    elif not data['total'] <= size <= 400 or abs(data['balance']) > data['cursor'] * 999_999_999:
+        return None
+    return data
 
 
 class _Service(AgentService):
@@ -128,6 +166,25 @@ class _Service(AgentService):
         self.ready = Event()
         self.decision = None
         self.restore_turn = None
+        self.owners = SessionMap(root / 'sessions.json')
+
+    def migrate_checkpoints(self):
+        # Only the replacement worker upgrades records, before accepting turns.
+        for session in self.owners.read()['sessions']:
+            if not re.fullmatch('[0-9a-f]{32}', session):
+                continue
+            path = self._record(session)
+            try:
+                _identity(path.lstat())
+                record = read_record(path)
+                saved = self.checkpoint(record, session, legacy=True)
+                if saved:
+                    record['checkpoint'] = saved
+                    del record['seal']
+                    record['seal'] = _digest(record)
+                    save_record(path, record)
+            except (OSError, ValueError):
+                continue
 
     def handle(self, request):
         # The single socket handler waits for the worker's first snapshot so
@@ -141,7 +198,7 @@ class _Service(AgentService):
                 if len(session) != 32 or any(c not in '0123456789abcdef' for c in session):
                     raise ValueError('Invalid checkpoint session')
                 record = read_record(self._record(session))
-                saved = self.checkpoint(record)
+                saved = self.checkpoint(record, session)
                 if (not saved or record.get('session') != session or record['seal'] != request['restore_digest']
                         or request.get('request') != self.checkpoint_review(saved)):
                     raise ValueError('Checkpoint changed')
@@ -154,22 +211,32 @@ class _Service(AgentService):
             self.thread.join()
         return result
 
-    def checkpoint(self, record):
-        if not record or record.get('state') != 'interrupted' or not record.get('checkpoint'):
+    def checkpoint(self, record, session, *, legacy=False):
+        if (not record or record.get('state') != 'interrupted' or record.get('session') != session
+                or record.get('root') != str(self.root) or not record.get('checkpoint')):
             return None
         data = record['checkpoint']
         if not isinstance(data, dict) or not isinstance(data.get('task'), str):
             return None
         task = _TASKS.get(data['task'])
-        if (not task or data.get('version') != 1
-                or set(data) != {'task', 'version', 'turn', 'cursor', 'total', 'file', 'content', task.metric}
-                or any(type(data[k]) is not int for k in ('version', 'cursor', 'total', task.metric))
-                or not 2 <= data['total'] <= 400 or data['cursor'] != data['total'] // 2
-                or record.get('seal') != _digest({k: v for k, v in record.items() if k != 'seal'})
-                or data['turn'] != record['turns'][-1]['turn_id']
-                or data['file'] != _identity((self.root / task.filename).lstat())):
+        saved = task and _compatible(data, task, legacy=legacy)
+        if not saved or record.get('seal') != _digest({k: v for k, v in record.items() if k != 'seal'}):
             return None
-        return data
+        turns = record.get('turns')
+        entry = self.owners.read()['sessions'].get(session)
+        if (not isinstance(turns, list) or not turns or not isinstance(turns[-1], dict)
+                or not entry or entry.get('project_id') != 'atlas' or not entry.get('turns')
+                or not isinstance(entry['turns'][-1], dict)
+                or not isinstance(saved['turn'], str) or not re.fullmatch('[0-9a-f]{32}', saved['turn'])
+                or saved['turn'] != turns[-1].get('turn_id') or saved['turn'] != entry['turns'][-1].get('turn_id')
+                or turns[-1].get('requested_by') != 'oidc:maintainer@fixture'
+                or entry['turns'][-1].get('issuer') != 'fixture' or entry['turns'][-1].get('subject') != 'maintainer'
+                or saved['input']['identity'] != _identity((self.root / task.filename).lstat())):
+            return None
+        progress = task.progress(saved['cursor'], saved['total'], saved[task.metric])
+        if record.get('activity') != _activity('Checkpointed', 'Checkpoint saved · ' + progress, task.key, task.title):
+            return None
+        return saved
 
     def checkpoint_review(self, saved):
         return _TASKS[saved['task']].review(saved)
@@ -301,6 +368,10 @@ def connect(server, *, restart=False):
     if restart:
         server.service.close()
         server.service = _Service(root)
+        try:
+            server.service.migrate_checkpoints()
+        except RunError:
+            pass  # No trusted session map; leave records untouched.
     bridge = _DemoBridge(root, root / 'agent.sock', map_path=root / 'sessions.json', requests_path=root / 'requests.json')
     bridge.server = server
     return bridge

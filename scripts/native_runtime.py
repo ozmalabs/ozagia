@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -23,6 +24,9 @@ MODES = {
     "SDK-LICENSE": 0o644,
 }
 LIMIT = 64 * 1024 * 1024
+# Startup calls verify_directory inside trusted(). Only an exact match to the
+# already committed floor may finish a publication, while holding its lock.
+_committed = ContextVar("committed", default=None)
 
 
 def digest(data):
@@ -162,7 +166,7 @@ def pack(source, bundle, receipt, *, version=None, signing_key=None, signature=N
 
 
 @contextmanager
-def trusted(receipt, pin, *, public_key=None, signature=None, state=None):
+def trusted(receipt, pin, *, public_key=None, signature=None, state=None, _publish=None):
     record = read(receipt, 16384)
     if pin is not None:
         if any(x is not None for x in (public_key, signature, state)) or digest(record) != pin:
@@ -201,7 +205,11 @@ def trusted(receipt, pin, *, public_key=None, signature=None, state=None):
                 raise ValueError("invalid runtime state")
             if version <= int(match[1]) and previous != current:
                 raise ValueError("runtime downgrade or conflicting version")
-        yield record, version
+        token = _committed.set((state, record) if previous == current else None)
+        try:
+            yield record, version
+        finally:
+            _committed.reset(token)
         if current != previous:
             with TemporaryDirectory(dir=state.parent) as tmp:
                 candidate = Path(tmp) / "state"
@@ -212,15 +220,44 @@ def trusted(receipt, pin, *, public_key=None, signature=None, state=None):
                     os.fsync(output.fileno())
                 candidate.replace(state)
                 os.fsync(fd)
+        if _publish is not None:
+            _publish()
     finally:
         os.close(fd)
 
 
-def verify_directory(directory, record, version):
+def pending_path(directory, state, record):
+    # No journal-supplied paths or scanning arbitrary abandoned temp trees.
+    identity = b"\0".join((os.fsencode(state.resolve()), os.fsencode(directory.absolute()), record))
+    return directory.parent / (".ozagia-pending-" + digest(identity))
+
+
+def publish(stage, directory):
+    if os.path.lexists(directory):
+        raise FileExistsError(f"refusing to replace {directory}")
+    stage.rename(directory)
+
+
+def verify_files(directory, record, version):
     files = snapshot(directory, installed=True)
     if manifest(files, archive(files), version) != record:
         raise ValueError("runtime does not match pinned manifest")
     probe(directory)
+
+
+def verify_directory(directory, record, version):
+    committed = _committed.get()
+    if (
+        version is not None
+        and committed
+        and committed[1] == record
+        and not os.path.lexists(directory)
+    ):
+        pending = pending_path(directory, committed[0], record)
+        if os.path.lexists(pending):
+            verify_files(pending, record, version)
+            publish(pending, directory)
+    verify_files(directory, record, version)
 
 
 def check(directory, receipt, pin=None, **trust):
@@ -253,17 +290,31 @@ def install(bundle, directory, receipt, pin=None, **trust):
     if os.path.lexists(directory):
         raise FileExistsError(f"refusing to replace {directory}")
     with TemporaryDirectory(dir=directory.parent) as tmp:
-        with trusted(receipt, pin, **trust) as (record, version):
+        stage = Path(tmp) / "runtime"
+
+        def finish():
+            publish(pending, directory)
+
+        with trusted(receipt, pin, _publish=finish, **trust) as (record, version):
             files = unpack(bundle, record, version)
-            stage = Path(tmp) / "runtime"
+            if os.path.lexists(directory):
+                raise FileExistsError(f"refusing to replace {directory}")
+            if version is not None:
+                pending = pending_path(directory, trust["state"], record)
+                if os.path.lexists(pending):
+                    # A previous installer may have died before committing the floor.
+                    verify_files(pending, record, version)
+                    return
             stage.mkdir(mode=0o700)
             for name, payload in files.items():
                 path = stage / name
                 path.write_bytes(payload)
                 path.chmod(MODES[name])
-            verify_directory(stage, record, version)
-        # Commit the floor before exposing a new installation.
-        stage.rename(directory)
+            verify_files(stage, record, version)
+            if version is not None:
+                publish(stage, pending)
+        if version is None:
+            publish(stage, directory)
 
 
 def main():
