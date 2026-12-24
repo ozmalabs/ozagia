@@ -16,6 +16,7 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    'f92b99ef83b43021c46ca63e8b201abd98f8ec00': ('ddcdcf8ae767b4fb5c08179401f03935bfbf6e0a', 24, 'test_rejection_does_not_reserve_another_callers_request'),
     '91f4fb8d1d67979b45439fbbaf6fa8e6cffe2293': ('f92b99ef83b43021c46ca63e8b201abd98f8ec00', 23, 'test_rejected_receipts_are_local_to_caller'),
     '87a59a7ddb7761fb513031a0e032de1c0073f369': ('91f4fb8d1d67979b45439fbbaf6fa8e6cffe2293', 22, 'test_denied_change_precedes_rejection_conflict'),
     '79fa2a3630f340185de890a03e7155bbc0eac801': ('87a59a7ddb7761fb513031a0e032de1c0073f369', 21, 'test_denied_retry_preserves_rejection'),
@@ -76,7 +77,14 @@ CASES = {
 
 
 def control(source, count, name=None):
-    if name == 'test_rejected_receipts_are_local_to_caller':
+    if name == 'test_rejection_does_not_reserve_another_callers_request':
+        require(count == 24)
+        old = b"        if key in self.receipts:\n"
+        new = b"""        if any(k[0] != caller and k[1] == request_id and v[1][0] == 'stale_revision'
+               for k, v in self.receipts.items()):
+            return ('stale_revision', None)
+""" + old
+    elif name == 'test_rejected_receipts_are_local_to_caller':
         require(count == 23)
         old = b"        if (caller, request_id) not in self.receipts:\n"
         new = b"""        if (caller, request_id) not in self.receipts and any(
