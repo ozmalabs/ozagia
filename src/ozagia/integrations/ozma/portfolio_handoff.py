@@ -19,13 +19,27 @@ from .sdk_events import owner
 from . import sdk_integration, overview_transfer
 
 
-def evidence(root, bundle, coordinator, event, writer_pid, guard):
+def predecessor_folder(root,base,source,revision):
+    """Read only the verifier profile committed at the configured predecessor revision."""
+    import re
+    from ozagia.core.work_generation import digest
+    require(re.fullmatch('[0-9a-f]{40}',revision) and re.fullmatch('[0-9a-f]{40}',base))
+    path='src/ozagia/integrations/ozma/sdk_storage_verifier.py'
+    require(git(source,'ls-tree',revision,'--',path).startswith(b'100644 blob '))
+    profile=digest(git(source,'show',revision+':'+path).hex())
+    folder=root/'.ozagia/sdk-candidates'/(base+'-'+profile)
+    require(folder.resolve(strict=True)==folder and folder.is_dir())
+    return folder
+
+
+def evidence(root, bundle, coordinator, event, writer_pid, guard, *, predecessor=None):
     guard()
     for d in (root/'.ozagia',bundle,coordinator,coordinator/'.ozagia'):
         require(not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
     prepared=event['prepared']
     base=prepared['base']
-    folder=sdk_integration.candidate_folder(root,base)
+    folder=(sdk_integration.candidate_folder(root,base) if predecessor is None else
+            predecessor_folder(root,base,*predecessor))
     verification=folder/'verification.json'
     saved=json.loads(load(verification),object_pairs_hook=unique)
     require(saved['writer_pid']==writer_pid and saved['assessment']==prepared['assessment']
@@ -117,7 +131,10 @@ def completed(args, root, controls, folder, pin):
         require(portfolio_event.match(trigger,event)==wake)
         expected['wake_sha256']=summary['wake_sha256']
         check_wake()
-    hashes=evidence(root,Path(args.bundle),Path(args.coordinator),event,summary['first_pid'],guard)
+    options={}
+    if getattr(args,'predecessor_source',None):
+        options['predecessor']=(args.predecessor_source,args.revision)
+    hashes=evidence(root,Path(args.bundle),Path(args.coordinator),event,summary['first_pid'],guard,**options)
     proof=event['overview_integration']
     require(proof['report_file']==proof['report_sha256']+'-tests.json')
     _,check_suite=pinned_report(Path(args.bundle)/proof['report_file'],proof['report_sha256'],guard)
@@ -287,6 +304,7 @@ def wait_predecessor(args,check,*,timeout=3600):
         prior.pin,prior.plan=record['review'],record['plan']
         require(prior.pin==last['review_pin'] and prior.plan==str(
             manifest.parent/('sdk-'+last['mergeCommit']['oid'][:8]+'-review.json')))
+        prior.predecessor_source=Path(args.source).resolve(strict=True)
         summary=completed(prior,root,state,folder,record['completed'])
         require(summary['status']=='matched' and summary['reused'] is True and summary['sdk']==last['mergeCommit']['oid'])
         require(stamp(receipt)==saved and load(request)==raw)

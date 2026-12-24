@@ -397,7 +397,7 @@ def test_predecessor_rechecked_without_launch(tmp_path,monkeypatch,fault):
     if fault!='missing':
         receipt.write_text(json.dumps(dict(operation=key,request=pin,review='a'*64,completed='c'*64,
                         plan='wrong' if fault=='plan' else str(tmp_path/'sdk-dddddddd-review.json'))))
-    args=SimpleNamespace(after_operation=[str(ledger),key,'b'*64 if fault=='pin' else pin],state=str(controls),
+    args=SimpleNamespace(source=str(tmp_path),after_operation=[str(ledger),key,'b'*64 if fault=='pin' else pin],state=str(controls),
                          lock=str(lock),reviewed_history=source,on_publication='runtime',base='x' if fault=='base' else 'r',
                          os_ci=['push'],operation_dir=str(out),review=str(next_work))
     def completed(*args):
@@ -412,4 +412,31 @@ def test_predecessor_rechecked_without_launch(tmp_path,monkeypatch,fault):
         assert run()==dict(operation=key,completed='c'*64,sdk=revision,review='a'*64)
     else:
         with pytest.raises(TimeoutError if fault=='missing' else PermissionError):
+            run()
+
+
+@pytest.mark.parametrize('fault',['ok','changed','absent','symlink','revision'])
+def test_predecessor_verifier_read_only(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import portfolio_handoff as h
+    from ozagia.core.work_generation import digest
+    base='a'*40
+    revision='b'*40
+    folder=tmp_path/'.ozagia/sdk-candidates'/(base+'-'+digest(b'profile'.hex()))
+    if fault=='symlink':
+        folder.parent.mkdir(parents=True)
+        folder.symlink_to(tmp_path)
+    elif fault!='absent':
+        folder.mkdir(parents=True)
+    def git(source,op,*args):
+        assert source==tmp_path and args[0].startswith(revision)
+        if op=='ls-tree':
+            return b'100644 blob data'
+        assert op=='show'
+        return b'changed' if fault=='changed' else b'profile'
+    monkeypatch.setattr(h,'git',git)
+    def run():return h.predecessor_folder(tmp_path,base,tmp_path,'bad' if fault=='revision' else revision)
+    if fault=='ok':
+        assert run()==folder
+    else:
+        with pytest.raises((PermissionError,FileNotFoundError)):
             run()
