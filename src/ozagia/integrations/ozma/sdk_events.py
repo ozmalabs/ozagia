@@ -950,8 +950,13 @@ def git_inputs(root, *, tracking=False):
     return watched
 
 
-def watch(root, *, standby=False, **options):
+def watch(root, *, standby=False, handoff_barrier=False, **options):
     with _stable_listener(), owner(root, standby=standby) as checkout:
+        if handoff_barrier:
+            import select
+            require(options.get('once') and options.get('heavy_lock'))
+            print('SDK checkout claimed',file=sys.stderr,flush=True)
+            require(select.select([sys.stdin],[],[],60)[0] and os.read(sys.stdin.fileno(),32)==b'continue\n')
         return _watch(checkout, **options)
 
 
