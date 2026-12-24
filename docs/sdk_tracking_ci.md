@@ -847,3 +847,33 @@ without a gateway credential, a hosted request or a writer. A different
 work directory for the same reservation is refused. An interrupted request
 without a completion record stays held, including after a lost response.
 This same-account ledger is local to the configured directory.
+
+
+For private work combine `--operation-dir` and `--prepare-next` with
+`--follow-review` pointing to a third private sibling directory. The
+completion record covers only the private comparison. It is installed
+before announcing the candidate. If the supervisor stops during review,
+repeat the identical command without the gateway credential. The supervisor
+rechecks the private result and resumes waiting for the separate review;
+it cannot repeat implementation. A returned `held` is still a hold. The
+published successor is compared anew on each readback.
+
+
+`--after-operation DIRECTORY OPERATION REQUEST_SHA256` gates a new private
+workload on an independently selected comparison. Pin the SHA-256 of the
+exact predecessor request file, including the paths. Use a separate
+operation directory for the dependent. Ozagia waits up to one hour for the
+completion record without holding shared capacity. It checks the predecessor
+revision against the new base, verifies the completed work and reviewed SDK
+input, and records the dependency in the wake report. The event carries no
+commands or authority. Missing or changed proof stops admission. An already
+completed private workload continues to use its recorded restart path.
+
+
+`python -IB -m ozagia.integrations.ozma.sdk_history_check CHECKOUT MANIFEST PIN
+--extend PROPOSED REVIEW_PIN BRANCH_CAPTURE DESTINATION --controls STATE`
+verifies and stages the next paired delivery under a private parent. Run
+under the host capacity lock. Supply the independently checked push plan
+pin, original branch capture and merged `sdk_premerge` report. The command
+checks the old and extended histories and publishes a new directory without
+overwriting any destination. It never advances a Git ref or grants approval.

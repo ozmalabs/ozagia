@@ -55,14 +55,17 @@ def storage_candidate(root, parent):
             LOOKUP_CASE,
             REJECTED_CASE,
             CONFLICT_CASE,
-            DENIED_CASE, RETRY_CASE, CHANGE_CASE, SCOPE_CASE,
+            DENIED_CASE, RETRY_CASE, CHANGE_CASE, SCOPE_CASE, REUSE_CASE,
         )
 
         previous = git(root, "show", parent + ":" + path)
         revoked = (
             text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE + EFFECT_CASE + REVOCATION_CASE
         )
-        if previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE + REJECTED_CASE + CONFLICT_CASE + DENIED_CASE + RETRY_CASE + CHANGE_CASE).encode():
+        if previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE + REJECTED_CASE + CONFLICT_CASE + DENIED_CASE + RETRY_CASE + CHANGE_CASE + SCOPE_CASE).encode():
+            text = previous.decode()
+            addition = REUSE_CASE
+        elif previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE + REJECTED_CASE + CONFLICT_CASE + DENIED_CASE + RETRY_CASE + CHANGE_CASE).encode():
             text = previous.decode()
             addition = SCOPE_CASE
         elif previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE + REJECTED_CASE + CONFLICT_CASE + DENIED_CASE + RETRY_CASE).encode():
@@ -398,7 +401,7 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     proposal = event["proposal"]
     if proposal["status"] == "verified":
         proposal = (
-            proposal.get('scope_check') or proposal.get('denied_change_check') or proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get("head_check")
+            proposal.get('reuse_check') or proposal.get('scope_check') or proposal.get('denied_change_check') or proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get("head_check")
             or proposal.get("revocation_check")
             or proposal.get("effect_check")
             or proposal.get("item_check")
@@ -658,7 +661,7 @@ def rehearse(root, *, review=None, check_owner=None):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
                         proposed = (
-                            proposed.get('scope_check') or proposed.get('denied_change_check') or proposed.get('denied_retry_check') or proposed.get('denied_check') or proposed.get('conflict_check') or proposed.get('rejected_check') or proposed.get('lookup_check') or proposed.get('stale_check') or proposed.get('quota_check') or proposed.get("head_check")
+                            proposed.get('reuse_check') or proposed.get('scope_check') or proposed.get('denied_change_check') or proposed.get('denied_retry_check') or proposed.get('denied_check') or proposed.get('conflict_check') or proposed.get('rejected_check') or proposed.get('lookup_check') or proposed.get('stale_check') or proposed.get('quota_check') or proposed.get("head_check")
                             or proposed.get("revocation_check")
                             or proposed.get("effect_check")
                             or proposed.get("item_check")

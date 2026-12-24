@@ -310,3 +310,133 @@ def test_durable_handoff(tmp_path,monkeypatch,mode):
     with pytest.raises(PermissionError):
         launch()
     assert calls==[None]
+
+
+@pytest.mark.parametrize('mode',['lost','held','matched','early','false_ci','redirect'])
+def test_private_completion_precedes_review_and_never_reenters_writer(tmp_path,monkeypatch,mode):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import portfolio_handoff as h
+    from ozagia.core.work_generation import digest
+    ledger,work,state,inbox=[tmp_path/n for n in ('operations','work','controls','inbox')]
+    for d in (ledger,work,state,inbox):
+        d.mkdir(mode=0o700)
+    manifest=tmp_path/'history.json'
+    history=dict(rows=[dict(review_pin='f'*64,mergeCommit=dict(oid='a'*40))])
+    manifest.write_text(json.dumps(history))
+    settings=dict(on_publication='b'*40,initialize=True,reviewed_history=['repo',str(manifest),digest(history)],
+                  completed_pin=None,prepare_next=True,reconcile_sdk=None,follow_review=str(inbox),plan=None,pin=None,
+                  capture_merged=None,capture_dir=str(work/'incoming'),review=str(work),state=str(state),
+                  operation_dir=str(ledger),revision='c'*40,base='d'*40,os_ci=['project','push','1','1'],
+                  output=str(work/'results'),sdk=str(work/'sdk'))
+    starts=[]
+    summary=dict(status='review_required',sdk='unpublished' if mode=='false_ci' else None,sdk_capture=None)
+    raw=json.dumps(summary,sort_keys=True).encode()
+    pin=sha256(raw).hexdigest()
+    def run(args):
+        if args.completed_pin is None:
+            starts.append(1)
+            args.pin='f'*64
+            args.plan=str(tmp_path/'sdk-aaaaaaaa-review.json')
+            (work/'results').mkdir()
+            (work/'results/comparison.json').write_bytes(raw)
+            if mode=='early':
+                raise InterruptedError()
+            args.completed_pin=pin
+            args.record_private(summary,pin)
+            if mode=='lost':
+                raise InterruptedError()
+        else:
+            assert not args.initialize and args.completed_pin==pin and args.follow_review==str(inbox)
+        return dict(status='held' if mode=='held' else 'matched')
+    monkeypatch.setattr(h,'run',run)
+    def launch():
+        return h.durable_run(SimpleNamespace(**settings))
+    if mode in ('lost','early','false_ci'):
+        with pytest.raises(PermissionError if mode=='false_ci' else InterruptedError):
+            launch()
+    else:
+        assert launch()['completed_pin']==pin
+    if mode=='redirect':
+        settings['follow_review']=str(state)
+    if mode in ('early','false_ci','redirect'):
+        with pytest.raises(PermissionError):
+            launch()
+    else:
+        assert launch()['status']==('held' if mode=='held' else 'matched')
+    assert starts==[1]
+
+
+@pytest.mark.parametrize('fault',['ok','missing','replaced','pin','held','stop','base','sdk','plan'])
+def test_predecessor_rechecked_without_launch(tmp_path,monkeypatch,fault):
+    from types import SimpleNamespace
+    import shutil
+    from ozagia.integrations.ozma import portfolio_handoff as h
+    from ozagia.core.work_generation import digest
+    if not shutil.which('inotifywait') or not shutil.which('setpriv'):
+        pytest.skip('Linux watcher tools')
+    controls,ledger,work,out,next_work=[tmp_path/n for n in ('state','ledger','prior','next','work')]
+    for d in (controls,ledger,work,out,next_work,work/'results',work/'sdk'):
+        d.mkdir(mode=0o700)
+    lock=tmp_path/'lock'
+    lock.touch()
+    revision='d'*40
+    history=dict(schema='org.ozagia.sdk-storage-history/2',rows=[dict(mergeCommit=dict(oid=revision),review_pin='a'*64)])
+    manifest=tmp_path/'history.json'
+    manifest.write_text(json.dumps(history))
+    source=['repo',str(manifest),digest(history)]
+    prior=dict(state=str(controls),lock=str(lock),revision='r',base='b',os_ci=['push'],on_publication='runtime',
+               reviewed_history=source,operation_dir=str(ledger),initialize=True,completed_pin=None,prepare_next=False,
+               follow_review=None,review=str(work),output=str(work/'results'),sdk=str(work/'sdk'),
+               bundle=str(work/'bundle'),coordinator=str(work/'coordinator'))
+    key=digest(dict(runtime='runtime',history=digest(history),revision='r',base='b',state=str(controls),os_ci=['push']))
+    raw=json.dumps(prior).encode()
+    pin=sha256(raw).hexdigest()
+    request=ledger/(key+'.request.json')
+    request.write_bytes(raw)
+    receipt=ledger/(key+'.completed.json')
+    if fault!='missing':
+        receipt.write_text(json.dumps(dict(operation=key,request=pin,review='a'*64,completed='c'*64,
+                        plan='wrong' if fault=='plan' else str(tmp_path/'sdk-dddddddd-review.json'))))
+    args=SimpleNamespace(source=str(tmp_path),after_operation=[str(ledger),key,'b'*64 if fault=='pin' else pin],state=str(controls),
+                         lock=str(lock),reviewed_history=source,on_publication='runtime',base='x' if fault=='base' else 'r',
+                         os_ci=['push'],operation_dir=str(out),review=str(next_work))
+    def completed(*args):
+        if fault=='replaced':
+            request.write_bytes(raw+b' ')
+        return dict(status='held' if fault=='held' else 'matched',reused=True,sdk='other' if fault=='sdk' else revision)
+    monkeypatch.setattr(h,'completed',completed)
+    if fault=='stop':
+        (ledger/'STOP').touch()
+    def run():return h.wait_predecessor(args,lambda:None,timeout=.25 if fault=='missing' else 5)
+    if fault=='ok':
+        assert run()==dict(operation=key,completed='c'*64,sdk=revision,review='a'*64)
+    else:
+        with pytest.raises(TimeoutError if fault=='missing' else PermissionError):
+            run()
+
+
+@pytest.mark.parametrize('fault',['ok','changed','absent','symlink','revision'])
+def test_predecessor_verifier_read_only(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import portfolio_handoff as h
+    from ozagia.core.work_generation import digest
+    base='a'*40
+    revision='b'*40
+    folder=tmp_path/'.ozagia/sdk-candidates'/(base+'-'+digest(b'profile'.hex()))
+    if fault=='symlink':
+        folder.parent.mkdir(parents=True)
+        folder.symlink_to(tmp_path)
+    elif fault!='absent':
+        folder.mkdir(parents=True)
+    def git(source,op,*args):
+        assert source==tmp_path and args[0].startswith(revision)
+        if op=='ls-tree':
+            return b'100644 blob data'
+        assert op=='show'
+        return b'changed' if fault=='changed' else b'profile'
+    monkeypatch.setattr(h,'git',git)
+    def run():return h.predecessor_folder(tmp_path,base,tmp_path,'bad' if fault=='revision' else revision)
+    if fault=='ok':
+        assert run()==folder
+    else:
+        with pytest.raises((PermissionError,FileNotFoundError)):
+            run()
