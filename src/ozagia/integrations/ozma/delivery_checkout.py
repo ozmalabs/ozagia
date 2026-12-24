@@ -110,14 +110,30 @@ if __name__ == '__main__':
     import json
     import sys
     from . import catalog_follow, delivery_owner
-    require(len(sys.argv) > 4 and sys.argv[1] == '--initialize')
+    from .portfolio_event import await_publication
+    require(len(sys.argv) > 5 and sys.argv[1] == '--initialize')
     objects, incoming = [Path(p).absolute() for p in sys.argv[2:4]]
-    del sys.argv[1:4]
+    runtime = sys.argv[4]
+    del sys.argv[1:5]
     args = catalog_follow.arguments()
-    if not os.path.lexists(args.folder.parent):
+    scope = args.folder.parent
+    require(scope.name == 'delivery' and re.fullmatch('[a-f0-9]{40}', runtime))
+    if not os.path.lexists(scope):
+        publication = await_publication(args.controls, scope.parent, runtime)
+        require(publication['revision'] == parse(load(incoming / 'proposed.json'))['plan']['revision'])
         initialize(args, objects, incoming)
+        def guard():
+            require(not any(os.path.lexists(d / n) for d in (scope, scope.parent, args.controls, args.controls.parent)
+                            for n in ('STOP', 'PAUSE')))
+        retain(scope, 'publication.json', catalog_follow.encode(publication), guard)
     else:
-        require(os.path.lexists(args.folder.parent / 'owner-transfer.json'))
+        require(os.path.lexists(scope / 'owner-transfer.json'))
+        publication = parse(load(scope / 'publication.json'))
+        require(publication['runtime'] == runtime and publication['dispatch_authorized'] is False)
     result = delivery_owner.transfer(args, sys.argv[1:])
+    if result['status'] == 'review_required':
+        require(result['delivery'] == publication['revision'] and
+                result['intake']['ranking']['snapshot'] == publication['snapshot'])
+        result['publication'] = publication
     print(json.dumps(result), flush=True)
     raise SystemExit(2 if result['status'] == 'held' else 0)
