@@ -49,6 +49,10 @@ def prepare(scope, controls, lock, pin, branch):
                 [head, packet['source'], packet['tree']])
         require(original(stage, 'merge-base', base, head).decode().strip() == base)
         paths = changes(original(stage, 'diff', '--no-renames', '--name-only', '-z', base, head).decode().split('\0')[:-1])
+        require(not original(stage, 'diff', '--no-renames', '--diff-filter=DTUXB', '--name-only', base, head))
+        entries = original(stage, 'ls-tree', '-z', head, '--', *paths).decode().split('\0')[:-1]
+        require(len(entries) == len(paths) and all(entry.startswith('100644 blob ') for entry in entries))
+        require(sorted(entry.split('\t', 1)[1] for entry in entries) == paths)
         require(not original(stage, 'diff', '--check', base, head))
         require(original(stage, 'diff', '--name-only', packet['source'], head) == b'REPO_SHAPE.md\n')
         guard()
