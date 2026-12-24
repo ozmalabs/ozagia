@@ -527,10 +527,11 @@ or staged receipt directory cannot select the active portfolio.
 
 ## Historical storage deliveries
 
-Use `python -IB -m ozagia.integrations.ozma.sdk_premerge SDK NUMBER BASE HEAD TREE CONTROLS`
-under the shared capacity lock to collect a clean open SDK PR's four checks.
+Use `python -IB -m ozagia.integrations.ozma.sdk_premerge SDK NUMBER BASE HEAD TREE CONTROLS FOLDER LOCK`
+to collect a clean open SDK PR's four checks. The command acquires the shared
+capacity lock and retains the run array inside the private folder.
 The local SDK object store must contain the exact single-parent storage test
-change. Retain the `rows` array privately and independently pin its `capture`.
+change. Independently pin the `capture` digest of the retained `run_file`.
 After integration, pass `--merged REVISION BRANCH_CAPTURE BRANCH_PIN` with
 the retained array and digest. The checkout must also contain the squash
 commit with the same parent and tree. The resulting main-push plan and pin

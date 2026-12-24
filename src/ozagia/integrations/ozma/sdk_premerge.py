@@ -1,6 +1,7 @@
 """Capture the four live SDK checks for a pinned open storage PR. Read only."""
 
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,8 @@ import re
 import subprocess
 import tempfile
 
-from ozagia.core.consumer_intake import parse
+from ozagia.core.consumer_intake import LIMIT, load, parse
+from ozagia.core.project_backup import _publish_no_replace
 from ozagia.core import sdk_tracking_ci
 from ozagia.core.media_delivery import git
 from ozagia.core.work_generation import digest
@@ -23,7 +25,7 @@ def github(*args):
             cwd=tmp, env=dict(os.environ,GH_PROMPT_DISABLED='1'), timeout=45))
 
 
-def capture(root, number, base, head, tree, controls, *, merged=None, before=None):
+def capture(root, number, base, head, tree, controls, *, merged=None, before=None, checkpoint=None):
     root, controls = Path(root).absolute(), Path(controls).absolute()
     require(type(number) is int and number>0 and all(re.fullmatch('[a-f0-9]{40}',s) for s in (base,head,tree)))
     require((merged is None and before is None) or (isinstance(merged,str) and re.fullmatch('[a-f0-9]{40}',merged)
@@ -31,6 +33,8 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
     identities = {d:d.lstat() for d in (root,controls)}
 
     def guard():
+        if checkpoint is not None:
+            checkpoint()
         for d,info in identities.items():
             require(d.resolve(strict=True)==d and d.is_dir() and os.path.samestat(info,d.lstat()))
         require(not any(os.path.lexists(d/k) for d in (root,root.parent,root/'.ozagia',controls) for k in ('STOP','PAUSE')))
@@ -84,16 +88,54 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
     return dict(result,pr=first,capture=digest(rows),rows=rows,approval=None,acceptance=None,dispatch_authorized=False)
 
 
+def retain(folder, lock, **options):
+    folder,lock=Path(folder).absolute(),Path(lock).absolute()
+    identity=folder.lstat()
+    with lock.open('rb') as capacity:
+        fcntl.flock(capacity,fcntl.LOCK_EX|fcntl.LOCK_NB)
+
+        def checkpoint():
+            require(not any(os.path.lexists(Path(options['controls'])/n) for n in ('STOP','PAUSE')))
+            require(os.path.samestat(lock.lstat(),os.fstat(capacity.fileno())))
+            require(folder.resolve(strict=True)==folder and os.path.samestat(identity,folder.lstat())
+                    and identity.st_uid==os.geteuid() and not folder.stat().st_mode & 0o077)
+            require(not any(os.path.lexists(folder/n) for n in ('STOP','PAUSE')))
+
+        checkpoint()
+        row=capture(**options,checkpoint=checkpoint)
+        raw=json.dumps(row.pop('rows'),sort_keys=True,allow_nan=False).encode()
+        require(len(raw)<=LIMIT and digest(parse(raw))==row['capture'])
+        target=folder/(row['capture']+'-runs.json')
+        checkpoint()
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            pending=Path(tmp)/'runs'
+            with pending.open('xb') as out:
+                os.fchmod(out.fileno(),0o600)
+                out.write(raw)
+                out.flush()
+                os.fsync(out.fileno())
+            checkpoint()
+            if not os.path.lexists(target):
+                _publish_no_replace(pending,target)
+            require(load(target)==raw and not target.lstat().st_mode & 0o077)
+            fd=os.open(folder,os.O_DIRECTORY|os.O_NOFOLLOW)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        checkpoint()
+        return dict(row,run_file=target.name)
+
+
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('root')
     parser.add_argument('number',type=int)
-    for name in ('base','head','tree','controls'):
+    for name in ('base','head','tree','controls','folder','lock'):
         parser.add_argument(name)
     parser.add_argument('--merged',nargs=3,metavar=('REVISION','BRANCH_CAPTURE','BRANCH_PIN'))
     options=vars(parser.parse_args())
     if options['merged']:
-        from ozagia.core.consumer_intake import load
         revision,path,pin=options['merged']
         options.update(merged=revision,before=(parse(load(Path(path))),pin))
-    print(json.dumps(capture(**options),sort_keys=True))
+    print(json.dumps(retain(**options),sort_keys=True))

@@ -3,6 +3,47 @@ import pytest
 from ozagia.integrations.ozma import sdk_branch_inventory as branch
 
 
+@pytest.mark.parametrize('fault',['none','busy','changed','pause','public'])
+def test_retained_capture(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import sdk_premerge as capture
+    lock=tmp_path/'heavy.lock'
+    lock.touch()
+    folder=tmp_path/'capture'
+    folder.mkdir(mode=0o700)
+    rows=[dict(run=1)]
+    def collect(**kwargs):
+        if fault=='pause':
+            (tmp_path/'PAUSE').touch()
+        return dict(rows=rows,capture=capture.digest(rows))
+    monkeypatch.setattr(capture,'capture',collect)
+    def run():
+        return capture.retain(folder,lock,controls=tmp_path)
+    if fault=='busy':
+        with lock.open('rb') as fd:
+            capture.fcntl.flock(fd,capture.fcntl.LOCK_EX)
+            with pytest.raises(BlockingIOError):
+                run()
+    elif fault=='pause':
+        with pytest.raises(PermissionError):
+            run()
+        assert not list(folder.iterdir())
+    else:
+        result=run()
+        assert 'rows' not in result
+        path=folder/result['run_file']
+        before=path.stat()
+        if fault=='none':
+            assert run()==result and path.stat().st_ino==before.st_ino
+            assert not before.st_mode & 0o077
+        else:
+            if fault=='public':
+                folder.chmod(0o755)
+            else:
+                path.write_bytes(b'[]')
+            with pytest.raises(PermissionError):
+                run()
+
+
 @pytest.mark.parametrize('fault',['none','fork','pending','head','duplicate','missing','changed','STOP','PAUSE','path'])
 def test_live_capture_guards(tmp_path,monkeypatch,fault):
     from ozagia.integrations.ozma import sdk_premerge as capture
