@@ -79,6 +79,7 @@ class TimelineWorker:
         self.feed = feed
         self.stream = None
         self.retry = 0
+        self.poll_recheck = 0
         self.recording = recording
         self.owner = None
         self.subscription = None
@@ -118,7 +119,14 @@ class TimelineWorker:
             self.subscription = None
 
     def _due(self):
-        if self.recording is None or sys.platform != 'linux':
+        if self.recording is None:
+            return True
+        # Metadata can be identical after a same-size rewrite on a coarse clock.
+        # Bound stale polling even without notifications; retain cheap idle checks.
+        if self.subscription is None and monotonic() >= self.poll_recheck:
+            self.poll_recheck = monotonic() + 30
+            self.force = True
+        if sys.platform != 'linux':
             return True
         try:
             if self.subscription and monotonic() < self.subscription.recheck:
