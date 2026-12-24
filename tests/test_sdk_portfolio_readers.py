@@ -8,7 +8,7 @@ from pathlib import Path
 from ozagia.integrations.ozma import sdk_portfolio_readers as readers
 
 
-@pytest.mark.parametrize('fault', ['none', 'missing', 'changed', 'alias'])
+@pytest.mark.parametrize('fault', ['none', 'missing', 'changed', 'alias', 'replacement'])
 def test_storage_format_projection(tmp_path, monkeypatch, fault):
     target = tmp_path/'staged'
     target.mkdir()
@@ -21,7 +21,18 @@ def test_storage_format_projection(tmp_path, monkeypatch, fault):
         readers.formats(tmp_path, target)
         assert all((target/k).read_bytes()==k.encode() for k in readers.FORMATS)
         return
-    module.unlink()
+    if fault=='replacement':
+        load = readers.load
+        def replace(path):
+            raw = load(path)
+            if path.name=='six.py':
+                replacement = tmp_path/'new'
+                replacement.write_bytes(raw)
+                replacement.replace(path)
+            return raw
+        monkeypatch.setattr(readers,'load',replace)
+    else:
+        module.unlink()
     if fault == 'changed':
         module.write_bytes(b'drift')
     if fault == 'alias':
@@ -30,6 +41,7 @@ def test_storage_format_projection(tmp_path, monkeypatch, fault):
         module.symlink_to(original)
     with pytest.raises((PermissionError, FileNotFoundError)):
         readers.formats(tmp_path, target)
+    assert not list(target.iterdir())
 
 
 def test_storage_and_matrix_rank_from_queue():

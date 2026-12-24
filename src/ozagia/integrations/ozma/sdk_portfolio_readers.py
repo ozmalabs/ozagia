@@ -9,6 +9,7 @@ import tempfile
 
 from ozagia.core import offline_suite, review_portfolio
 from ozagia.core.connected_fixture import BINDINGS
+from ozagia.core.consumer_intake import load, stamp
 from ozagia.core.migration_delivery import original
 from ozagia.core.renewal_review import _read, _unique
 from ozagia.core.sdk_evidence import CURRENT, G08
@@ -29,12 +30,17 @@ FORMATS = {'rfc3339_validator.py':'c220cb9495da5215a53ab173f695060294df2d1042a9c
 
 
 def formats(source, dest=None):
+    before = {name:stamp(source/name) for name in FORMATS}
+    files = {}
     for name, expected in FORMATS.items():
         path = source / name
         require(path.resolve(strict=True) == path and path.is_file() and path.stat().st_size <= 131072)
-        raw = path.read_bytes()
-        require(sha256(raw).hexdigest() == expected)
-        if dest is not None:
+        raw = load(path)
+        require(raw is not None and sha256(raw).hexdigest() == expected)
+        files[name] = raw
+    require(before == {name:stamp(source/name) for name in FORMATS})
+    if dest is not None:
+        for name, raw in files.items():
             with (dest / name).open('xb') as out:
                 out.write(raw)
 
@@ -177,7 +183,7 @@ def follow(folder, packages, root, work, parent, scratch, checkpoint):
                 schemas.stage(path)
                 if name == 'D0.1':
                     formats(path)
-            except (OSError,RuntimeError):
+            except (OSError,RuntimeError,ValueError):
                 results[name] = dict(status='held',reason='reviewed packages unavailable')
                 return
             inputs.extend([str(path),schemas.PACKAGES,digest(Path(schemas.__file__).read_bytes().hex())])
