@@ -1,6 +1,7 @@
 """Import one already verified supervised integration into a dedicated observer."""
 
 from pathlib import Path
+import re
 import subprocess
 
 from ozagia.core.consumer_intake import load, parse, stamp
@@ -12,11 +13,17 @@ BRANCH = 'dev/supervised-execution'
 REF = 'refs/remotes/origin/' + BRANCH
 
 
-def notified(path, plan):
+def notified(path, plan, *, response=False):
     raw = load(path)
     if raw is None:
         return False
     row = parse(raw)
+    if response:
+        # This response lacks a repository and PR number. Only accept it
+        # on the dedicated per-plan path and check its SHA against GitHub.
+        return (isinstance(row, dict) and row.get('merged') is True
+                and isinstance(row.get('sha'), str)
+                and re.fullmatch('[a-f0-9]{40}', row['sha']) is not None)
     return (isinstance(row, dict) and isinstance(row.get('pull_request'), dict)
             and isinstance(row.get('repository'), dict)
             and row.get('action') == 'closed' and row['pull_request'].get('merged') is True
@@ -24,7 +31,7 @@ def notified(path, plan):
             and type(row.get('number')) is int and row['number'] == plan['pull_request'])
 
 
-def import_merge(root, path, pin, plan, captures, notice, tip):
+def import_merge(root, path, pin, plan, captures, notice, tip, *, response=False):
     """Called with both locks. A notice supplies no Git coordinates or permission."""
     initial = stamp(notice)
     base = plan['base_revision']
@@ -33,10 +40,13 @@ def import_merge(root, path, pin, plan, captures, notice, tip):
         require(tip() == base and initial is not None and stamp(notice) == initial)
 
     guard()
-    require(notified(notice, plan) and plan['base_branch'] == BRANCH)
+    require(notified(notice, plan, response=response) and plan['base_branch'] == BRANCH)
     result = hosted(path, pin, merged=captures, checkpoint=guard)
     require(result['integration'] == 'matched' and result['passed'] is True)
     revision = result['merge']
+    if response:
+        guard()
+        require(parse(load(notice))['sha'] == revision)
 
     def git(*args):
         guard()
