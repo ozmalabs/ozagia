@@ -559,6 +559,7 @@ def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provide
                     work.execute()
                 current()
                 verified=work.results[job]
+                require(verified['status']=='verified' and verified['published'] is False)
                 require(verified['handoff']==link and verified['patch']==media_patch and verified['sdk']==summary['sdk'])
                 media_delivery.check_combined(verified['check'],link)
                 from hashlib import sha256
@@ -570,7 +571,14 @@ def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provide
                 extra['media_patch']=dict(verified,record=job,reused=cached)
             except (ValueError,OSError,KeyError,subprocess.SubprocessError):
                 extra['media_patch']=dict(status='held',published=False)
-        return dict(result,status='passed',record=key,reused=reused,parent=parent,sdk=summary['sdk'],**extra)
+        return native_summary(result,key,reused,parent,summary['sdk'],extra)
+
+
+def native_summary(result,key,reused,parent,sdk,extra):
+    holds=[name for name,row in extra.items() if row.get('status')!=
+           ('verified' if name=='media_patch' else 'passed')]
+    return dict(result,status='held' if holds else 'passed',gateway_status='passed',holds=holds,
+                record=key,reused=reused,parent=parent,sdk=sdk,**extra)
 
 
 def native_records(output,snapshot,expected):

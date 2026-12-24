@@ -148,3 +148,12 @@ def test_media_packet_rejects_out_of_scope_publication(tmp_path,monkeypatch,faul
     with pytest.raises(PermissionError):
         media.media_packet(tmp_path,tmp_path,tmp_path,dict(sdk='revision'),lambda:None)
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize('held',[[],['provider'],['media_patch'],['provider','media_patch']])
+def test_native_summary_preserves_separate_holds(held):
+    extra={name:dict(status='held' if name in held else expected)
+           for name,expected in [('provider','passed'),('media_patch','verified')]}
+    row=media.native_summary(dict(tests=20),'gateway',True,'parent','sdk',extra)
+    assert row['status']==('held' if held else 'passed') and row['holds']==held
+    assert row['gateway_status']=='passed' and row['tests']==20
