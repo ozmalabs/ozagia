@@ -3,6 +3,122 @@ import pytest
 from ozagia.integrations.ozma import sdk_branch_inventory as branch
 
 
+@pytest.mark.parametrize('fault',['none','busy','changed','pause','public'])
+def test_retained_capture(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import sdk_premerge as capture
+    lock=tmp_path/'heavy.lock'
+    lock.touch()
+    folder=tmp_path/'capture'
+    folder.mkdir(mode=0o700)
+    rows=[dict(run=1)]
+    def collect(**kwargs):
+        if fault=='pause':
+            (tmp_path/'PAUSE').touch()
+        return dict(rows=rows,capture=capture.digest(rows))
+    monkeypatch.setattr(capture,'capture',collect)
+    def run():
+        return capture.retain(folder,lock,controls=tmp_path)
+    if fault=='busy':
+        with lock.open('rb') as fd:
+            capture.fcntl.flock(fd,capture.fcntl.LOCK_EX)
+            with pytest.raises(BlockingIOError):
+                run()
+    elif fault=='pause':
+        with pytest.raises(PermissionError):
+            run()
+        assert not list(folder.iterdir())
+    else:
+        result=run()
+        assert 'rows' not in result
+        path=folder/result['run_file']
+        before=path.stat()
+        if fault=='none':
+            assert run()==result and path.stat().st_ino==before.st_ino
+            assert not before.st_mode & 0o077
+        else:
+            if fault=='public':
+                folder.chmod(0o755)
+            else:
+                path.write_bytes(b'[]')
+            with pytest.raises(PermissionError):
+                run()
+
+
+@pytest.mark.parametrize('fault',['none','fork','pending','head','duplicate','missing','changed','STOP','PAUSE','path'])
+def test_live_capture_guards(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import sdk_premerge as capture
+    base,head,tree = [c*40 for c in 'abc']
+    views=[]
+    def github(*args):
+        if args[0]=='pr':
+            return dict(number=65,headRefName='dev/check',baseRefName='main',baseRefOid=base,
+                        headRefOid=base if fault=='head' else head,isCrossRepository=fault=='fork',
+                        state='MERGED' if views and fault=='changed' else 'OPEN',
+                        mergeStateStatus='UNSTABLE' if fault=='pending' else 'CLEAN')
+        if args[1]=='list':
+            return [dict(databaseId=1 if fault=='duplicate' else i) for i in range(1,4 if fault=='missing' else 5)]
+        views.append(int(args[2]))
+        if fault in ('STOP','PAUSE'):
+            (tmp_path/fault).touch()
+        return dict(databaseId=views[-1])
+
+    def git(root,cmd,*args):
+        if cmd=='show':
+            return ' '.join([head,base,tree]).encode()
+        return b'changed' if fault=='path' else capture.TARGET.encode()+b'\0'
+
+    monkeypatch.setattr(capture,'github',github)
+    monkeypatch.setattr(capture,'git',git)
+    monkeypatch.setattr(capture,'inventory',lambda *args:dict(steps=122))
+    args=(tmp_path,65,base,head,tree,tmp_path)
+    if fault=='none':
+        result=capture.capture(*args)
+        assert views==[1,2,3,4] and result['capture']==capture.digest(result['rows'])
+        assert result['approval'] is None and not result['dispatch_authorized']
+    else:
+        with pytest.raises(PermissionError):
+            capture.capture(*args)
+
+
+@pytest.mark.parametrize('fault',['none','pin','pending','tree','changed','overlap'])
+def test_proposed_main_plan(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import sdk_premerge as capture
+    base,head,tree,merge = [c*40 for c in 'abcd']
+    prior=[dict(databaseId=1)]
+    seen=[]
+    def github(*args):
+        if args[0]=='pr':
+            return dict(number=65,headRefName='dev/check',baseRefName='main',baseRefOid=base,
+                        headRefOid=head,isCrossRepository=False,state='MERGED',mergeCommit=dict(oid=merge))
+        return dict(databaseId=int(args[2]))
+
+    def git(root,cmd,*args):
+        if cmd=='show':
+            return ' '.join([args[-1],base,head if fault=='tree' and args[-1]==merge else tree]).encode()
+        return capture.TARGET.encode()+b'\0'
+
+    def discover(revision,guard):
+        guard()
+        seen.append(revision)
+        start=1 if fault=='overlap' else 100 if fault=='changed' and len(seen)>1 else 10
+        return dict(status='held' if fault=='pending' else 'review_required',
+                    runs={name:i for i,name in enumerate(capture.sdk_tracking_ci.ROLE_RUNS,start)})
+
+    monkeypatch.setattr(capture,'github',github)
+    monkeypatch.setattr(capture,'git',git)
+    monkeypatch.setattr(capture,'inventory',lambda *args:dict(runs=[1]))
+    monkeypatch.setattr(capture.sdk_tracking_ci,'discover_revision',discover)
+    args=(tmp_path,65,base,head,tree,tmp_path)
+    opts=dict(merged=merge,before=(prior,'bad' if fault=='pin' else capture.digest(prior)))
+    if fault=='none':
+        result=capture.capture(*args,**opts)
+        assert result['proposed_pin']==capture.digest(result['plan']) and seen==[merge,merge]
+        assert result['status']=='review_required' and not result['verified']
+    else:
+        with pytest.raises(PermissionError):
+            capture.capture(*args,**opts)
+
+
 @pytest.mark.parametrize('fault', ['none','run','job','revision','attempt','workflow','event',
                                     'branch','missing','skip','rename','url'])
 def test_paired_inventory(monkeypatch, fault):
