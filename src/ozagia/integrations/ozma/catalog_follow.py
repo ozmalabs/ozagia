@@ -54,6 +54,10 @@ def run(args):
     paths = (folder, args.controls, args.controls.parent, sdk, args.source, args.candidate, args.history.parent.parent)
     identities = {d: d.lstat() for d in paths}
     request = {k: str(v) for k, v in vars(args).items()}
+    if args.interaction:
+        require(all(Path(p).is_absolute() for p in args.interaction[:2]))
+        require(all(re.fullmatch('[a-f0-9]{64}', pin) for pin in args.interaction[2:]))
+        request['interaction'] = list(args.interaction)
     request['profile'] = digest(Path(__file__).read_text())
     maintenance = folder / 'maintenance'
 
@@ -82,6 +86,13 @@ def run(args):
         require(load(folder / 'request.json') == encode(request))
         receipt = catalog_cursor.reconcile(sdk, args.candidate, args.history, args.history_pin,
                                            args.evidence_pin, args.controls, args.lock)
+        if args.interaction:
+            from . import interaction_delivery
+            candidate, captures, evidence_pin, branch_pin, plan_pin = args.interaction
+            with capacity_slot(args.lock, folder, args.controls, True):
+                compared = interaction_delivery.compare(sdk, Path(candidate), Path(captures), evidence_pin,
+                                                        branch_pin, plan_pin, current)
+                receipt = interaction_delivery.successor(receipt, compared)
         current()
         require(original(sdk, 'rev-parse', 'HEAD').decode().strip() == receipt['merged'])
         comparison = folder / 'comparison.json'
@@ -117,7 +128,7 @@ def run(args):
         stable()
         summary = delivery_maintenance.follow(args.source, args.revision, args.base, sdk, args.history,
                     comparison, pin, maintenance, args.controls, args.lock, route=args.route,
-                    dependents=(path, event_pin, check['records']))
+                    dependents=(path, event_pin, check['records']), interaction=args.interaction)
         stable()
         return dict(summary, event=event_pin, audit=check, comparison=pin)
 
@@ -127,6 +138,7 @@ if __name__ == '__main__':
     for name in ('folder', 'sdk', 'candidate', 'history', 'source', 'controls', 'lock', 'controller', 'system', 'packages'):
         parser.add_argument('--' + name, type=lambda value: Path(value).absolute(), required=True)
     parser.add_argument('--route', type=lambda value: Path(value).absolute())
+    parser.add_argument('--interaction', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
     for name in ('revision', 'base', 'history-pin', 'evidence-pin'):
         parser.add_argument('--' + name, required=True)
     result = run(parser.parse_args())

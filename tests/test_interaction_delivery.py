@@ -2,6 +2,30 @@ import pytest
 from ozagia.integrations.ozma.interaction_delivery import validate
 
 
+@pytest.mark.parametrize('fault', ['none', 'branch', 'parent', 'main', 'occupied', 'ci', 'approval'])
+def test_c2_successor_preserves_separate_receipts(fault):
+    from ozagia.integrations.ozma.interaction_delivery import successor
+    prior = dict(status='matched', vacant=True, merged='storage', history='history')
+    result = dict(status='matched', task='C2', base='storage', head='candidate', merged='interaction',
+                  branch=dict(revision='candidate'), main=dict(revision='interaction', verified=True),
+                  vacant=True, approval=None, acceptance=None, live_handover=False, dispatch_authorized=False)
+    if fault == 'none':
+        assert successor(prior, result) == dict(result, predecessor=prior, history='history')
+        return
+    if fault in ('main', 'branch'):
+        result[fault]['revision'] = 'storage'
+    if fault == 'parent':
+        result['base'] = 'other'
+    if fault == 'occupied':
+        prior['vacant'] = False
+    if fault == 'ci':
+        result['main']['verified'] = False
+    if fault == 'approval':
+        result['approval'] = True
+    with pytest.raises(PermissionError):
+        successor(prior, result)
+
+
 @pytest.mark.parametrize('fault', ['none', 'pid', 'unexpected', 'cases', 'rejected', 'matrix', 'tree',
                                    'branch', 'base', 'foreign', 'head', 'outcome'])
 def test_native_delivery(fault):

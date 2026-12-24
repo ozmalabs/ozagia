@@ -60,7 +60,12 @@ def observe(args, announce):
             sdk = Path(request['sdk'])
             source = Path(request['source'])
             history = sdk_history_check.compare(sdk, Path(request['history']), request['history_pin'])
-            delivery_maintenance.validate(comparison, history['deliveries'][-1])
+            if comparison.get('task') == 'C2':
+                from .interaction_delivery import reopen
+                delivery_maintenance.validate(comparison['predecessor'], history['deliveries'][-1])
+                reopen(sdk, comparison, request['interaction'], stable)
+            else:
+                delivery_maintenance.validate(comparison, history['deliveries'][-1])
             delivery = event['delivery']
             require(delivery == dict(comparison, dependents=audit, report=delivery['report']))
             require(catalog_records.audit(sdk, inputs[3], delivery['report'], audit['records'],

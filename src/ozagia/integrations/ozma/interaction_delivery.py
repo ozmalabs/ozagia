@@ -15,6 +15,22 @@ from .sdk_branch_inventory import inventory
 from .sdk_premerge import reviewed_paths
 
 
+def successor(prior, result):
+    """Join C2 to the exact storage predecessor, keeping their CI receipts distinct."""
+    require(result['task'] == 'C2' and result['status'] == prior['status'] == 'matched'
+            and result['base'] == prior['merged'] and result['vacant'] is prior['vacant'] is True
+            and result['branch']['revision'] == result['head'] and result['main']['revision'] == result['merged']
+            and result['main']['verified'] is True and result['approval'] is result['acceptance'] is None
+            and result['live_handover'] is result['dispatch_authorized'] is False)
+    return dict(result, predecessor=prior, history=prior['history'])
+
+
+def reopen(sdk, comparison, inputs, guard):
+    candidate, captures, evidence_pin, branch_pin, plan_pin = inputs
+    result = compare(sdk, Path(candidate), Path(captures), evidence_pin, branch_pin, plan_pin, guard)
+    require(successor(comparison['predecessor'], result) == comparison)
+
+
 def validate(proofs, pr, merged):
     writer, review, final = (p['value'] for p in proofs)
     require(pr['state'] == 'MERGED' and pr['isCrossRepository'] is False and pr['baseRefName'] == 'main'
