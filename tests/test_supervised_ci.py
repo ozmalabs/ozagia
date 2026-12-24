@@ -207,3 +207,103 @@ def test_bad_pin_never_fetches(monkeypatch, tmp_path):
     )
     with pytest.raises(PermissionError):
         ci.hosted(plan, "wrong")
+
+
+@pytest.mark.parametrize('fault',['none','attempt','owner','head','base','duplicate','workflow','draft','approval','jobs'])
+def test_discovery_is_bound_to_private_checkout(monkeypatch,fault):
+    monkeypatch.setattr(ci,'JOBS',ci.digest({}))
+    plan=dict(repository=ci.REPO,base_branch='dev/supervised-execution',event='pull_request',
+              workflow_id=418823229,path='.github/workflows/ci.yml',jobs={'other':1} if fault=='jobs' else {})
+    stage=dict(head='a'*40,base='b'*40,tree='c'*40,tests=1,published=False,
+               approval=True if fault=='approval' else None,acceptance=None,dispatch_authorized=False)
+    repo=dict(full_name=ci.REPO)
+    pr=dict(state='open',draft=fault=='draft',merged=False,number=7,
+            head=dict(repo=dict(full_name='other') if fault=='owner' else repo,sha=stage['head'],ref='dev/example'),
+            base=dict(repo=repo,sha='d'*40,ref='main' if fault=='base' else plan['base_branch']))
+    row=dict(id=3,run_attempt=2 if fault=='attempt' else 1,head_sha='e'*40 if fault=='head' else stage['head'],
+             head_branch='dev/example',event='pull_request',workflow_id=0 if fault=='workflow' else plan['workflow_id'],
+             path=plan['path'],repository=repo,head_repository=repo)
+    runs=dict(total_count=2 if fault=='duplicate' else 1,workflow_runs=[row])
+    if fault=='none':
+        assert ci.staged_plan(plan,stage,pr,runs)==dict(plan,revision=stage['head'],base_revision='d'*40,
+            branch='dev/example',pull_request=7,run_id=3,attempt=1)
+    else:
+        with pytest.raises(PermissionError):
+            ci.staged_plan(plan,stage,pr,runs)
+
+
+@pytest.mark.parametrize('fault',['none','changed','occupied','pause','binding','base','workflow'])
+def test_staged_discovery_read_only(tmp_path,monkeypatch,fault):
+    import subprocess
+    from hashlib import sha256
+    monkeypatch.setattr(ci,'JOBS',ci.digest({}))
+    checkout=tmp_path/'stage/ozagia'
+    checkout.mkdir(parents=True)
+    controls=tmp_path/'controls'
+    controls.mkdir()
+    folder=tmp_path/'output'
+    folder.mkdir(mode=0o700)
+    report=tmp_path/'results/first.json'
+    report.parent.mkdir()
+    template=tmp_path/'template.json'
+    target=folder/'proposed.json'
+    plan=dict(repository=ci.REPO,base_branch='dev/supervised-execution',event='pull_request',
+              workflow_id=418823229,path='.github/workflows/ci.yml',jobs={})
+    template.write_text(json.dumps(plan))
+    def git(*args):
+        return subprocess.check_output(['git','-c','user.name=Test','-c','user.email=test@example.invalid',
+                                        *args],cwd=checkout).decode().strip()
+    git('init','-q','--template=')
+    git('commit','--allow-empty','-qm','base')
+    base=git('rev-parse','HEAD')
+    if fault=='workflow':
+        path=checkout/plan['path']
+        path.parent.mkdir(parents=True)
+        path.write_text('changed')
+    (checkout/'REPO_SHAPE.md').write_text('repair')
+    git('add','.')
+    git('commit','-qm','repair')
+    head=git('rev-parse','HEAD')
+    git('checkout','--detach','-q',head)
+    tree=git('rev-parse','HEAD^{tree}')
+    proof=dict(status='matched',revision=head,tree=tree,tests=4,inventory='suite',base=base)
+    transfer=dict(revision=head,tree=tree,ledger='ledger',scope='scope',vacant=True,effects=3,transitions=6)
+    report.write_text(json.dumps(dict(overview_integration=proof,overview_transfer=transfer,
+                                      ozagia=dict(base=head if fault=='base' else base))))
+    pin=sha256(report.read_bytes()).hexdigest()
+    stage=dict(head=head,base=base,tree=tree,tests=4,inventory='suite',report=pin,published=False,
+               scope='scope',ledger='changed' if fault=='binding' else 'ledger',approval=None,
+               acceptance=None,dispatch_authorized=False)
+    (checkout/'.git/ozagia-stage.json').write_text(json.dumps(stage))
+    repo=dict(full_name=ci.REPO)
+    pr=dict(state='open',draft=False,merged=False,number=7,head=dict(repo=repo,sha=head,ref='dev/example'),
+            base=dict(repo=repo,sha=base,ref=plan['base_branch']))
+    row=dict(id=3,run_attempt=1,head_sha=head,head_branch='dev/example',event='pull_request',
+             workflow_id=418823229,path=plan['path'],repository=repo,head_repository=repo)
+    original=subprocess.check_output
+    def fetch(cmd,**kwargs):
+        if cmd[0]!='gh':
+            return original(cmd,**kwargs)
+        assert cmd[:4]==['gh','api','--hostname','github.com'] and len(cmd)==5
+        if cmd[-1].endswith('pulls/7'):
+            return json.dumps(pr).encode()
+        assert cmd[-1].endswith('head_sha='+head)
+        if fault=='pause':
+            (controls/'PAUSE').touch()
+        return json.dumps(dict(total_count=1,workflow_runs=[row])).encode()
+    monkeypatch.setattr(subprocess,'check_output',fetch)
+    def run():return ci.discover_staged(template,ci.digest(plan),checkout,report,pin,7,target,controls)
+    if fault=='changed':
+        (checkout/'REPO_SHAPE.md').write_text('changed')
+    if fault=='occupied':
+        target.write_bytes(b'keep')
+    if fault=='none':
+        answer=run()
+        stamp=target.stat().st_mtime_ns
+        assert answer['status']=='review_required' and answer['approval'] is None
+        assert answer['proposed_pin']==ci.digest(json.loads(target.read_bytes()))
+        assert run()==answer and target.stat().st_mtime_ns==stamp
+    else:
+        with pytest.raises(PermissionError):
+            run()
+        assert target.read_bytes()==b'keep' if fault=='occupied' else not target.exists()
