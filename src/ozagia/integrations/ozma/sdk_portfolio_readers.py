@@ -9,6 +9,7 @@ import tempfile
 
 from ozagia.core import offline_suite, review_portfolio
 from ozagia.core.connected_fixture import BINDINGS
+from ozagia.core.consumer_intake import load, stamp
 from ozagia.core.migration_delivery import original
 from ozagia.core.renewal_review import _read, _unique
 from ozagia.core.sdk_evidence import CURRENT, G08
@@ -17,11 +18,33 @@ from .local_authority import require
 
 PREFIX = 'ozma-sdk-coherence:sdk-coherence-01:'
 SUITES = {
+    'D0.1': (['test_ozmafs','test_storage_query'], 20, '22e03a275997f6bacc880376ccb7995f69160ff10aedc98a0d25828727b03238'),
+    'Q1': (['test_profile_qualification_matrix'], 18, '69cdc3d2a8ea07679bdec899ab148d7e4e6854b19e4146f15659d1aac494b941'),
     'C1': (['test_service_dispatch'], 12, 'b8674f47db020e9106c653ace6c973d7aeedfac4a60ad79721730365003d9376'),
     'C2': (['test_application_task_binding','test_application_composition_join','test_application_interaction'],
            24, '0ee52111b7e556c77ca2f766959ec8ac95de1cdfc55057f26a772b42e896584e'),
     'C3': (['test_authority_boundaries'], 2, '295e85873df1303341ca9363d27d78d1b8c07fb653118da492352aecbe7159a9'),
 }
+FORMATS = {'rfc3339_validator.py':'c220cb9495da5215a53ab173f695060294df2d1042a9cbaaf0cc622bcba09d6e',
+           'six.py':'c51c91f703d3d4b3696c923cb5fec213e05e75d9215393befac7f2fa6a3904df'}
+
+
+def formats(source, dest=None):
+    before = {name:stamp(source/name) for name in FORMATS}
+    files = {}
+    for name, expected in FORMATS.items():
+        path = source / name
+        require(path.resolve(strict=True) == path and path.is_file() and path.stat().st_size <= 131072)
+        raw = load(path)
+        require(raw is not None and sha256(raw).hexdigest() == expected)
+        files[name] = raw
+    require(before == {name:stamp(source/name) for name in FORMATS})
+    if dest is not None:
+        for name, raw in files.items():
+            with (dest / name).open('xb') as out:
+                out.write(raw)
+
+
 TREES = {'tools':'a7808dbacdd3e39323a345c5c7d34d58f2829a1d',
          'conformance':'9b8b8b73344975097f9054c4090224a1f805f027',
          'spec':'7b24e26e4ecbc19e4e441b16e7a386ea81c36476'}
@@ -111,7 +134,12 @@ def run(root, packages, name, guard):
     guard()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        stage(Path(packages).absolute(),folder/'packages')
+        if name != 'Q1':
+            stage(Path(packages).absolute(),folder/'packages')
+            if name == 'D0.1':
+                formats(Path(packages).absolute(), folder/'packages')
+        else:
+            (folder/'packages').mkdir()
         project(root,folder,name,guard)
         cmd = ['bwrap','--unshare-all','--die-with-parent','--ro-bind','/usr','/usr',
                '--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64','--proc','/proc','--dev','/dev',
@@ -122,8 +150,11 @@ def run(root, packages, name, guard):
         guard()
         # The pinned C2 suite requires the system Gio bindings. Keep the
         # reviewed packages ahead of system modules and reject all skips.
+        code = offline_suite.RUN
+        if name == 'Q1':
+            code = "import sys;sys.path.insert(0,'conformance')\n" + code
         row = json.loads(subprocess.check_output(cmd+['--chdir','/work','/usr/bin/python3','-IB','-c',
-            offline_suite.RUN,json.dumps(dict(modules=modules,exclude=[]))],timeout=45))
+            code,json.dumps(dict(modules=modules,exclude=[]))],timeout=45))
         guard()
         require(row['count']==count and digest(row)==pin)
         return dict(task=PREFIX+name, revision=CURRENT, result=row, status='passed', approval=None,
@@ -143,14 +174,16 @@ def follow(folder, packages, root, work, parent, scratch, checkpoint):
         guard()
         inputs = [plan, digest(Path(module.__file__).read_bytes().hex()),
                   digest(Path(__file__).read_bytes().hex()),digest(offline_suite.RUN)]
-        if name not in ('lease', 'aperture'):
+        if name not in ('lease', 'aperture', 'Q1'):
             if packages is None:
                 results[name] = dict(status='held',reason='packages not supplied')
                 return
             path = Path(packages).absolute()
             try:
                 schemas.stage(path)
-            except (OSError,RuntimeError):
+                if name == 'D0.1':
+                    formats(path)
+            except (OSError,RuntimeError,ValueError):
                 results[name] = dict(status='held',reason='reviewed packages unavailable')
                 return
             inputs.extend([str(path),schemas.PACKAGES,digest(Path(schemas.__file__).read_bytes().hex())])
