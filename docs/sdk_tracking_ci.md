@@ -469,6 +469,16 @@ local merge, checks the exact changed path and revalidates the three main
 push workflows. It does not authenticate PR metadata, establish the current
 tracking tip, or confer acceptance.
 
+For `org.ozagia.sdk-storage-history/2`, retain each original PR head object
+and include `headRefName` and `branch_pin` in every row. Pin the parsed
+`sdk<PR number>-premerge.json` array of four `gh run view` captures with
+the same digest function. Check the run IDs against the open PR before
+pinning. The observer requires a common parent and tree for the branch and
+squash commit. It checks both branch push and pull request inventories
+against the reviewed workflow IDs and step sequences, then includes those
+jobs in the totals. This check relies on the supplied PR-to-run binding;
+the captured run fields alone do not authenticate a PR number.
+
 `python -IB -m ozagia.core.sdk_tracking_ci STATE --discover` lists SDK
 `main` push metadata for the current tracking revision. It checks workflow
 IDs, repository URLs, branch, event and attempt before reporting pending,
