@@ -1,5 +1,30 @@
 # Native local read · one persistent evaluation
 
+## Choose a model and enter a question
+
+```sh
+OZAGIA_EVAL_LIVE=1 ozagia-local-read --live --qt --ask
+```
+
+Open a model, select **Ask this model**, enter one printable line of at most
+512 UTF-8 bytes and submit the draft. Review the text, model digest and token
+reservation. Edit or cancel before confirming. The background request can be
+inspected again from the same model. Length-limited replies are marked partial.
+Output is displayed as plain text, limited to 2,048 characters. There is no
+tool interface, file attachment, automatic project context or fallback route.
+
+This mode uses one disposable ledger per launch; `--state-dir` is refused.
+The owner reserves 1,024 token units and requests at most 128 generated tokens.
+Invalid usage or a changed deployment leaves the reservation held and disables
+another request. The cap is accounting based on provider reports, not a hard
+provider-side limit. The UI does not persist the entered text or response.
+Only send text appropriate for the trusted local Ollama service; its own logging
+or retention policies apply. The client checks the tag, digest, GGUF format,
+completion capability and remote metadata. A trusted daemon and local model
+configuration are required; these checks cannot attest what the daemon runs.
+
+## Fixed evaluation with optional persistence
+
 From the Ozagia checkout on Linux, with a trusted Ollama at `127.0.0.1:11434` and `gemma3:4b` already installed:
 
 For Qt, use the installed `ozagia-local-read` command or run the module from the development environment:

@@ -93,7 +93,7 @@ class _Workflow:
                 f'{checkpoint_format(saved)} · '
                 'finish with fresh read consent')
 
-    def process(self, record, decision, text, identity, saved):
+    def process(self, record, decision, text, identity, saved, observe=None):
         items = self.split(text)
         total = len(items)
         content = sha256(text.encode()).hexdigest()
@@ -105,6 +105,8 @@ class _Workflow:
         end = total // 2 if decision.checkpoint else total
         if not end:
             raise ValueError('Insufficient input')
+        if observe:
+            observe('advance', decision.turn, self.key, start, end, value)
         value = self.advance(items, start, end, value)
         progress = self.progress(end, total, value)
         if decision.checkpoint:
@@ -160,6 +162,8 @@ def _compatible(data, task, *, legacy):
 
 
 class _Service(AgentService):
+    observe = None
+
     def __init__(self, root):
         super().__init__(root, None, [])
         self.directory = root  # override state_dir before any I/O
@@ -278,7 +282,8 @@ class _Service(AgentService):
                         if task is _GRAMMAR and not (decision.checkpoint or decision.restoring):
                             state, status, message = 'finished', 'Finished', text
                         else:
-                            state, status, message = task.process(record, decision, text, self.read_identity, saved)
+                            state, status, message = task.process(record, decision, text, self.read_identity, saved,
+                                                                  self.observe)
                     except (OSError, ValueError):
                         state, status, message = 'failed', 'Failed', 'Sandbox read unavailable.'
                 elif decision.allowed is False:
@@ -298,6 +303,8 @@ class _Service(AgentService):
         return self._read_input(_GRAMMAR)
 
     def _read_input(self, task):
+        if self.observe:
+            self.observe('read', self.decision.turn, task.key)
         fd = os.open(self.root / task.filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, 'rb') as stream:
             self.read_identity = _identity(os.fstat(fd))
@@ -342,15 +349,29 @@ class _DropReply(StreamRequestHandler):
         self.wfile.write(json.dumps(reply).encode() + b'\n')
 
 
-def start_fixture(stack, runs):
-    root = Path(stack.enter_context(TemporaryDirectory(prefix='sessions-'))).resolve()
-    service = _Service(root)
+def _seed(service, runs):
+    root = service.root
     (root / 'grammar.txt').write_text('Grammar fixture: identifiers start with a letter.', encoding='utf-8')
     (root / 'ledger.txt').write_text('125\n-40\n+15\n-30\n90\n-5\n', encoding='utf-8')
     for sid, title in reversed(runs):
         save_record(service._record(sid), dict(root=str(root), session=sid, state='finished', turns=[],
                     messages=[['You', title], ['Status', 'Tool denied: write access required.']],
                     activity=_activity('Held', 'Waiting for maintainer review.')))
+
+
+def _replacement(root):
+    service = _Service(root)
+    try:
+        service.migrate_checkpoints()
+    except RunError:
+        pass  # No trusted session map; leave records untouched.
+    return service
+
+
+def start_fixture(stack, runs):
+    root = Path(stack.enter_context(TemporaryDirectory(prefix='sessions-'))).resolve()
+    service = _Service(root)
+    _seed(service, runs)
     path = root / 'agent.sock'
     server = stack.enter_context(UnixStreamServer(str(path), _DropReply))
     server.service = service
@@ -366,12 +387,11 @@ def start_fixture(stack, runs):
 def connect(server, *, restart=False):
     root = server.service.root
     if restart:
-        server.service.close()
-        server.service = _Service(root)
-        try:
-            server.service.migrate_checkpoints()
-        except RunError:
-            pass  # No trusted session map; leave records untouched.
+        if hasattr(server, 'restart_worker'):
+            server.restart_worker()
+        else:
+            server.service.close()
+            server.service = _replacement(root)
     bridge = _DemoBridge(root, root / 'agent.sock', map_path=root / 'sessions.json', requests_path=root / 'requests.json')
     bridge.server = server
     return bridge

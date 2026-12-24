@@ -26,8 +26,12 @@ def check(repo, sdk, tmp):
     run(bin_dir / 'ozagia-build-native', sdk)
     if '--notification-preferences' not in run(bin_dir / 'ozagia-notify', '--help', capture=True):
         raise RuntimeError('missing delivery CLI')
-    if '--qt' not in run(bin_dir / 'ozagia-local-read', '--help', capture=True):
+    if '--ask' not in run(bin_dir / 'ozagia-local-read', '--help', capture=True):
         raise RuntimeError('missing local evaluation CLI')
+    if '--socket' not in run(bin_dir / 'ozagia-worker-feed', '--help', capture=True):
+        raise RuntimeError('missing worker feed CLI')
+    if 'native-runtime.toml' not in run(bin_dir / 'ozagia-managed-workspace', '--help', capture=True):
+        raise RuntimeError('missing managed runtime CLI')
     run(bin_dir / 'python', '-I', '-c', '''
 from pathlib import Path
 from cryptography.hazmat.primitives import serialization as ser

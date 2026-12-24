@@ -1,4 +1,4 @@
-"""One reviewed synthetic question against an installed local Ollama model."""
+"""One reviewed fixed or operator-entered question against a local Ollama model."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
@@ -89,27 +89,37 @@ def prepare(root, binding):
 
 
 def request(path, body=None):
-    client = HTTPConnection(HOST, PORT, timeout=2 if body is None else 90)
+    client = HTTPConnection(HOST, PORT, timeout=90 if path == '/api/generate' else 2)
     try:
         client.request('GET' if body is None else 'POST', path,
                        None if body is None else json.dumps(body), {'Content-Type': 'application/json'})
         with client.getresponse() as response:
-            data = response.read(65537)
-            if response.status != 200 or len(data) > 65536:
+            limit = 1048576 if path == '/api/show' else 65536
+            data = response.read(limit + 1)
+            if response.status != 200 or len(data) > limit:
                 raise ValueError('local endpoint refused the request')
             return json.loads(data)
     finally:
         client.close()
 
 
-def installed():
-    digest, = [m['digest'] for m in request('/api/tags')['models'] if m['name'] == MODEL]
+def installed(name=MODEL):
+    tag, = [m for m in request('/api/tags')['models'] if m['name'] == name]
+    if tag.get('remote_model') or tag.get('remote_host') or name.lower().endswith((':cloud', '-cloud')):
+        raise ValueError('remote model unavailable')
+    digest = tag['digest']
     if not isinstance(digest, str) or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
         raise ValueError('invalid local digest')
     return digest
 
 
 class Probe:
+    model = MODEL
+    limit = LIMIT
+
+    def current(self):
+        return scope(installed()) == self.binding
+
     def __init__(self, root, *, persistent=False):
         self.persistent = persistent
         self.digest = installed()
@@ -197,15 +207,15 @@ class Probe:
 
     def open(self, key):
         if key == 'read' and not self.owner.recover():
-            if scope(installed()) != self.binding:
+            if not self.current():
                 raise ValueError('scope changed')
             source = Provenance('explicit', 'probe', 1)
             policy = resolve_policy([IntentRule('locality', 'host_only', 'mandatory', source),
-                                     IntentRule('budget_cap', LIMIT, 'mandatory', source)])
-            catalog = CatalogSnapshot(self.digest, (Deployment(MODEL, True, True, ('answer',), None, LIMIT),))
+                                     IntentRule('budget_cap', self.limit, 'mandatory', source)])
+            catalog = CatalogSnapshot(self.digest, (Deployment(self.model, True, True, ('answer',), None, self.limit),))
             result = self.owner.assign(authority=Authority('operator', TASK, '1', True, True, True),
                                        task='question', policy=policy, catalog=catalog, capability='answer',
-                                       max_cost=LIMIT, ttl=300, enabled=True)
+                                       max_cost=self.limit, ttl=300, enabled=True)
             if result.status == 'unknown' and self.evidence:
                 self.owner.reconcile(result.assignment_id, owner_lookup=lambda _: self.evidence)
             if not self.owner.recover():
@@ -283,16 +293,145 @@ class EvaluationWorkspace(Workspace):
         return self.section == 'inference' and isinstance(self.controllers.get('inference'), EvaluationInventory)
 
 
+def _local_completion(model, digest):
+    if installed(model) != digest:
+        return False
+    metadata = request('/api/show', {'model': model})
+    return (not metadata.get('remote_model') and not metadata.get('remote_host')
+            and metadata.get('details', {}).get('format') == 'gguf'
+            and isinstance(metadata.get('capabilities'), list) and 'completion' in metadata['capabilities'])
+
+
+class Question(Probe):
+    """One non-persistent operator question. Never attach files or project state."""
+    limit = 1024
+
+    def __init__(self, root):
+        self.owner = LocalAssignmentOwner(root / 'question.db', self.dispatch)
+        self.model = self.digest = self.evidence = self.answer = None
+        self.prompt = ''
+        self.truncated = False
+
+    def current(self):
+        return bool(self.prompt) and _local_completion(self.model, self.digest)
+
+    def dispatch(self, deployment, task):
+        if (deployment, task) != (self.model, TASK) or not self.current():
+            return
+        row, = self.owner.recover()
+        if row['state'] != 'reserved' or row['budget_state'] != 'reserved':
+            return
+        reply = request('/api/generate', dict(model=self.model, prompt=self.prompt, stream=False,
+                                               options=dict(temperature=0, num_predict=128, num_ctx=2048)))
+        counts = (reply['prompt_eval_count'], reply['eval_count'])
+        if (reply['model'] != self.model or reply['done'] is not True or reply['done_reason'] not in ('stop', 'length')
+                or any(type(n) is not int or n < 1 for n in counts) or counts[1] > 128
+                or sum(counts) > self.limit or not self.current() or not isinstance(reply['response'], str)):
+            return
+        answer = ''.join(c if c == '\n' or c.isprintable() else ' ' for c in reply['response']).strip()
+        self.truncated = len(answer) > 2048 or reply['done_reason'] == 'length'
+        self.answer = answer[:2048]
+        self.evidence = dict(assignment_id=row['id'], task_id=TASK, principal='operator', policy_revision='1',
+                             read_only=True, deployment=self.model, actual_spend=sum(counts), usage=list(counts))
+
+    def view(self):
+        records = self.owner.recover()
+        if records:
+            row, = records
+            if row['state'] != 'completed':
+                return dict(title='Uncertain result', show_details=True, rows=[dict(
+                    id='held', label='No retry', detail='1,024 token units held until this evaluation closes')])
+            sent, received = row['receipt']['usage']
+            return dict(title='Local model response', show_details=True, rows=[
+                dict(id='answer', label='Partial answer' if self.truncated else 'Answer',
+                     detail=self.answer or 'No visible answer returned'),
+                dict(id='usage', label=self.model, detail=f'Input {sent} · output {received} · settled {sent + received} token units')])
+        if not self.prompt:
+            return dict(title='Ask ' + self.model, input=dict(label='Question · up to 512 UTF-8 bytes', value=''),
+                        rows=[dict(id='cancel', label='Cancel question', detail='Only enter text suitable for the local service.')])
+        if not self.current():
+            raise ValueError('model changed')
+        return dict(title='Prepared local question', show_details=True, rows=[
+            dict(id='read', label='Send one question', detail=f'{self.model} · {self.digest} · 127.0.0.1:11434 · reserve 1,024 token units'),
+            dict(id='edit', label='Edit question', detail=self.prompt)],
+            reviews={'read': f'{self.prompt}\nUp to 128 generated tokens · no tools, project context or fallback'})
+
+
+class Questions(EvaluationInventory):
+    unavailable = None
+
+    def view(self):
+        if self.reading:
+            return super().view()
+        page = Inventory.view(self)
+        if self.selected and (self.unavailable == self.selected or self.selected.lower().endswith((':cloud', '-cloud'))):
+            page['title'] = 'Local completion unavailable · return and refresh inventory'
+        elif self.selected and self.job and self.selected != self.probe.model:
+            page['title'] = 'Question already submitted · inspect ' + self.probe.model
+        elif self.selected and (self.job is None or self.selected == self.probe.model):
+            label = 'Inspect question' if self.job else 'Ask this model'
+            page['rows'].insert(1, dict(id='ask', label=label, detail='Single local question · disposable ledger'))
+        return page
+
+    def open(self, key):
+        if key == 'refresh':
+            self.unavailable = None
+        if key == 'ask' and not self.reading:
+            if self.job is None:
+                model = self.models[self.selected]
+                if not _local_completion(model.name, model.digest):
+                    self.unavailable = model.name
+                    return self.view()
+                self.probe.model, self.probe.digest = model.name, model.digest
+                self.probe.prompt = ''
+            elif self.selected != self.probe.model:
+                raise ValueError('wrong model')
+            self.reading = True
+            return self.view()
+        if self.reading and self.job is None:
+            if key == 'cancel':
+                return self.back()
+            if key == 'edit':
+                value, self.probe.prompt = self.probe.prompt, ''
+                page = self.view()
+                page['input']['value'] = value
+                return page
+        return super().open(key)
+
+    def submit(self, text):
+        if not self.reading or self.job or self.probe.prompt:
+            raise ValueError('expired question')
+        if not text.strip() or len(text.encode()) > 512 or not text.isprintable():
+            return dict(self.view(), title='Enter a visible question of 1–512 UTF-8 bytes')
+        self.probe.prompt = text.strip()
+        return self.view()
+
+    def back(self):
+        if self.reading:
+            self.reading = False
+            return dict(self.view(), focus='ask')
+        return super().back()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true', required=True)
-    parser.add_argument('--qt', action='store_true', help='review from the gemma3:4b inventory detail in Qt')
+    parser.add_argument('--qt', action='store_true', help='review from model details in the native Qt inventory')
+    parser.add_argument('--ask', action='store_true', help='choose an installed model and review one disposable question in Qt')
     parser.add_argument('--state-dir', type=Path, help='dedicated absolute owner-only directory for one evaluation')
     args = parser.parse_args()
     if os.getenv('OZAGIA_EVAL_LIVE') != '1':
         parser.error('set OZAGIA_EVAL_LIVE=1 to enable local evaluation')
+    if args.ask and (not args.qt or args.state_dir):
+        parser.error('--ask requires --qt and a disposable ledger')
     try:
         with private_directory(args.state_dir) if args.state_dir else TemporaryDirectory() as folder:
+            if args.ask:
+                probe = Question(Path(folder))
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    run_native(EvaluationWorkspace(Questions(probe, executor)))
+                rows = probe.owner.recover()
+                return 0 if rows and rows[0]['state'] == 'completed' else 1
             probe = Probe(Path(folder), persistent=bool(args.state_dir))
             if args.qt:
                 with ThreadPoolExecutor(max_workers=1) as executor:

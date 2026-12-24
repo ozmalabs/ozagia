@@ -38,10 +38,27 @@ another push. A transport error also requires reconciliation. If main is still a
 the base, a fresh reviewed attempt is available. **Verify remote again** checks
 the published tip; a subsequent rollback fails verification.
 
-This is a single-round rehearsal. Both repositories and the in-memory attempt
-state last only for the disposable workspace. It requires POSIX descriptor passing
-and Git with HTTPS support plus OpenSSL `req -addext`. The bearer and certificates
-are disposable. This assumes a trusted local host. No external listener, real account,
-persistent recovery across restarts or hosted branch protection is involved.
+The workspace provisions `receiver/publication-v1` with the two repository
+identities and base. Under the forge lock, confirmation saves a pending record
+with the full authorized publication **before** opening the write endpoint.
+Each transition uses a private file, file sync, atomic replacement and directory
+sync. The host retains an HMAC key separate from the record. The seal covers the
+file identity and contents. No HTTPS token, TLS key or endpoint is saved there.
+
+`Remote(delivery)` reopens the existing receiver without seeding it. A replacement
+client process needs the surviving workspace host's root, expected base, seal key
+and live forge authorization. Once pending, it needs no previous client object
+or cached publication result. It reconstructs the publication, checks both
+repositories and current grants, and reads main over a new authenticated session.
+Only a successful readback can complete reconciliation. Missing or altered state,
+replaced repositories, changed evidence or revoked grants block recovery. A saved
+verification is checked again on every inspection.
+
+This is a single-round rehearsal on a trusted local host. It covers publication
+client crashes within a surviving disposable workspace. Closing the workspace
+removes the repositories and recovery state. Whole-host recovery, rollback of
+the entire filesystem, real accounts and hosted branch protection are outside
+the fixture. It requires POSIX descriptor passing, Git with HTTPS support and
+OpenSSL `req -addext`.
 
 Run `.venv/bin/python -m pytest -q tests/test_native_delivery.py tests/test_native_delivery_remote.py`.

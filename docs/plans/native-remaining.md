@@ -33,6 +33,10 @@ Each node starts from the [eleventh run](../results/native-workspace-eleventh.md
 
 [Fifteenth integration results](../results/native-workspace-fifteenth.md) add two-client OIDC revocation tests (F), lower demo startup latency and a bounded Unix socket observer (S), an authenticated loopback HTTPS Git receiver (M), and asynchronous reviewed Qt evaluation (L). Next: independently administered identity and network tests, a deployed worker producer, protected installation policy and participant trials. These local results leave the release graph open.
 
+## Cycle 16 · process and service integration
+
+[Sixteenth integration results](../results/native-workspace-sixteenth.md) cover the real project journal producer (S), a machine-policy launcher (P), replacement Git clients after interrupted publication (M), reviewed local model questions (L), and worker process death and restoration (W). Firefox and Chromium completed the same scripted comparison trace. Independent host deployments, production identities, operational budgets, worker compatibility outside the sandbox and human trials are still required.
+
 ## Subsequent waves · open
 
 | Node | Requires | Owner and evidence to close |

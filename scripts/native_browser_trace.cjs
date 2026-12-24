@@ -70,7 +70,9 @@ function present({ application, intent, view }) {
 
 async function run() {
   const engine = process.argv.includes('--chromium') ? chromium : firefox;
-  const browser = await engine.launch({headless:true, args:engine === chromium ? ['--disable-background-networking'] : []});
+  const browser = await engine.launch({headless:true,
+    executablePath:engine === chromium ? process.env.OZAGIA_TEST_CHROMIUM : undefined,
+    args:engine === chromium ? ['--disable-background-networking'] : []});
   const child = spawn(process.env.PYTHON || path.resolve(__dirname, '../.venv/bin/python'),
     [path.resolve(__dirname,'native_browser_trace.py')], {stdio:['pipe','pipe','inherit']});
   const lines = readline.createInterface({input:child.stdout})[Symbol.asyncIterator]();
@@ -207,6 +209,9 @@ async function run() {
         await page.getByRole('textbox').fill('Total ledger');
         await select('Submit draft'); await select('Confirm reviewed text');
         await select('Allow once and checkpoint'); await audit();
+        await select('Restart sandbox worker'); await audit();
+        await select('Confirm · Restart sandbox worker');
+        assert(state.view.title.includes('Sandbox worker restarted'));
         await select('Restore checkpoint and continue'); await select('Confirm');
         assert(JSON.stringify(state.view).includes('ledger.txt'));
         await select('Allow once');

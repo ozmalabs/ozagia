@@ -11,7 +11,7 @@ def main():
     if os.environ.get('OZAGIA_STATE_DIR') or sys.stdin.isatty():
         raise SystemExit('requires a pipe and isolated demo state')
     with ExitStack() as stack:
-        shell = demo_workspace(stack)
+        shell = demo_workspace(stack, process_worker=True)
         while True:
             frame = shell.frame
             record = dict(application=frame.application, intent=frame.intent, view=shell.current)

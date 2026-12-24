@@ -308,13 +308,16 @@ class ProjectWorkspace:
         return self._decorate(page)
 
 
-def demo_workspace(stack, *, preferences=None):
+def demo_workspace(stack, *, preferences=None, process_worker=False):
     from .native_review_workspace import ReviewWorkspace
     if os.environ.get('OZAGIA_STATE_DIR'):
         raise ValueError('demo requires isolated state directories')
     factories = {name: partial(_controller, name, 'demo', stack) for name in VIEWS if name != 'registry'}
     factories['decisions'] = partial(Rehearsal, stack)
     factories['changes'] = partial(ReviewWorkspace, stack)
+    if process_worker:
+        from .native_session_process import ProcessSessions
+        factories['sessions'] = partial(ProcessSessions, stack)
     if preferences is not None:
         if not preferences.is_absolute():
             raise ValueError('preferences require an absolute private directory')
@@ -563,6 +566,7 @@ def run_terminal(ws, *, read=input, write=print):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--demo', action='store_true', help='independent disposable examples')
+    parser.add_argument('--process-worker', action='store_true', help='use a restartable child worker in demo Sessions')
     parser.add_argument('--runtime-manifest', type=Path, help='verify installed Qt runtime before startup')
     parser.add_argument('--runtime-sha256', help='independently trusted runtime manifest SHA-256')
     parser.add_argument('--runtime-public-key', type=Path, help='trusted Ed25519 runtime public key')
@@ -599,6 +603,8 @@ def main(argv=None):
     output.add_argument('--intent', action='store_true', help='print authored SDK records only and exit')
     output.add_argument('--terminal', action='store_true', help='interactive linear text presentation')
     args = parser.parse_args(argv)
+    if args.process_worker and not args.demo:
+        parser.error('--process-worker requires --demo')
     if args.worker_feed is not None or args.feed_project is not None:
         if not args.source or not args.worker_feed or not args.feed_project:
             parser.error('--worker-feed requires --source and --feed-project together')
@@ -639,7 +645,8 @@ def main(argv=None):
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
                 parser.error('native runtime verification failed; check the installation and trusted manifest digest')
         try:
-            ws = demo_workspace(stack, preferences=args.view_preferences) if args.demo else local_workspace(stack, args)
+            ws = (demo_workspace(stack, preferences=args.view_preferences, process_worker=args.process_worker)
+                  if args.demo else local_workspace(stack, args))
         except (ValueError, OSError):
             if args.notification_preferences is not None:
                 parser.error('check registration and use a private notification directory outside project roots and state')

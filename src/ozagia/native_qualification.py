@@ -14,11 +14,11 @@ GATES = {
 
 EVIDENCE = {
     'F': 'Six local processes · independent OIDC sessions · logout and role downgrade refused stale decisions',
-    'P': 'Linux x86-64 · signed launcher recovered an interrupted install from verified staged files',
-    'S': 'Local Unix worker feed · 100 fresh demo launches after seeding change · p95 458 ms',
-    'M': 'Loopback HTTPS Git push · mutual TLS · verified readback after a lost reply',
-    'L': 'Local Ollama · one reviewed Qt evaluation · 20 input and 3 output tokens · receipt reopened',
-    'W': 'Two sandbox tasks · v1 to v2 checkpoint migration · fresh read consent',
+    'P': 'Linux x86-64 · signed recovery · managed policy validated with disposable trust inputs',
+    'S': 'Project journal to Qt via Unix socket · demo startup p95 458 ms over 100 launches',
+    'M': 'Loopback HTTPS Git push · replacement client reconciled without pushing again',
+    'L': 'Local Ollama · reviewed Qt question · 25 input and 4 output tokens',
+    'W': 'Two sandbox tasks · killed and restarted worker process · fresh read consent',
     'H': 'Automated checks and trial scoring only · no participant results',
     'U4': 'Production controls remain gated. No release approval is available here.',
 }
