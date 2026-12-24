@@ -4,6 +4,8 @@ import fcntl
 import json
 import os
 import subprocess
+import sys
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -753,7 +755,13 @@ def _discover(root, event, hosted=None):
                 plan_path = Path(plan).absolute()
                 before = _hosted_inputs(hosted)
                 require(before[0][1] is not None and plan_path.resolve(strict=True) == plan_path)
-                require(before[1][1] is not None and all(stamp is None for _, stamp in before[2:]))
+                require(all(stamp is None for _, stamp in before[2:]))
+                if before[1][1] is None:
+                    from .merge_dependents import PublicationUnavailable
+                    sdk_tracking_ci.reviewed_input(
+                        consumer_intake.parse(consumer_intake.load(plan_path)), pin, revision
+                    )
+                    raise PublicationUnavailable()
                 report = sdk_tracking_ci.hosted(
                     Path(state).absolute(),
                     plan_path=plan_path,
@@ -988,7 +996,7 @@ def _workflow_notice(path, revision):
 
 
 @contextmanager
-def _capacity(binding, stream):
+def _capacity(binding, stream, *, deadline=None):
     """Wait on the shared file description or cancel on a new input event."""
     import select
     import stat
@@ -1026,8 +1034,9 @@ def _capacity(binding, stream):
                 stdout=subprocess.PIPE,
             ) as waiter:
                 try:
-                    ready = select.select([stream, waiter.stdout], [], [])[0]
-                    if stream in ready:
+                    timeout = None if deadline is None else max(0, deadline - time.monotonic())
+                    ready = select.select([stream, waiter.stdout], [], [], timeout)[0]
+                    if not ready or stream in ready:
                         yield False
                         return
                     require(waiter.wait(timeout=5) == 0)
@@ -1042,6 +1051,28 @@ def _capacity(binding, stream):
     finally:
         os.close(fd)
 
+
+def _await_publication(hosted, stream, binding, paths, verify, retry, *, timeout=1800):
+    """Keep checkout ownership, but no capacity, until the missing pair returns."""
+    import select
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        verify()
+        if any(p.name in ('STOP', 'PAUSE') and os.path.lexists(p) for p in paths):
+            return None
+        if _hosted_inputs(hosted)[1][1] is not None:
+            with _capacity(binding, stream, deadline=deadline) as acquired:
+                if acquired and time.monotonic() < deadline:
+                    verify()
+                    if any(p.name in ('STOP', 'PAUSE') and os.path.lexists(p) for p in paths):
+                        return None
+                    return retry()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([stream], [], [], remaining)[0]:
+            return None
+        require(stream.read(65536))
+    return None
 
 def _watch(
     root,
@@ -1061,6 +1092,7 @@ def _watch(
     portfolio_tracking=False,
     heavy_lock=None,
     once=False,
+    wait_publication=False,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -1068,6 +1100,7 @@ def _watch(
     root = Path(root).resolve(strict=True)
     require(not compare_tracking or (discover and hosted and prepare))
     require(not portfolio_tracking or compare_tracking)
+    require(not wait_publication or (once and discover and hosted))
     binding = None
     if heavy_lock is not None:
         path = Path(heavy_lock).absolute()
@@ -1188,6 +1221,8 @@ def _watch(
                             tuple(stamp for _, stamp in _intake_inputs(coordinator, root,prepared_base=compare_tracking)),
                         )
                     if revision != last:
+                        if wait_publication:
+                            initial_plan = _hosted_inputs(hosted)[0]
                         try:
                             with _capacity(binding, proc.stdout) as acquired:
                                 if not acquired:
@@ -1225,6 +1260,42 @@ def _watch(
                             ):
                                 continue
                             raise
+                        if wait_publication and result['status'] == 'passed':
+                            tracked = compare_tracking and bool(result.get('prepared'))
+                            report = result.get('tracking_comparison' if tracked else 'hosted_ci') or {}
+                            if report.get('reason' if tracked else 'error') == 'PublicationUnavailable':
+                                pair = _hosted_inputs(hosted)[1][0]
+
+                                def stamps():
+                                    return {p: _plan_input(p) for p in paths if p != pair and p.name not in ('STOP','PAUSE') and not p.is_dir()}
+
+                                original = stamps()
+
+                                def verify():
+                                    if check is not None:
+                                        check()
+                                    require(initial_plan == _hosted_inputs(hosted)[0] and original == stamps())
+                                    require(workers.retention.migration_delivery.original(root, 'rev-parse', '--verify', 'HEAD').decode().strip() == head)
+                                    require((_portfolio_tip(hosted) if portfolio_tracking else _tracking(root)) == tracking_tip)
+
+                                def retry():
+                                    if tracked:
+                                        updated = _compare_tracking(root, result, hosted, portfolio=portfolio_tracking, coordinator=coordinator)
+                                    else:
+                                        updated = _discover(root, result, hosted)
+                                        if coordinator:
+                                            from .sdk_coordinator import reconcile
+                                            updated = reconcile(root, coordinator, updated)
+                                    verify()
+                                    return updated
+
+                                print('SDK evidence missing; waiting for publication', file=sys.stderr, flush=True)
+                                updated = _await_publication(hosted, proc.stdout, binding, paths, verify, retry)
+                                result = dict(updated or result, publication_retry=updated is not None)
+                                report = result.get('tracking_comparison' if tracked else 'hosted_ci') or {}
+                            if report.get('verified') is not True:
+                                print(json.dumps(result, sort_keys=True), flush=True)
+                                return 2
                         print(json.dumps(result, sort_keys=True), flush=True)
                         if result["status"] != "passed":
                             return 2

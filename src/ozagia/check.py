@@ -648,7 +648,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--coordinator-checkout',help='with --local-review, stage a private review ref in a clean offline clone at the candidate base')
     ap.add_argument('--compare-tracking',action='store_true',help='compare a separately pinned SDK main integration without moving the worker checkout')
     ap.add_argument('--portfolio-tracking',action='store_true',help='read the portfolio SDK tracking ref and objects instead of the private clone tracking ref')
+    ap.add_argument('--wait-publication',action='store_true',help='with --watch --once --hosted-ci, wait up to 30 minutes for missing portfolio evidence')
     args = ap.parse_args(argv)
+    if args.wait_publication and not (args.once and args.watch and args.hosted_ci):
+        ap.error('--wait-publication requires --watch --once --hosted-ci')
     if args.portfolio_tracking and not args.compare_tracking:
         ap.error('--portfolio-tracking requires --compare-tracking')
     if args.compare_tracking and not (args.watch and args.prepare_storage and args.hosted_ci):
@@ -771,6 +774,8 @@ def main(argv: list[str] | None = None) -> int:
                              reviewer=reviewer(local_key) if args.local_review else None,
                              coordinator=args.coordinator_checkout)
                 if args.watch:
+                    if args.wait_publication:
+                        options['wait_publication']=True
                     if args.compare_tracking:
                         options['compare_tracking']=True
                     if args.portfolio_tracking:
