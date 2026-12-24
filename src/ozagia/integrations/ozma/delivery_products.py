@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ozagia.core.consumer_intake import load, parse
 from ozagia.core.work_generation import digest
-from . import sdk_media
+from . import sdk_media, sdk_os
 from .catalog_follow import once
 from .local_authority import require
 from .sdk_premerge import capacity_slot
@@ -52,6 +52,25 @@ def follow(args, audit, local, checkpoint):
         media, gateway = parse(load(path)), parse(load(second))
         inspect(media, gateway, sdk, revision)
         guard()
-        return dict(media=media_pin, gateway=gateway_pin, sdk=sdk, controller=revision,
+    with capacity_slot(args.lock, folder, args.controls, True):
+        def os_guard():
+            checkpoint()
+            for d in (args.sdk, args.system):
+                require(d.resolve(strict=True) == d and not any(os.path.lexists(f / n)
+                        for f in (d, d / '.ozagia') for n in ('STOP', 'PAUSE')))
+            require(sdk_os.leases.delivery.original(args.system, 'rev-parse', 'HEAD').decode().strip() ==
+                    sdk_os.HANDOFF_REVISION)
+
+        def provider():
+            return sdk_os.provider_result(sdk_os.provider_check(args.system, args.sdk, sdk, folder, os_guard), sdk)
+
+        provider_path, provider_pin = once(folder, 'provider', [digest(audit), sdk, str(args.system),
+                sdk_os.HANDOFF_REVISION, digest(Path(sdk_os.__file__).read_text())], provider, os_guard)
+        observed = parse(load(provider_path))
+        require(observed['sdk_revision'] == sdk and observed['revision'] == sdk_os.HANDOFF_REVISION
+                and observed['status'] == 'passed' and observed['tests'] == sdk_os.PROVIDER_TESTS
+                and observed['host_lease'] is observed['approval'] is observed['acceptance'] is None
+                and observed['dispatch_authorized'] is observed['live_handover'] is False)
+        return dict(media=media_pin, gateway=gateway_pin, provider=provider_pin, sdk=sdk, controller=revision,
                     records=audit['records'], private_merge=local['revision'], publication='awaiting_contributor',
                     dispatch_authorized=False, approval=None, acceptance=None)
