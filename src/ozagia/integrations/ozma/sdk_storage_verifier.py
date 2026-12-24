@@ -16,6 +16,9 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    '54a3fc7315fc8e76973c16e32c02c7328e1f0505': (
+        '9071eff29ff1f9a65f773ccf7bd0db584cfc3039', 16, 'test_stale_retry_has_no_write',
+    ),
     '382e0babf56c455783b11e898141dc32fa08817c': (
         '54a3fc7315fc8e76973c16e32c02c7328e1f0505', 15, 'test_quota_retry_has_no_write',
     ),
@@ -58,7 +61,11 @@ CASES = {
 
 
 def control(source, count, name=None):
-    if name == 'test_quota_retry_has_no_write':
+    if name == 'test_stale_retry_has_no_write':
+        require(count == 16)
+        old = b'            return outcome\n'
+        new = b"            if outcome == ('stale_revision', None) and expected == self.heads.get(item):\n                self.values[item, 'orphan'] = media_type, value\n" + old
+    elif name == 'test_quota_retry_has_no_write':
         require(count == 15)
         old = b'            return outcome\n'
         new = b"            if outcome == ('quota', None):\n                self.values[item, 'orphan'] = media_type, value\n" + old

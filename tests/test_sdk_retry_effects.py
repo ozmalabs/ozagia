@@ -19,15 +19,61 @@ def test_superseded_receipt_controls_are_distinct():
 
 def test_quota_retry_checks_both_head_and_hidden_writes():
     blob, count, name = verifier.CASES[iso.HEAD_BLOB]
-    assert blob == iso.QUOTA_BLOB and count == 15 and iso.QUOTA_TEST.endswith('.' + name)
-    source = b'            return outcome\n'
-    assert b'self.heads[item]' in iso.quota_write(source)
+    assert blob == iso.QUOTA_BLOB and count == 15 and iso.QUOTA_TEST.endswith("." + name)
+    source = b"            return outcome\n"
+    assert b"self.heads[item]" in iso.quota_write(source)
     fault = verifier.control(source, count, name)
-    assert b"self.values[item, 'orphan']" in fault and b'self.heads' not in fault
-    for bad in (b'', source * 2):
+    assert b"self.values[item, 'orphan']" in fault and b"self.heads" not in fault
+    for bad in (b"", source * 2):
         with pytest.raises(PermissionError):
             iso.quota_write(bad)
         with pytest.raises(PermissionError):
             verifier.control(bad, count, name)
     with pytest.raises(PermissionError):
         verifier.control(source, 14, name)
+
+
+@pytest.mark.parametrize(
+    "covered,selected",
+    [
+        ([], "stale_revision"),
+        (["quota"], "stale_revision"),
+        (["stale_revision"], "quota"),
+        (["quota", "stale_revision"], None),
+    ],
+)
+def test_rejection_scan(covered, selected):
+    statuses = ["stale_revision", "quota"]
+    op = dict(
+        guarantees=["persist stale_revision or quota as terminal rejection receipts"],
+        repeatSafe=True,
+        failures=dict.fromkeys(statuses),
+    )
+
+    def probe(status):
+        return dict(
+            tests=statuses,
+            errors=[],
+            excluded=[],
+            failures=int(status in covered),
+            failed_tests=[status] if status in covered else [],
+        )
+
+    assert iso.rejection_scan(op, statuses, probe)["selected"] == selected
+    for key, value in [("guarantees", []), ("failures", {}), ("repeatSafe", False)]:
+        with pytest.raises(PermissionError):
+            iso.rejection_scan(dict(op, **{key: value}), statuses, probe)
+    for key, value in [("tests", []), ("errors", ["x"]), ("excluded", ["x"]), ("failures", 2)]:
+        with pytest.raises(PermissionError):
+            iso.rejection_scan(op, statuses, lambda status: dict(probe(status), **{key: value}))
+
+
+def test_stale_replay_hidden_write_after_precondition_changes():
+    blob, count, name = verifier.CASES[iso.QUOTA_BLOB]
+    assert blob == iso.STALE_BLOB and count == 16 and iso.STALE_TEST.endswith("." + name)
+    source = b"            return outcome\n"
+    assert b"self.heads[item]" in iso.rejection_write(source, "stale_revision")
+    fault = verifier.control(source, count, name)
+    assert b"self.values[item, 'orphan']" in fault and b"expected == self.heads.get(item)" in fault
+    with pytest.raises(PermissionError):
+        iso.rejection_write(source, "denied")
