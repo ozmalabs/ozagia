@@ -201,11 +201,14 @@ DENIED_CASE = '''
         with self.assertRaisesRegex(Refused, '^denied$'):
             self.store.commit('a', 'id', 'item', None, b'x')
         self.store.authorize = lambda *_: True
-        with self.assertRaisesRegex(Refused, '^not_found$'):
-            self.store.receipt('a', 'id')
-        self.assertEqual(self.store.page('a', None), ((), None))
-        self.assertEqual(self.store.commit('a', 'id', 'item', None, b'y'), ('committed', '1'))
-        self.assertEqual(self.store.receipt('a', 'id'), ('committed', '1'))
+        try:
+            with self.assertRaisesRegex(Refused, '^not_found$'):
+                self.store.receipt('a', 'id')
+            self.assertEqual(self.store.page('a', None), ((), None))
+            self.assertEqual(self.store.commit('a', 'id', 'item', None, b'y'), ('committed', '1'))
+            self.assertEqual(self.store.receipt('a', 'id'), ('committed', '1'))
+        except (KeyError, Refused) as exc:
+            self.fail(f'first authorized commit or receipt lookup failed: {exc}')
 '''
 
 
@@ -273,7 +276,7 @@ LOOKUP_TEST = MODULE + '.StorageSupplement.test_receipt_request_authority'
 LOOKUP_BLOB = '4aacb9f3b1514b10c47d63d728c7cc875526c8a9'
 REJECTED_BLOB = 'fe18a542b374abb89ba0d682f9572ab99cb61482'
 CONFLICT_BLOB = 'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d'
-DENIED_BLOB = 'ec55c2f9cab9b24109e9dae2101e68123392e88e'
+DENIED_BLOB = '79fa2a3630f340185de890a03e7155bbc0eac801'
 CONFLICT_BLOBS = (CONFLICT_BLOB, DENIED_BLOB)
 LOOKUP_BLOBS = (LOOKUP_BLOB, REJECTED_BLOB, *CONFLICT_BLOBS)
 LOOKUP_CASE = """

@@ -17,7 +17,7 @@ from .local_authority import require
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
     'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d': (
-        'ec55c2f9cab9b24109e9dae2101e68123392e88e', 20, 'test_denied_commit_leaves_request_unused',
+        '79fa2a3630f340185de890a03e7155bbc0eac801', 20, 'test_denied_commit_leaves_request_unused',
     ),
     'fe18a542b374abb89ba0d682f9572ab99cb61482': (
         'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d', 19, 'test_conflict_preserves_rejected_receipt',
