@@ -94,6 +94,12 @@ path = os.environ["STUB_RECORD"]
 with open(path + ".tmp", "w") as fh:
     json.dump(rec, fh)
 os.replace(path + ".tmp", path)
+if os.environ.get("STUB_MODE") == "heartbeat":
+    deadline = time.monotonic() + 10
+    while not os.path.exists(path + ".heartbeat"):
+        if time.monotonic() >= deadline:
+            raise RuntimeError("no heartbeat after stub readiness")
+        time.sleep(0.01)
 if os.environ.get("STUB_MODE") == "sleep":
     time.sleep(300)
 print(json.dumps({"type": "text", "part": {"text": "stub reply"}}))
@@ -1435,15 +1441,20 @@ def test_mesh_enabled_registers_heartbeats_and_unregisters(repo, stub,
                                                            monkeypatch, tmp_path):
     beats = []
     original = M.heartbeat
+    ack = Path(str(stub['record']) + '.heartbeat')
 
     def spy(*args, **kwargs):
         beats.append(args)
-        return original(*args, **kwargs)
+        result = original(*args, **kwargs)
+        if stub['record'].exists():
+            ack.touch()
+        return result
 
     monkeypatch.setattr(M, "heartbeat", spy)
     monkeypatch.setattr(hop, "MESH_HEARTBEAT_S", 0.02)
-    monkeypatch.setenv("STUB_MODE", "sleep")
-    res = _run(repo, tmp_path, mesh=True, timeout_s=0.3)
+    monkeypatch.setenv("STUB_MODE", "heartbeat")
+    res = _run(repo, tmp_path, mesh=True, timeout_s=20)
+    assert ack.is_file() and res['exit_code'] == 0 and res['timed_out'] is False
     rec = _record(stub)
 
     assert res["mesh_enabled"] is True
