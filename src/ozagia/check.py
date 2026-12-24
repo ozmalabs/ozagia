@@ -631,6 +631,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--events', action='store_true', help='with --sdk-roles, read local wake lines and select preview or verification from HEAD')
     ap.add_argument('--watch', action='store_true', help='with --sdk-roles, process local Git HEAD changes in the foreground')
     ap.add_argument('--standby', action='store_true', help='with --watch, wait for the current checkout listener to release ownership')
+    ap.add_argument('--handoff-barrier', action='store_true',help='wait for a bounded local handoff signal after acquiring checkout ownership')
     ap.add_argument('--once', action='store_true', help='with --watch, release checkout ownership after one assessment')
     ap.add_argument('--heavy-lock',metavar='FILE',help='with --watch, take an existing shared lock during each SDK assessment')
     ap.add_argument('--rehearse',action='store_true',help='reconstruct and verify a committed SDK role change in private Git state')
@@ -709,6 +710,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error('--ozmaos requires --events or --watch')
     if args.media is not None and not (args.events or args.watch):
         ap.error('--media requires --events or --watch')
+    if args.handoff_barrier and not (args.watch and args.once and args.heavy_lock):
+        ap.error('--handoff-barrier requires --watch --once --heavy-lock')
     if args.standby and not args.watch:
         ap.error('--standby requires --watch')
     if args.once and not args.watch:
@@ -827,6 +830,8 @@ def main(argv: list[str] | None = None) -> int:
                         options['heavy_lock']=args.heavy_lock
                     if args.workflow_event:
                         options['workflow_event']=args.workflow_event
+                    if args.handoff_barrier:
+                        options['handoff_barrier']=True
                     return watch(args.root,standby=args.standby,**options)
                 return listen(args.root,sys.stdin,**options)
             report = solo(args.root, preview=args.preview_reverse)

@@ -527,6 +527,22 @@ or staged receipt directory cannot select the active portfolio.
 
 ## Historical storage deliveries
 
+For a bounded two-process run use `python -IB -m
+ozagia.integrations.ozma.portfolio_handoff --help`. Use fresh private SDK
+and offline coordinator clones at the reviewed parent, an empty private
+output directory, a separate private overview bundle directory and a
+reviewed main-push plan. Supply the local review credential to the first
+listener only. The command requires a known storage increment and an Ozagia
+checkout needing an overview repair. It waits for the active listener to
+claim the checkout, starts standby, checks exclusion and releases the
+first barrier. The successor obtains ownership after release and waits
+while the supervisor captures the two journals, SDK receipt and leases,
+overview phases, role ledger and reflog. After replay the seven files must
+match. A missing publication allows one bounded wait. An interrupted
+reservation requires inspection; never overwrite a previous run. This is
+a supervised local comparison with a previously integrated SDK change.
+It does not merge a PR or qualify the OS PR workflow.
+
 For a combined local run and a complete restart, use `python -IB -m
 ozagia.integrations.ozma.portfolio_replay FIRST SHA256 REPLAY SHA256 CONTROLS`
 under the shared capacity lock. Supply the original listener reports, including

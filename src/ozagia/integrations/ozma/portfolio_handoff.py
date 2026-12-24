@@ -1,0 +1,163 @@
+"""Bounded listener handoff. Run a reviewed local workload once and compare standby replay."""
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import select
+import subprocess
+import sys
+import tempfile
+
+from ozagia.core.consumer_intake import unique, load
+from ozagia.core.media_delivery import git
+from ozagia.core.project_backup import _publish_no_replace
+from .local_authority import require
+from .portfolio_replay import compare
+from .sdk_events import owner
+from . import sdk_integration, overview_transfer
+
+
+def evidence(root, bundle, coordinator, event, writer_pid, guard):
+    guard()
+    for d in (root/'.ozagia',bundle,coordinator,coordinator/'.ozagia'):
+        require(not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
+    prepared=event['prepared']
+    base=prepared['base']
+    folder=sdk_integration.candidate_folder(root,base)
+    verification=folder/'verification.json'
+    saved=json.loads(load(verification),object_pairs_hook=unique)
+    require(saved['writer_pid']==writer_pid and saved['assessment']==prepared['assessment']
+            and saved['writer_lease']==prepared['writer_lease'] and saved['commit']==prepared['candidate'])
+    sdk_integration.check_roles(folder,saved)
+    transfer=event['overview_transfer']
+    scope=transfer['scope']
+    source=event['overview_integration']['base']
+    require(scope==overview_transfer.digest([source,transfer['revision'],transfer['tree']]))
+    target=bundle/('transfer-'+scope)
+    audit=overview_transfer.audit(target,scope,source,transfer['revision'])
+    require(all(transfer[k]==v for k,v in audit.items()))
+    require(git(target/'private.git','rev-parse',overview_transfer.REF).decode().strip()==transfer['revision'])
+    require(git(coordinator,'rev-parse','refs/ozagia/review/'+base).decode().strip()==prepared['candidate'])
+    journals=list((root/'.ozagia').rglob('stream-events.jsonl'))
+    require(len(journals)==2)
+    paths=[*journals,verification,folder/'mock-leases.sqlite',target/'phases.json',target/'roles.sqlite',
+           target/'private.git/logs'/overview_transfer.REF]
+    hashes={}
+    for path in paths:
+        require(path.resolve(strict=True)==path and path.is_file() and path.stat().st_size<16777216)
+        hashes[str(path)]=sha256(path.read_bytes()).hexdigest()
+    guard()
+    return hashes
+
+
+def reserve(folder, controls, root):
+    identities={d:d.lstat() for d in (folder,controls,root)}
+    def guard():
+        for d,info in identities.items():
+            require(d.resolve(strict=True)==d and d.is_dir() and os.path.samestat(info,d.lstat()))
+        require(folder.stat().st_uid==os.geteuid() and not folder.stat().st_mode & 0o077)
+        require(not any(os.path.lexists(d/n) for d in (*identities,root/'.ozagia') for n in ('STOP','PAUSE')))
+    guard()
+    require(not any(folder.iterdir()))
+    (folder/'reserved').open('xb').close()
+    return guard
+
+
+def retain(folder, name, raw, guard):
+    require(0<len(raw)<=4194304)
+    guard()
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        path=Path(tmp)/'result'
+        with path.open('xb') as out:
+            os.fchmod(out.fileno(),0o600)
+            out.write(raw)
+            out.flush()
+            os.fsync(out.fileno())
+        guard()
+        _publish_no_replace(path,folder/name)
+    fd=os.open(folder,os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return sha256(raw).hexdigest()
+
+
+def run(args):
+    require(sys.flags.isolated and sys.flags.dont_write_bytecode)
+    root,controls,folder=[Path(p).absolute() for p in (args.sdk,args.state,args.output)]
+    require(root!=folder and root not in folder.parents and folder not in root.parents)
+    require(args.os_ci[1]=='push')
+    cmd=[sys.executable,'-IB','-m','ozagia.check','--sdk-roles','--watch','--once','--heavy-lock',args.lock,
+         '--prepare-storage','--local-review','--review-dir',args.review,'--coordinator-checkout',args.coordinator,
+         '--portfolio-readers',str(controls.parent),'--schema-readers',args.packages,
+         '--media',args.controller,'--ozmaos',args.os,'--os-ci',*args.os_ci,
+         '--ozagia',args.source,args.revision,'--integration-base',args.base,
+         '--overview-bundle',args.bundle,'--verify-overview-bundle','--overview-transfer',str(controls),
+         '--compare-tracking','--portfolio-tracking','--discover-ci','--hosted-ci',str(controls),args.plan,args.pin,
+         '--wait-publication']
+    if args.route:
+        cmd+=['--overview-route-manifest',args.route]
+    key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
+    require(key)
+    with owner(folder):
+        guard=reserve(folder,controls,root)
+        with owner(root):
+            require(not os.path.lexists(root/'.ozagia'))
+        def snapshot(raw):
+            return evidence(root,Path(args.bundle),Path(args.coordinator),
+                            json.loads(raw,object_pairs_hook=unique),first.pid,guard)
+
+        # The first process reports ownership while holding the checkout
+        # lock. It waits at the barrier until standby confirms contention.
+        with subprocess.Popen(cmd+['--handoff-barrier'],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE,env=dict(os.environ,OZAGIA_LOCAL_REVIEW_KEY=key)) as first:
+            try:
+                require(select.select([first.stderr],[],[],30)[0] and first.stderr.readline().strip()==b'SDK checkout claimed')
+                guard()
+                with subprocess.Popen(cmd+['--standby','--handoff-barrier'],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE) as second:
+                    try:
+                        require(select.select([second.stderr],[],[],30)[0] and
+                                second.stderr.readline().strip()==b'SDK listener waiting for checkout release')
+                        try:
+                            with owner(root):
+                                raise PermissionError('owner lost')
+                        except ValueError as exc:
+                            require('owner already active' in str(exc))
+                        guard()
+                        raw,_=first.communicate(b'continue\n',timeout=4200)
+                        pin=retain(folder,'first.json',raw,guard)
+                        require(first.returncode==0)
+                        require(select.select([second.stderr],[],[],30)[0] and second.stderr.readline().strip()==b'SDK checkout claimed')
+                        guard()
+                        before=snapshot(raw)
+                        replay,_=second.communicate(b'continue\n',timeout=2500)
+                        again=retain(folder,'replay.json',replay,guard)
+                        require(second.returncode==0)
+                    finally:
+                        if second.poll() is None:
+                            second.terminate()
+            finally:
+                if first.poll() is None:
+                    first.terminate()
+        guard()
+        with owner(root):
+            require(before==snapshot(replay))
+            result=compare(json.loads(raw,object_pairs_hook=unique),json.loads(replay,object_pairs_hook=unique))
+            result.update(first_pid=first.pid,standby_pid=second.pid,first_pin=pin,replay_pin=again,
+                          unchanged_files=len(before),evidence_digest=overview_transfer.digest(before))
+            retain(folder,'comparison.json',json.dumps(result,sort_keys=True).encode(),guard)
+            return result
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    for name in ('sdk','state','output','review','coordinator','controller','os','source','packages','plan','lock','bundle'):
+        parser.add_argument('--'+name,required=True,type=lambda p:str(Path(p).absolute()))
+    for name in ('revision','base','pin'):
+        parser.add_argument('--'+name,required=True)
+    parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--os-ci',nargs=4,required=True)
+    print(json.dumps(run(parser.parse_args()),sort_keys=True))
