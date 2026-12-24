@@ -138,7 +138,7 @@ def audit(folder, key, base, commit):
     return dict(transitions=len(rows), effects=len(history), vacant=True, ledger=digest(rows))
 
 
-def transfer(root, folder, report, pin, controls, checkpoint):
+def transfer(root, folder, report, pin, controls, checkpoint, *, replay_only=False):
     """A verified, unmodified source checkout and a separately pinned listener report are required."""
     root = Path(root).absolute()
     folder = Path(folder).absolute()
@@ -166,6 +166,7 @@ def transfer(root, folder, report, pin, controls, checkpoint):
     with sdk_events.owner(folder), sdk_events.owner(root):
         recheck()
         reuse = os.path.lexists(target)
+        require(reuse or not replay_only)
         if not reuse:
             target.mkdir(mode=0o700)
         require(target.resolve(strict=True) == target and target.stat().st_uid == os.geteuid()
@@ -215,6 +216,27 @@ def transfer(root, folder, report, pin, controls, checkpoint):
         current()
         return dict(checked, revision=commit, tree=tree, scope=key, reused=reuse, provider='local-mock',
                     approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
+
+
+def reconcile(root, folder, report, pin, controls, checkpoint, merged):
+    """Match a completed private drill to the verified merged tree and inventory."""
+    raw, recheck = overview_integration.pinned_report(report, pin, checkpoint)
+    event = json.loads(raw, object_pairs_hook=overview_integration.unique)
+    proof = event['overview_integration']
+    saved = event['overview_transfer']
+    local = merged['local_tests']
+    require(merged['integration']=='matched' and merged['passed'] is True and local['status']=='matched'
+            and merged['merge']==local['merge'] and local['base']==event['ozagia']['base']
+            and merged['revision']==local['head']==saved['revision']==proof['revision']
+            and merged['tree']==local['tree']==saved['tree']==proof['tree']
+            and local['inventory']==proof['inventory'] and local['passed']==proof['tests'])
+    key = digest([proof['base'],proof['revision'],proof['tree']])
+    require(saved['scope']==key)
+    checked = transfer(root,folder,report,pin,controls,recheck,replay_only=True)
+    recheck()
+    require(checked['reused'] and all(saved[k]==v for k,v in checked.items() if k!='reused'))
+    return dict(checked,status='matched',merge=merged['merge'],inventory=local['inventory'],
+                report_sha256=pin,tests=local['passed'],capture=merged['capture_digest'])
 
 
 if __name__ == '__main__' and sys.argv[1:2] == ['--transfer']:

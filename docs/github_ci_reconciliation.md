@@ -67,6 +67,17 @@ the reviewed base. The checkout and FETCH_HEAD stay unchanged. A restart
 with the original capture reads an already imported merge without fetching.
 An external event source must supply the notice; no webhook is installed.
 
+When the coordinator already receives GitHub's REST merge response, use
+`--merge-response` instead of `--merge-notice`. After an independently
+reviewed, head-pinned merge, the coordinator atomically publishes the raw
+successful response as `PLAN_DIGEST-merge.json` next to the plan (replace
+`PLAN_DIGEST` with its full digest). No second event producer is needed.
+The response lacks a PR number, so the observer requires its SHA to match
+the merge independently retrieved for the pinned repository and PR. All
+tracking ref checks still apply. The observer never issues a merge request.
+If the response is lost, reconcile the PR before using the closed event
+path. Never repeat a write to obtain a missing notification.
+
 For **trusted code only**, add `--verify-tests REPORT SHA256` to either
 `supervised_ref` command. Supply the raw SHA-256 of the reviewed branch's
 `ozagia check --integrated --integration-base BASE --json` report. After
@@ -219,6 +230,15 @@ For a separately reviewed listener report use `python -IB -m
 ozagia.integrations.ozma.overview_transfer --transfer ROOT BUNDLE_DIR REPORT
 SHA256 CONTROLS LOCK`. The original checkout must still be clean at the
 rehearsed base. The report must include the matching private integration.
+
+Supply `--overview-evidence SOURCE FOLDER REPORT SHA256` alongside
+`--verify-tests` on the merge observer to compare the transfer with the
+actual integration. Preserve a clean checkout at the pre-repair source and
+pin the listener report containing `overview_transfer`. The observer checks
+the merged inventory, original repair, branch head, tree, lease history and
+private reflog. A missing transfer stays held; reconciliation cannot start
+one. Unrelated dependent results remain visible. A supplied offline B4
+manifest is used by the listener only when B4 was the sole skipped test.
 
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a

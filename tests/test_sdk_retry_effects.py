@@ -3,6 +3,21 @@ import pytest
 from ozagia.integrations.ozma import sdk_storage_verifier as verifier, storage_isolation as iso
 
 
+def test_denied_commit_does_not_consume_request():
+    product,count,name=verifier.CASES[iso.CONFLICT_BLOB]
+    assert product==iso.DENIED_BLOB and count==20 and iso.DENIED_TEST.endswith('.'+name)
+    anchor=b"        self.check(caller, 'commit', item)\n"
+    assert b'setdefault' in iso.denied_control(anchor)
+    assert b"('quota', None)" in verifier.control(anchor,count,name)
+    for source in (b'',anchor*2):
+        with pytest.raises(PermissionError):
+            iso.denied_control(source)
+        with pytest.raises(PermissionError):
+            verifier.control(source,count,name)
+    with pytest.raises(PermissionError):
+        verifier.control(anchor,count-1,name)
+
+
 @pytest.mark.parametrize('status', ['quota','stale_revision'])
 def test_conflicting_content_preserves_terminal_receipt(status):
     product,count,name=verifier.CASES[iso.REJECTED_BLOB]

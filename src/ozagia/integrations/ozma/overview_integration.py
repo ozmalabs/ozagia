@@ -123,6 +123,8 @@ def follow(root, event, folder, checkpoint, *, route_manifest=None):
     row = event['ozagia']
     repair = row['overview_bundle']
     require(repair['status'] == 'review_required')
+    if row['skipped'] == []:
+        route_manifest = None
     require(row['skipped'] == ([ROUTE] if route_manifest else []))
     key = digest([row['base'], row['revision'], row['inventory'], repair['sha256'],
                   sha256(Path(__file__).read_bytes()).hexdigest(), merge_route.PIN if route_manifest else None])
