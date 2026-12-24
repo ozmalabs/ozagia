@@ -651,6 +651,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--portfolio-tracking',action='store_true',help='read the portfolio SDK tracking ref and objects instead of the private clone tracking ref')
     ap.add_argument('--wait-publication',action='store_true',help='with --watch --once --hosted-ci, wait up to 30 minutes for missing portfolio evidence')
     ap.add_argument('--overview-bundle',metavar='DIR',help='export a rehearsed overview fix into a private directory')
+    ap.add_argument('--verify-overview-bundle',action='store_true',help='verify the repaired integration range privately during SDK watch')
+    ap.add_argument('--overview-route-manifest',help='supply reviewed offline B4 inputs for private overview verification')
     ap.add_argument('--lease-comparison', action='store_true', help='compare pinned G08 resource lease models offline')
     ap.add_argument('--g08', action='store_true', help='compare pinned G08 lease and dependency replacement semantics')
     ap.add_argument('--schema-readers',metavar='PACKAGES',help='run pinned C0 migration readers with the reviewed offline Python packages')
@@ -662,6 +664,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error('--schema-readers requires --sdk-roles and --watch or --events')
     if (args.lease_comparison or args.g08) and not (args.sdk_roles and (args.watch or args.events)):
         ap.error('--lease-comparison and --g08 require --sdk-roles and --watch or --events')
+    if args.overview_route_manifest and not args.verify_overview_bundle:
+        ap.error('--overview-route-manifest requires --verify-overview-bundle')
+    if args.verify_overview_bundle and not (args.overview_bundle and args.watch and args.heavy_lock):
+        ap.error('--verify-overview-bundle requires --watch, --overview-bundle and --heavy-lock')
     if args.overview_bundle is not None and not (args.ozagia and args.overview_bundle and (args.watch or args.events)):
         ap.error('--overview-bundle requires --ozagia with --watch or --events and a private directory')
     if args.overview_successor is not None and not (args.ozagia and re.fullmatch('[a-f0-9]{40}',args.overview_successor)):
@@ -802,6 +808,9 @@ def main(argv: list[str] | None = None) -> int:
                 if args.portfolio_readers:
                     options['portfolio_readers']=args.portfolio_readers
                 if args.watch:
+                    if args.verify_overview_bundle:
+                        options['verify_bundle']=True
+                        options['overview_route']=args.overview_route_manifest
                     if args.wait_publication:
                         options['wait_publication']=True
                     if args.compare_tracking:

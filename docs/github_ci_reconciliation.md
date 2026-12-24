@@ -171,6 +171,29 @@ history, rollback and integrated tree before and after the hosted comparison.
 It emits only the SDK result and source digest. It does not rerun the merge
 tests, invoke a writer, change the original report or clear unrelated holds.
 
+For a trusted self-check with a verified `--overview-bundle`, use
+`python -IB -m ozagia.integrations.ozma.overview_integration ROOT REPORT
+SHA256 BUNDLE_DIR LOCK CONTROLS`. Supply the original source checkout,
+the complete SDK listener JSON result and its independently checked byte
+digest. The command verifies the sole changed path, repaired bytes, parent,
+tree and rollback evidence. It runs the integration range in a disposable
+clone and requires the same passing inventory with no skips. The resulting
+report is retained in the private bundle directory. Use `--replay REPORT
+SHA256` to check that report again without rerunning the tests. The source
+checkout stays on its original revision. Publication requires separate review.
+
+For the same comparison on an SDK wake, add `--verify-overview-bundle` to
+`--watch --heavy-lock LOCK --ozagia ROOT HEAD --integration-base BASE
+--overview-bundle BUNDLE_DIR`. The listener reserves one check for a given
+source range, test inventory, bundle and verifier. A completed reservation
+replays the saved test report; an interrupted reservation stays held for
+inspection. The original checkout still has drift, so its self-check remains
+held even when `overview_integration.status` is `matched`.
+If the original range skipped only `test_bootstrap_b4_mr1_cli`, supply
+`--overview-route-manifest PATH` on watch or `--route-manifest PATH` on
+the standalone verifier. The repaired run must pass the entire original
+inventory, including B4, using the reviewed offline inputs described above.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one
