@@ -70,6 +70,7 @@ class Journal:
                 payload TEXT NOT NULL CHECK(length(payload) <= 65536),
                 PRIMARY KEY(scope, source_key), UNIQUE(scope, revision)
             ) STRICT''')
+            db.execute('CREATE INDEX observation_history ON observations(scope, occurrence, revision)')
             db.execute('''CREATE TABLE erased (
                 scope TEXT NOT NULL REFERENCES grants ON DELETE CASCADE,
                 occurrence TEXT NOT NULL, PRIMARY KEY(scope, occurrence)
@@ -103,26 +104,41 @@ class Journal:
 
     def append(self, scope, owner, event):
         """Return the scope-local arrival revision; a retry returns the original revision."""
+        return self.append_many(scope, owner, [event])[0]
+
+    def append_many(self, scope, owner, events):
+        """Commit one bounded batch. Reject the whole batch on conflict, overflow or cycle."""
         with self._access(scope, owner) as (db, revision, capacity):
-            record = _record(event)
-            event = _base(record)
-            occurrence = event['occurrence']
-            if db.execute('SELECT 1 FROM erased WHERE scope=? AND occurrence=?',
-                          (scope, occurrence)).fetchone():
-                raise ValueError('Erased occurrence')
-            key, payload = identity(event), _encode(record)
-            prior = db.execute('SELECT revision, payload FROM observations '
-                               'WHERE scope=? AND source_key=?', (scope, key)).fetchone()
-            if prior:
-                if prior[1] != payload:
-                    raise ValueError('Conflicting observation')
-                return prior[0]
-            if db.execute('SELECT count(*) FROM observations WHERE scope=?',
-                          (scope,)).fetchone()[0] >= capacity:
-                raise ValueError('Observation limit exceeded')
-            revision += 1
-            db.execute('INSERT INTO observations VALUES (?, ?, ?, ?, ?)',
-                       (scope, revision, occurrence, key, payload))
+            if type(events) not in (list, tuple) or not 1 <= len(events) <= 4096:
+                raise ValueError('Expected 1..4096 observations')
+            free = capacity - db.execute('SELECT count(*) FROM observations WHERE scope=?',
+                                         (scope,)).fetchone()[0]
+            touched, revisions = set(), []
+            for raw in events:
+                record = _record(raw)
+                event = _base(record)
+                occurrence = event['occurrence']
+                if db.execute('SELECT 1 FROM erased WHERE scope=? AND occurrence=?',
+                              (scope, occurrence)).fetchone():
+                    raise ValueError('Erased occurrence')
+                key, payload = identity(event), _encode(record)
+                prior = db.execute('SELECT revision, payload FROM observations '
+                                   'WHERE scope=? AND source_key=?', (scope, key)).fetchone()
+                if prior:
+                    if prior[1] != payload:
+                        raise ValueError('Conflicting observation')
+                    revisions.append(prior[0])
+                    continue
+                if free <= 0:
+                    raise ValueError('Observation limit exceeded')
+                free -= 1
+                revision += 1
+                db.execute('INSERT INTO observations VALUES (?, ?, ?, ?, ?)',
+                           (scope, revision, occurrence, key, payload))
+                revisions.append(revision)
+                touched.add(occurrence)
+            if not touched:
+                return revisions
             # Reserve a tombstone for every live occurrence, even at capacity.
             total = db.execute('SELECT (SELECT count(*) FROM erased WHERE scope=?) + '
                                '(SELECT count(DISTINCT occurrence) FROM observations WHERE scope=?)',
@@ -130,9 +146,10 @@ class Journal:
             if total > 4096:
                 raise ValueError('Lifetime occurrence limit exceeded')
             # A late predecessor can close a cycle. Roll back the entire write if so.
-            Traversal(_events(db, scope, occurrence, revision))
+            for occurrence in touched:
+                Traversal(_events(db, scope, occurrence, revision))
             db.execute('UPDATE grants SET revision=? WHERE scope=?', (revision, scope))
-            return revision
+            return revisions
 
     def replay(self, scope, owner, occurrence, *, through=None):
         """Return an unfinalized Traversal at an inclusive arrival revision."""

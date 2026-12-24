@@ -47,6 +47,24 @@ def test_access_and_revocation(path):
         assert db.execute('SELECT scope FROM observations').fetchall() == [('b',)]
 
 
+def test_atomic_batch(path):
+    journal = Journal(path)
+    a, b, c, d, _ = events()
+    def append(*rows):
+        return journal.append_many('a', 'alice', rows)
+    assert append(b, b) == [1, 1]
+    with pytest.raises(ValueError, match='Conflicting'):
+        append(a, dict(b, actor='other'))
+    with pytest.raises(ValueError, match='cycle'):
+        append(c, dict(a, predecessors=[identity(c)]))
+    with pytest.raises(ValueError, match='limit'):
+        append(a, c, d)
+    assert journal.records('a', 'alice', 'publish1') == [b]
+    assert append(c, a, b) == [2, 3, 1]
+    assert journal.records('a', 'alice', 'publish1') == [a, b, c]
+    assert append(b, a, c) == [1, 3, 2]
+
+
 def test_late_arrivals_and_revision_history(path):
     first, second, third = events()[:3]
     journal = Journal(path)

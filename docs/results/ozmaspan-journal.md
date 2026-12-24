@@ -34,7 +34,9 @@ with TemporaryDirectory() as directory:
   Previously returned objects, external caches, exports and backups remain the host's concern.
   An old backup can restore an obsolete grant. Never reuse a retired scope or replace the file
   underneath active callers.
-* `append` validates and canonicalizes with `ozmaspan.validate`. Within a scope, the same
+* `append` validates and canonicalizes base, hardware and resource records. `append_many`
+  accepts 1–4096 records in one transaction and returns their arrival revisions in input
+  order. Any conflict, overflow or causal cycle rolls back the batch. Within a scope, the same
   source/epoch/id and canonical payload return the original arrival revision. A changed
   payload, including a changed occurrence, raises `ValueError`. No implicit eviction occurs.
   A late predecessor can fill a gap; a cycle rejects the entire insert. Missing predecessors
@@ -43,7 +45,8 @@ with TemporaryDirectory() as directory:
 * `replay` rebuilds a `Traversal` through an inclusive revision or the latest arrival. It
   always leaves completeness unconfirmed. Empty histories, malformed rows and invalid
   revisions raise errors. Replay neither executes effects nor authenticates graph pins.
-  Lock timeouts and storage failures propagate to the caller.
+  `records()` retains complete sample envelopes in causal display order. Lock timeouts
+  and storage failures propagate to the caller.
 
 ## Retention and costs
 
@@ -57,8 +60,9 @@ sanitization of storage, journals, snapshots or backups is unverified.
 The fixed limits are 32 scopes, 1–4096 retained rows per scope, 65,536 ASCII characters per
 canonical payload and 4096 lifetime occurrences per scope including tombstones. Provision a
 fresh scope before exhaustion. These logical limits exclude SQLite overhead and temporary
-disk usage. Every insert checks the scope's capacity and rebuilds the affected traversal;
-large sequential imports can take quadratic time. This requires SQLite 3.37+ for STRICT
+disk usage. Each batch checks capacity and rebuilds each affected traversal once. New
+databases index scope, occurrence and revision. Old databases work without the index.
+Repeated single inserts for a long occurrence can take quadratic time. This requires SQLite 3.37+ for STRICT
 tables. There is no migration, tamper detection, replication or power-loss qualification.
 
 ## Local evidence
@@ -74,3 +78,15 @@ committed the first observation, then called `os._exit(73)` after reading its un
 second insert. The parent reopened the file, recovered just the first observation and
 retried the second at revision 2. This exercises abrupt process termination before commit;
 it does not simulate interrupted filesystem writes or hardware failure.
+
+## Bounded load test
+
+Run `python scripts/ozmaspan_soak.py`. The first concurrent run hit SQLite lock contention.
+After indexing occurrence history and skipping redundant full-batch checks on identical
+retries, four spawned producers filled one scope with 4,096 synthetic hardware observations
+and repeated every write. The harness permits up to three retries only on SQLITE_BUSY;
+the measured run used zero. Insertion and retransmission took 2.73 s including process
+startup (1,500 unique rows/s, 29.70 ms p95 for initial 32-row batches). The file was
+3,706,880 bytes. After reopening, all 2,048 reversed counter pairs matched their source
+and gave 1 Mbit/s each. Overflow was refused. These are local burst figures; retention
+rotation, multi-host failover and continuous service under load remain unqualified.

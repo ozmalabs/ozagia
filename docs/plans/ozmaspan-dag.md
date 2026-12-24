@@ -55,3 +55,14 @@ R through X form the local prototype. Q and A require independent systems and na
 R, I, S, C, T, V, J, P, N and X passed their local prototype checks. See [reproduction and evidence](../results/ozmaspan-interop.md). Q is partially exercised by local Collector and browser tests; A remains closed. The experimental profile covers point observations of directed edges. Multi-object associations, revision migration, clock uncertainty, durable recording, independent receipts and production SLO collection remain outside this draft.
 
 Follow-up: H, D and L passed local checks. [Hardware and qualification results](../results/ozmaspan-qualification.md) and [journal guarantees](../results/ozmaspan-journal.md) extend the initial scope with local read uncertainty and durable base observations. Q still requires independent deployment tests; A requires operational approval.
+
+## Qualification evidence and release boundary
+
+| Gate | Local evidence | Independent evidence still required |
+|---|---|---|
+| Device producers | [Network, CPU, GPU, NVMe and PCIe](../results/ozmaspan-qualification.md); [dedicated process](../results/ozmaspan-workload.md) | Memory-controller transfer counters, device-specific accounting, shared workload attribution |
+| Timing | `core.ozmaspan_clock.latency` applies externally supplied reference offsets, calibration expiry, drift and uncertainty to explicitly linked observations. [Frame timing tests](../results/ozmaspan-media.md) cover synthetic gaps and deadlines. | Calibrated independent clocks, physical media delivery and synchronization receipts |
+| Resilience | [Four-process journal load, interruption and restart](../results/ozmaspan-journal.md); two OTLP encodings | Multi-host failover, sustained workload and storage budgets, independently managed collectors |
+| Access and release | Local revocation, restricted fixtures and explicit opt-in sensors | Deployment identity, disclosure audit, retention, incident response, named owner approval |
+
+No operational enrollment follows from local results. If a calibration is absent, expired or tied to another producer epoch, the latency evaluator returns unknown. The local host did not expose memory-controller transfer events in `/sys/bus/event_source/devices`; available memory and GPU activity cannot substitute for bandwidth.
