@@ -29,6 +29,27 @@ def references(history, proposals):
     return refs
 
 
+def verify_repair(scope, result):
+    from hashlib import sha256
+    from .overview_verifier import CASES
+    raw = load(scope / 'operation/maintenance/jobs/result.json')
+    require(sha256(raw).hexdigest() == result['result'])
+    event = parse(raw)
+    repair = event['ozagia']['overview_verification']
+    transfer = event['overview_transfer']
+    local = result['private_merge']
+    require(repair['status'] == 'verified' and repair['rollback'] == 'restored'
+            and repair['cases'] == list(CASES) and repair['baseline_failures'] == repair['candidate_passes'] == len(CASES)
+            and len(set(repair['processes'])) == len(repair['processes']) == 2)
+    require(transfer['vacant'] is True and transfer['effects'] == 3 and transfer['transitions'] == 6
+            and transfer['tree'] == repair['candidate_tree'] == local['tree']
+            and transfer['ledger'] == local['ledger'] and transfer['revision'] == local['head'])
+    require(all(row['dispatch_authorized'] is False and row['acceptance'] is row['approval'] is None
+                for row in (repair, transfer, local)))
+    return dict(rollback=repair['rollback'], failed_before=repair['baseline_failures'], passed_after=repair['candidate_passes'],
+                ledger=transfer['ledger'], vacant=True, transitions=6, effects=3, approval=None, acceptance=None)
+
+
 def initialize(args, objects, incoming):
     scope = args.folder.parent
     require(args.folder == scope / 'operation' and args.sdk == scope / 'sdk'
@@ -135,5 +156,6 @@ if __name__ == '__main__':
         require(result['delivery'] == publication['revision'] and
                 result['intake']['ranking']['snapshot'] == publication['snapshot'])
         result['publication'] = publication
+        result['repair'] = verify_repair(scope, result)
     print(json.dumps(result), flush=True)
     raise SystemExit(2 if result['status'] == 'held' else 0)
