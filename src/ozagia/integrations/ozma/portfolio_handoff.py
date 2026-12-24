@@ -155,7 +155,7 @@ def run(args):
                 guard()
                 require(os.path.samestat(lock.lstat(),info))
                 return completed(args,root,controls,folder,args.completed_pin)
-        require(key)
+        require(key and (not args.capture_merged or args.capture_dir))
         guard=reserve(folder,controls,root)
         wake=None
         with owner(root):
@@ -228,6 +228,7 @@ if __name__=='__main__':
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
     parser.add_argument('--capture-dir',help='wait for the reviewed SDK run array before starting the handoff')
+    parser.add_argument('--capture-merged',nargs=6,metavar=('HISTORY','PR','HEAD','TREE','BRANCH_CAPTURE','BRANCH_PIN'))
     parser.add_argument('--completed-pin',help='verify a completed comparison by SHA256 without launching workers')
     parser.add_argument('--os-ci',nargs=4,required=True)
     print(json.dumps(run(parser.parse_args()),sort_keys=True))

@@ -553,6 +553,14 @@ the portfolio tracking tip, snapshot and ranked candidates before work
 and compares them with the completed report. The event cannot select a
 different target, change the plan or authorize a remote write.
 
+For a single supervised launch, add `--capture-merged HISTORY PR HEAD TREE
+BRANCH_CAPTURE BRANCH_PIN` alongside `--capture-dir`. After subscribing,
+Ozagia can fetch the merged SDK evidence itself using a separate history
+checkout and the retained premerge capture. The independently pinned plan
+still selects the only acceptable merge and run inventory. Existing captures
+skip the fetch and must pass the same checks. The completed restart path
+never invokes this producer.
+
 For a completed supervisor restart, supply the same arguments plus
 `--completed-pin SHA256` using the independently retained digest of
 `comparison.json`. This path needs no review key. It checks both pinned

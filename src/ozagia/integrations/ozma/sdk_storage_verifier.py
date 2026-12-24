@@ -16,6 +16,7 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    '79fa2a3630f340185de890a03e7155bbc0eac801': ('87a59a7ddb7761fb513031a0e032de1c0073f369', 21, 'test_denied_retry_preserves_rejection'),
     'cbfad86dc7cbfe8c8c1e79ce4c82910bc948be5d': (
         '79fa2a3630f340185de890a03e7155bbc0eac801', 20, 'test_denied_commit_leaves_request_unused',
     ),
@@ -73,7 +74,14 @@ CASES = {
 
 
 def control(source, count, name=None):
-    if name == 'test_denied_commit_leaves_request_unused':
+    if name == 'test_denied_retry_preserves_rejection':
+        require(count == 21)
+        old = b"        self.check(caller, 'commit', item)\n"
+        new = b"""        prior = self.receipts.get((caller, request_id))
+        if prior and prior[1][0] == 'stale_revision' and not self.authorize(caller, 'commit', item):
+            self.receipts[caller, request_id] = prior[0], ('quota', None)
+""" + old
+    elif name == 'test_denied_commit_leaves_request_unused':
         require(count == 20)
         old = b"        self.check(caller, 'commit', item)\n"
         new = b"""        if (caller, request_id) not in self.receipts and self.authorize(caller, 'commit', item) is False:

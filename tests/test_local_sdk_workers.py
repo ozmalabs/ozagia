@@ -354,7 +354,7 @@ with owner(sys.argv[1], standby=True):
 @pytest.mark.parametrize(
     "retry", [None, "followup", "revision_check", "item_check", "effect_check", "revocation_check", "head_check"]
 )
-@pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media"])
+@pytest.mark.parametrize("fault", ["none", "tree", "product", "parent-record", "media", "busy-media", "busy-os"])
 def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
     import difflib
     from ozagia.integrations.ozma import sdk_events as events, storage_isolation as iso
@@ -445,6 +445,25 @@ def test_isolation_event_chain(tmp_path, monkeypatch, fault, retry):
         ),
     )
     monkeypatch.setattr(iso, "propose", propose)
+    if fault in ('busy-media','busy-os'):
+        from ozagia.integrations.ozma import sdk_media, sdk_os
+        media,system=tmp_path/'media',tmp_path/'os'
+        media.mkdir()
+        system.mkdir()
+        def follow(*args,**kwargs):
+            with pytest.raises(events.ScopeBusy),events.owner(args[-1]):
+                pytest.fail('second dependent owner')
+            return dict(status='passed')
+        monkeypatch.setattr(sdk_media,'follow',follow)
+        monkeypatch.setattr(sdk_os,'follow',follow)
+        with events.owner(media if fault=='busy-media' else system):
+            old=events.wake(tmp_path,media=media,ozmaos=system)
+            assert old['status']=='passed'
+            assert old['media']['status']==('held' if fault=='busy-media' else 'passed')
+            assert old['ozmaos']['status']==('held' if fault=='busy-os' else 'passed')
+        again=events.wake(tmp_path,media=media,ozmaos=system)
+        assert again['media']['status']==again['ozmaos']['status']=='passed'
+        return
     if fault == "media":
         from ozagia.integrations.ozma import sdk_media
 
@@ -1789,3 +1808,23 @@ def test_local_restart(folder, monkeypatch, fault):
         assert db.execute(
             "SELECT count(*) FROM role_current WHERE lease IS NOT NULL"
         ).fetchone() == (0,)
+
+
+@pytest.mark.parametrize('change',['replace','symlink','STOP','PAUSE'])
+def test_dependent_checkout_guard(tmp_path,change):
+    from ozagia.integrations.ozma import sdk_events as events
+    path=tmp_path/'checkout'
+    path.mkdir()
+    with events.dependent_owner(path) as check:
+        assert check(lambda:'ready')=='ready'
+        if change in ('replace','symlink'):
+            prior=path.rename(tmp_path/'prior')
+            if change=='replace':
+                path.mkdir()
+            else:
+                path.symlink_to(prior)
+        else:
+            (path/'.ozagia').mkdir()
+            (path/'.ozagia'/change).touch()
+        with pytest.raises(PermissionError):
+            check(lambda:pytest.fail('changed checkout admitted'))

@@ -235,6 +235,7 @@ def storage_check(root, revision, current):
         storage_isolation.REJECTED_BLOB: 10,
         storage_isolation.CONFLICT_BLOB: 11,
         storage_isolation.DENIED_BLOB: 12,
+        storage_isolation.RETRY_BLOB: 13,
     }
     if blob in additions:
         expected[supplement] = blob
@@ -454,15 +455,14 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
             from . import sdk_media
 
             try:
-                comparison = sdk_media.follow(
-                    work,
-                    key,
-                    root,
-                    revision,
-                    current,
-                    media,
-                    **({"expected": pins["media"]} if pins else {}),
-                )
+                with dependent_owner(media) as check_media:
+                    comparison = sdk_media.follow(
+                        work, key, root, revision, lambda: check_media(current), media,
+                        **({"expected": pins["media"]} if pins else {}),
+                    )
+                    require(check_media(current)==revision)
+            except ScopeBusy:
+                comparison = dict(status='held',revision=revision,reason='controller checkout already owned')
             except (OSError, subprocess.SubprocessError):
                 comparison = dict(
                     status="held", revision=revision, reason="controller checkout unavailable"
@@ -472,14 +472,14 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
             from . import sdk_os
 
             try:
-                os_check = sdk_os.follow(
-                    work,
-                    key,
-                    revision,
-                    current,
-                    ozmaos,
-                    **({"expected": pins["ozmaos"]} if pins else {}),
-                )
+                with dependent_owner(ozmaos) as check_os:
+                    os_check = sdk_os.follow(
+                        work, key, revision, lambda: check_os(current), ozmaos,
+                        **({"expected": pins["ozmaos"]} if pins else {}),
+                    )
+                    require(check_os(current)==revision)
+            except ScopeBusy:
+                os_check = dict(status='held',reason='OS checkout already owned')
             except (OSError, subprocess.SubprocessError):
                 os_check = dict(status="held", reason="OS checkout unavailable or paused")
         lease_result = {}
@@ -576,6 +576,25 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
         os.close(fd)
 
 
+class ScopeBusy(ValueError):
+    """A cooperating listener is already assessing this checkout."""
+
+
+@contextmanager
+def dependent_owner(checkout):
+    path=Path(checkout).absolute()
+    require(path.resolve(strict=True)==path)
+    identity=path.lstat()
+    with owner(path) as claimed:
+        require(claimed==path)
+        def check(current):
+            require(path.resolve(strict=True)==path and os.path.samestat(identity,path.lstat()))
+            require(not any(os.path.lexists(d/n) for d in (path,path/'.ozagia') for n in ('STOP','PAUSE')))
+            return current()
+        check(lambda:None)
+        yield check
+
+
 @contextmanager
 def owner(root, *, standby=False):
     """One foreground SDK event source per checkout, even with redirected job state."""
@@ -586,7 +605,7 @@ def owner(root, *, standby=False):
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             if not standby:
-                raise ValueError("SDK event owner already active in this checkout") from exc
+                raise ScopeBusy("SDK event owner already active in this checkout") from exc
             import sys
 
             print("SDK listener waiting for checkout release", file=sys.stderr, flush=True)
@@ -608,7 +627,7 @@ def _prepare(root, event, review_dir=None, reviewer=None, coordinator=None):
     proposal = event.get("proposal") or {}
     if proposal.get("status") == "verified":
         proposal = (
-            proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get('head_check') or proposal.get("revocation_check")
+            proposal.get('denied_retry_check') or proposal.get('denied_check') or proposal.get('conflict_check') or proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get('head_check') or proposal.get("revocation_check")
             or proposal.get("effect_check")
             or proposal.get("item_check")
             or proposal.get("revision_check")

@@ -130,12 +130,14 @@ def capacity_slot(lock, folder, controls, wait):
                 monitor.terminate()
 
 
-def retain(folder, lock, *, wait_capacity=False, **options):
+def retain(folder, lock, *, wait_capacity=False, guard=None, **options):
     folder,lock=Path(folder).absolute(),Path(lock).absolute()
     identity=folder.lstat()
     with capacity_slot(lock,folder,Path(options['controls']).absolute(),wait_capacity) as info:
 
         def checkpoint():
+            if guard is not None:
+                guard()
             require(not any(os.path.lexists(Path(options['controls'])/n) for n in ('STOP','PAUSE')))
             require(os.path.samestat(lock.lstat(),info))
             require(folder.resolve(strict=True)==folder and os.path.samestat(identity,folder.lstat())

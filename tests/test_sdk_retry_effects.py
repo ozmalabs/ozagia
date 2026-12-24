@@ -148,3 +148,18 @@ def test_stale_replay_hidden_write_after_precondition_changes():
     assert b"self.values[item, 'orphan']" in fault and b"expected == self.heads.get(item)" in fault
     with pytest.raises(PermissionError):
         iso.rejection_write(source, "denied")
+
+
+def test_denied_retry_checks_both_rejections_with_distinct_faults():
+    product,count,name=verifier.CASES[iso.DENIED_BLOB]
+    assert product==iso.RETRY_BLOB and count==21 and iso.RETRY_TEST.endswith('.'+name)
+    anchor=b"        self.check(caller, 'commit', item)\n"
+    assert b'del self.receipts[key]' in iso.denied_retry_control(anchor)
+    assert b"'stale_revision'" in verifier.control(anchor,count,name)
+    for source in (b'',anchor*2):
+        with pytest.raises(PermissionError):
+            iso.denied_retry_control(source)
+        with pytest.raises(PermissionError):
+            verifier.control(source,count,name)
+    with pytest.raises(PermissionError):
+        verifier.control(anchor,count-1,name)

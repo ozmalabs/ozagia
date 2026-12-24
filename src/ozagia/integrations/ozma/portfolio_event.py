@@ -53,6 +53,18 @@ def wait(args, root, controls, folder, guard, *, timeout=1800):
                 line=monitor.stderr.readline()
             require(line.strip()==b'Watches established.')
             print('Waiting for pinned SDK capture',flush=True,file=sys.stderr)
+            # The reviewed plan pins the merge. Only the launch configuration
+            # supplies the PR and branch capture. Never launch on a completed readback.
+            if getattr(args,'capture_merged',None) and not os.path.lexists(target):
+                from . import sdk_premerge
+                history,number,head,tree,prior,branch_pin=args.capture_merged
+                current()
+                captured=sdk_premerge.retain(incoming,lock,wait_capacity=True,guard=current,
+                    root=Path(history).absolute(),number=int(number),base=base,head=head,tree=tree,
+                    controls=controls,merged=revision,before=(parse(load(Path(prior))),branch_pin))
+                current()
+                require(captured['plan']==profile and captured['proposed_pin']==args.pin
+                        and captured['run_file']==target.name)
             while True:
                 current()
                 before=stamp(target)
