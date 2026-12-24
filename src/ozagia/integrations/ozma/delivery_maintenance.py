@@ -26,7 +26,8 @@ def validate(row, delivery):
             and delivery['branch_checks']['steps'] == row['branch_steps'])
 
 
-def follow(source, revision, base, sdk, manifest, report, pin, folder, controls, lock, *, route=None):
+def follow(source, revision, base, sdk, manifest, report, pin, folder, controls, lock, *, route=None,
+           dependents=None):
     require(all(re.fullmatch('[0-9a-f]{40}', v) for v in (revision, base)) and revision != base)
     require(re.fullmatch('[0-9a-f]{64}', pin) and source.name == 'ozagia')
     dirs = {source, sdk, report.parent, folder, controls, controls.parent, manifest.parent.parent}
@@ -58,8 +59,13 @@ def follow(source, revision, base, sdk, manifest, report, pin, folder, controls,
                 return merged
 
             current()
+            if dependents is not None:
+                from .catalog_records import audit
+                report_path, report_pin, records_pin = dependents
+                checks = audit(sdk, report_path, report_pin, records_pin, controls, row, current)
+                row = dict(row, dependents=checks, report=report_pin)
             snapshot = digest([pin, revision, base, str(source), str(sdk), str(route),
-                               digest(Path(__file__).read_text())])
+                               digest(Path(__file__).read_text()), row])
             journal = state / 'stream-events.jsonl'
             if not os.path.lexists(folder / 'request'):
                 require(all(not any(d.iterdir()) for d in (state, bundle, stage, suite)))
@@ -80,7 +86,7 @@ def follow(source, revision, base, sdk, manifest, report, pin, folder, controls,
                 return selection
 
             work = Worklist(state, snapshot, allocate, require_journal=True, check_owner=current)
-            parent = work.add('ozma-sdk', 'reconciled-catalog', [pin], lambda: row)
+            parent = work.add('ozma-sdk', 'reconciled-catalog', [pin, digest(row)], lambda: row)
             previous = load(state / 'result.json')
             if parent not in work.results:
                 require(previous is None)
