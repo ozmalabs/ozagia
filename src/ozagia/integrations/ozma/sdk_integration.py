@@ -53,13 +53,17 @@ def storage_candidate(root, parent):
             QUOTA_CASE,
             STALE_CASE,
             LOOKUP_CASE,
+            REJECTED_CASE,
         )
 
         previous = git(root, "show", parent + ":" + path)
         revoked = (
             text + ADDITION + MEDIA_CASE + REVISION_CASE + ITEM_CASE + EFFECT_CASE + REVOCATION_CASE
         )
-        if previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE).encode():
+        if previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE).encode():
+            text = revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE + LOOKUP_CASE
+            addition = REJECTED_CASE
+        elif previous == (revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE).encode():
             text = revoked + HEAD_CASE + QUOTA_CASE + STALE_CASE
             addition = LOOKUP_CASE
         elif previous == (revoked + HEAD_CASE + QUOTA_CASE).encode():
@@ -377,7 +381,7 @@ def _prepare_owned(checkout, *, review, stopped, event=None):
     proposal = event["proposal"]
     if proposal["status"] == "verified":
         proposal = (
-            proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get("head_check")
+            proposal.get('rejected_check') or proposal.get('lookup_check') or proposal.get('stale_check') or proposal.get('quota_check') or proposal.get("head_check")
             or proposal.get("revocation_check")
             or proposal.get("effect_check")
             or proposal.get("item_check")
@@ -637,7 +641,7 @@ def rehearse(root, *, review=None, check_owner=None):
                     proposed = proposal["proposal"]
                     if proposed["status"] == "verified":
                         proposed = (
-                            proposed.get('lookup_check') or proposed.get('stale_check') or proposed.get('quota_check') or proposed.get("head_check")
+                            proposed.get('rejected_check') or proposed.get('lookup_check') or proposed.get('stale_check') or proposed.get('quota_check') or proposed.get("head_check")
                             or proposed.get("revocation_check")
                             or proposed.get("effect_check")
                             or proposed.get("item_check")
