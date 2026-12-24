@@ -554,6 +554,17 @@ This validates retained reports. Verify the actual Git refs and journal
 separately; no OS pull request, task acceptance or operational handover is
 implied.
 
+Use `python -IB -m ozagia.integrations.ozma.sdk_premerge SDK NUMBER BASE HEAD TREE CONTROLS FOLDER LOCK`
+to collect a clean open SDK PR's four checks. The command acquires the shared
+capacity lock and retains the run array inside the private folder.
+The local SDK object store must contain the exact single-parent storage test
+change. Independently pin the `capture` digest of the retained `run_file`.
+After integration, pass `--merged REVISION BRANCH_CAPTURE BRANCH_PIN` with
+the retained array and digest. The checkout must also contain the squash
+commit with the same parent and tree. The resulting main-push plan and pin
+are proposals; obtain an independent readback before supplying a reviewed
+plan to the listener. Neither mode publishes a change or grants approval.
+
 Run `python -IB -m ozagia.integrations.ozma.sdk_history_check SDK MANIFEST PIN`
 to reopen up to 32 contiguous single-parent storage changes without moving
 HEAD or contacting a provider. Independently check the GitHub PR metadata,
