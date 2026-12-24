@@ -182,7 +182,7 @@ if __name__ == '__main__':
             cmd = [sys.executable, '-IB', '-m', 'ozagia.integrations.ozma.delivery_review', '--scope', scope,
                    '--controls', args.controls, '--lock', args.lock, '--base', args.base,
                    '--source-revision', args.revision, '--sdk-revision', publication['revision']]
-            packet = parse(subprocess.check_output(cmd, env=environment(), timeout=720))
+            packet = parse(subprocess.check_output([*cmd, '--require-return'], env=environment(), timeout=720))
             result = reconcile(result, packet)
     print(json.dumps(result), flush=True)
     raise SystemExit(2 if result['status'] == 'held' else 0)

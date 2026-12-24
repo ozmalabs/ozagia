@@ -39,7 +39,8 @@ def compare(packet, hosted, queue):
                 inventory_acceptance=transfer['inventory_acceptance'], records=packet['records'],
                 lanes=[dict(lane=lane['lane'], governed_status=lane['status'], local=result)
                        for lane, result in zip(transfer['lanes'], observed, strict=True)],
-                local_claim=packet['claim'], hosted_capture=hosted['capture'], delivery_review=digest(packet),
+                local_claim=packet['claim'], ownership_return=packet.get('ownership_return'),
+                hosted_capture=hosted['capture'], delivery_review=digest(packet),
                 approval=None, acceptance=None, live_handover=False, dispatch_authorized=False)
 
 

@@ -14,7 +14,22 @@ from .sdk_events import owner
 from .sdk_premerge import capacity_slot
 
 
+def returned(claim, record, receipt, products, local, result_pin):
+    from ozagia.core.media_delivery import BASE
+    expected = dict(media=products['media'], gateway=products['gateway'], provider=products['provider'],
+                    sdk=products['intake']['revision'], controller=BASE, records=products['records'],
+                    private_merge=local['revision'], publication='awaiting_contributor',
+                    dispatch_authorized=False, approval=None, acceptance=None)
+    require(digest(record) == digest(dict(scope=claim['scope'], incumbent=claim['prior'], successor=claim['successor'],
+            revision=expected['sdk'], records=products['records'], report=result_pin, merge=local['revision'],
+            ledger=local['ledger'], products=expected, approval=None, acceptance=None, dispatch_authorized=False)))
+    require(digest(receipt) == digest(dict(brief=digest(record), scope=claim['scope'], returned_to=claim['prior'],
+                                          released_by=claim['successor'], successor_excluded=True)))
+    return receipt
+
+
 def reconcile(result, packet):
+    require(result.get('ownership_return') == packet.get('ownership_return'))
     require(packet['status'] == result['status'] == 'review_required')
     require(packet['request_pin'] and packet['result_pin'] == result['result']
             and packet['suite_pin'] == result['suite']['after'] and packet['sdk'] == result['delivery']
@@ -29,7 +44,7 @@ def reconcile(result, packet):
     return dict(result, review_packet=packet, review_pin=digest(packet))
 
 
-def proposal(scope, controls, lock, base, source_revision, sdk_revision):
+def proposal(scope, controls, lock, base, source_revision, sdk_revision, *, require_return=False):
     root = scope / 'operation'
     maintenance = root / 'maintenance'
     private = maintenance / 'private'
@@ -89,7 +104,12 @@ def proposal(scope, controls, lock, base, source_revision, sdk_revision):
         repair = delivery_checkout.verify_repair(scope, dict(result=result_pin, private_merge=local))
         consumer = delivery_checkout.verify_consumer(scope, dict(event=event_pin, delivery=sdk_revision))
         stable()
-        return dict(status='review_required', base=base, source=source_revision, sdk=sdk_revision,
+        extra = {}
+        if require_return or any(os.path.lexists(scope / n) for n in ('owner-return.json', 'handoff-brief.json')):
+            extra['ownership_return'] = returned(claim, read(scope / 'handoff-brief.json'),
+                    read(scope / 'owner-return.json'), products, local, result_pin)
+        stable()
+        return dict(status='review_required', base=base, source=source_revision, sdk=sdk_revision, **extra,
                     head=marker['head'], tree=marker['tree'], request_pin=digest(request), result_pin=result_pin,
                     products_pin=digest(products), suite_pin=tests[1], inventory=run['inventory'], tests=run['passed'],
                     records=audit['records'], selections=audit['selections'], private_merge=run['merge'],
@@ -99,6 +119,7 @@ def proposal(scope, controls, lock, base, source_revision, sdk_revision):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--require-return', action='store_true')
     for name in ('scope', 'controls', 'lock'):
         parser.add_argument('--' + name, type=lambda p: Path(p).absolute(), required=True)
     for name in ('base', 'source-revision', 'sdk-revision'):
