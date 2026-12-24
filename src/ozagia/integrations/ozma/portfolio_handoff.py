@@ -210,6 +210,80 @@ def wait_review(directory, candidate, guard, *, watch=(), timeout=3600):
             monitor.terminate()
 
 
+def durable_run(args):
+    """One coordinator reservation per reviewed operation, including failed attempts."""
+    from ozagia.core.work_generation import digest
+    from ozagia.core.consumer_intake import stamp
+    from .sdk_events import owner
+    import re
+
+    require(args.on_publication and args.initialize and args.reviewed_history and not args.completed_pin)
+    require(not (args.prepare_next or args.reconcile_sdk or args.follow_review or args.plan or args.pin
+                 or args.capture_merged) and args.capture_dir)
+    state=Path(args.state).absolute()
+    ledger=Path(args.operation_dir).absolute()
+    work=Path(args.review).absolute()
+    require(ledger.resolve(strict=True)==ledger and work.resolve(strict=True)==work)
+    require(ledger!=work and ledger not in work.parents and work not in ledger.parents)
+    require(ledger.parent==work.parent and ledger!=state and state not in ledger.parents)
+    require(Path(args.output)==work/'results' and Path(args.sdk)==work/'sdk')
+    identities={p:p.lstat() for p in (ledger,state,state.parent,work)}
+    def check():
+        for p,expected in identities.items():
+            now=p.lstat()
+            require(p.resolve(strict=True)==p and os.path.samestat(now,expected) and p.is_dir())
+            require(not any(os.path.lexists(p/n) for n in ('STOP','PAUSE')))
+            if p in (ledger,work):
+                require(now.st_uid==os.geteuid() and not now.st_mode&0o077)
+    check()
+    identity=digest(dict(runtime=args.on_publication,history=args.reviewed_history[2],
+                         revision=args.revision,base=args.base,state=str(state),os_ci=args.os_ci))
+    request=json.dumps(vars(args),sort_keys=True,allow_nan=False).encode()
+    start=identity+'.request.json'
+    finish=identity+'.completed.json'
+    with owner(ledger):
+        check()
+        prior=stamp(ledger/start)
+        if prior is None:
+            require(not os.path.lexists(ledger/finish) and not any(work.iterdir()))
+            retain(ledger,start,request,check)
+            prior=stamp(ledger/start)
+            result=run(args)
+            check()
+            require(result['status']=='matched' and stamp(ledger/start)==prior and load(ledger/start)==request)
+            raw=load(Path(args.output)/'comparison.json')
+            require(raw==json.dumps(result,sort_keys=True).encode())
+            receipt=dict(operation=identity,request=sha256(request).hexdigest(),completed=sha256(raw).hexdigest(),
+                         review=args.pin,plan=args.plan)
+            retain(ledger,finish,json.dumps(receipt,sort_keys=True).encode(),check)
+            return dict(result,operation=identity,completed_pin=receipt['completed'])
+        require(load(ledger/start)==request)
+        saved=stamp(ledger/finish)
+        if saved is None:
+            raise PermissionError('incomplete reservation; inspect before recovery')
+        receipt=parse(load(ledger/finish))
+        require(receipt['operation']==identity and receipt['request']==sha256(request).hexdigest())
+        args.completed_pin=receipt['completed']
+        require(re.fullmatch('[a-f0-9]{64}',args.completed_pin))
+        require(set(receipt)=={'operation','request','completed','review','plan'})
+        manifest=Path(args.reviewed_history[1]).absolute()
+        data=parse(load(manifest))
+        require(digest(data)==args.reviewed_history[2])
+        last=data['rows'][-1]
+        require(receipt['review']==last['review_pin'] and receipt['plan']==str(
+            manifest.parent/('sdk-'+last['mergeCommit']['oid'][:8]+'-review.json')))
+        args.pin,args.plan=receipt['review'],receipt['plan']
+        require(args.pin and args.plan)
+        args.initialize=False
+        args.on_publication=args.reviewed_history=None
+        check()
+        result=run(args)
+        check()
+        require(result['reused'] is True and result['status']=='matched')
+        require(stamp(ledger/start)==prior and stamp(ledger/finish)==saved)
+        return dict(result,operation=identity,completed_pin=args.completed_pin)
+
+
 def run(args):
     require(sys.flags.isolated and sys.flags.dont_write_bytecode)
     root,controls,folder=[Path(p).absolute() for p in (args.sdk,args.state,args.output)]
@@ -380,6 +454,7 @@ if __name__=='__main__':
     for name in ('revision','base'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--operation-dir',help='separate private directory for one-shot admission and completed restart')
     parser.add_argument('--on-publication',metavar='RUNTIME',help='wait for the pinned watcher to publish an idle portfolio')
     parser.add_argument('--initialize',action='store_true',help='populate an empty private review directory from the pinned portfolio SDK')
     parser.add_argument('--follow-review',help='wait up to one hour for a separately supplied successor review')
@@ -392,4 +467,4 @@ if __name__=='__main__':
     args=parser.parse_args()
     if not args.reviewed_history and not (args.plan and args.pin):
         parser.error('specify --plan and --pin or --reviewed-history')
-    print(json.dumps(run(args),sort_keys=True))
+    print(json.dumps(durable_run(args) if args.operation_dir else run(args),sort_keys=True))
