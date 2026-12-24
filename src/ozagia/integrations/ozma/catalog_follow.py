@@ -130,6 +130,18 @@ def run(args):
                     comparison, pin, maintenance, args.controls, args.lock, route=args.route,
                     dependents=(path, event_pin, check['records']), interaction=args.interaction)
         stable()
+        if args.private_merge and summary['status'] == 'review_required':
+            from .private_merge import integrate
+            destination = maintenance / 'private'
+            with capacity_slot(args.lock, folder, args.controls, True):
+                stable()
+                if not os.path.lexists(destination):
+                    destination.mkdir(mode=0o700)
+                    (destination / 'suite').mkdir(mode=0o700)
+                local = integrate(maintenance, summary, args.source, args.controls, destination, stable,
+                                  route=args.route)
+                stable()
+                summary = dict(summary, private_merge=local)
         return dict(summary, event=event_pin, audit=check, comparison=pin)
 
 
@@ -138,6 +150,7 @@ if __name__ == '__main__':
     for name in ('folder', 'sdk', 'candidate', 'history', 'source', 'controls', 'lock', 'controller', 'system', 'packages'):
         parser.add_argument('--' + name, type=lambda value: Path(value).absolute(), required=True)
     parser.add_argument('--route', type=lambda value: Path(value).absolute())
+    parser.add_argument('--private-merge', action='store_true', help='test a two-parent integration locally without publication')
     parser.add_argument('--interaction', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
     for name in ('revision', 'base', 'history-pin', 'evidence-pin'):
         parser.add_argument('--' + name, required=True)
