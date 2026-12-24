@@ -26,6 +26,16 @@ changed path and original and repaired bytes after a private rollback.
 `repair_comparison` is separate from the original held self-check. No source
 branch is updated. Changing only the successor reuses the rehearsal.
 
+Add `--overview-bundle DIR` to retain a private repair commit for review.
+Use an existing private directory outside both repositories. The listener
+rechecks the generated patch against the rehearsed tree after rollback and
+exports `refs/heads/overview-repair` in a Git bundle requiring the pinned
+parent. The local author and fixed timestamp identify a reproducible
+proposal. The listener never pushes it or changes the source branch.
+Restart checks the bytes of an existing bundle and holds a conflicting
+export. Inspect `ozagia.overview_bundle` separately from the original
+self-check, which remains held until its source is repaired.
+
 For shared capacity, pass `--heavy-lock FILE` to `ozagia check --sdk-roles
 --watch` with an existing regular lock file. The checkout stays exclusively
 owned while idle. Only assessment and verification hold the heavy lock.
