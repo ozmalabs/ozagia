@@ -231,7 +231,21 @@ def test_disconnect_after_request_is_uncertain_and_not_retried(tmp_path: Path) -
 
 
 def test_total_deadline_closes_slow_trickle_and_records_uncertain(
-        tmp_path: Path) -> None:
+        tmp_path: Path, monkeypatch) -> None:
+    from ozagia.core.outcomes import inference
+    # Time the connection lifecycle. Durable dispatch and receipt commits are
+    # outside the HTTP timer and can block on unrelated filesystem activity.
+    timing = {}
+    class TimedConnection(inference._DeadlineHTTPConnection):
+        def __init__(self, *args, **kwargs):
+            timing['start'] = time.monotonic()
+            super().__init__(*args, **kwargs)
+
+        def close(self):
+            super().close()
+            timing['closed'] = time.monotonic()
+
+    monkeypatch.setattr(inference, '_DeadlineHTTPConnection', TimedConnection)
     store, intent, auth, prompt = _world(tmp_path)
     slow_response = json.dumps({
         "choices": [{"message": {"content": "bounded proposal"}}],
@@ -239,16 +253,14 @@ def test_total_deadline_closes_slow_trickle_and_records_uncertain(
     }).encode()
     server, thread, base, requests = _serve(
         tmp_path, slow_response, slow_delay=0.03)
-    started = time.monotonic()
     try:
         result = _run(store, intent, auth, prompt, base, timeout_s=0.25)
-        runner_elapsed = time.monotonic() - started
     finally:
         server.shutdown()
         thread.join()
         server.server_close()
     assert result["status"] == "uncertain"
-    assert runner_elapsed < 0.6
+    assert timing['closed'] - timing['start'] < 0.6
     assert len(requests) == 1
     assert store.materialize().inference_receipts[auth].payload["status"] == "uncertain"
     assert "reserve-infer" not in store.materialize().quota_settlements
