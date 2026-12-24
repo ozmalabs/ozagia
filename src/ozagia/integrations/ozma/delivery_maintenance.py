@@ -90,7 +90,7 @@ def follow(source, revision, base, sdk, manifest, report, pin, folder, controls,
                 require(local['status'] == 'passed' and not local['skipped'])
                 return dict(status='current', local=local, dispatch_authorized=False, approval=None)
             require(local['overview_bundle']['status'] == 'review_required')
-            previous = load(folder / 'result.json')
+            previous = load(state / 'result.json')
             saved = parse(previous) if previous is not None else None
             if saved is not None:
                 require(local['reused'] and local == dict(saved['ozagia'], reused=True,
@@ -110,14 +110,14 @@ def follow(source, revision, base, sdk, manifest, report, pin, folder, controls,
             if previous is None:
                 event['overview_transfer'] = transfer
                 data = json.dumps(event, sort_keys=True).encode()
-                result_pin = retain(folder, 'result.json', data, current)
+                result_pin = retain(state, 'result.json', data, current)
             else:
                 from hashlib import sha256
                 require(transfer['reused'] and transfer == dict(saved['overview_transfer'], reused=True))
                 event['overview_transfer'] = saved['overview_transfer']
                 require(saved == event)
                 result_pin = sha256(previous).hexdigest()
-            staged = overview_transfer.stage_review(source, bundle, folder / 'result.json', result_pin,
+            staged = overview_transfer.stage_review(source, bundle, state / 'result.json', result_pin,
                                                      controls, current, stage)
             record = {k: v for k, v in staged.items() if k not in ('path', 'reused')}
             tests = merge_tests.staged_suite(stage / 'ozagia', record, bundle / proof['report_file'],
