@@ -896,3 +896,17 @@ parent of the new directory must already exist and be private. This mode
 acquires capacity internally after publication. It waits up to 30 minutes
 for publication, then up to five minutes for capacity. Never wrap this
 mode in an outer capacity lock.
+
+
+For a durable comparison, `--native-follow GATEWAY_PACKET OUTPUT SDK` runs
+additional isolated checks after the completion record is durable. Use a
+private empty output sibling of the work and operation directories. Supply
+the reviewed controller `review.patch` and `report.json`, and a separate
+SDK checkout at the integrated revision. The gateway rehearsal reconstructs
+five edits, checks ownership and callback reports and executes nine gateway
+and eleven codec cases before restoring every file. It cannot sign a DCO.
+The Linux provider check links the OzmaOS read-only provider against the
+pinned SDK boot crate and builds a session fixture with the SDK Python
+package. It grants no operational lease. Inspect `native` and its `provider`
+separately: the comparison can succeed with a held dependent. A completed
+restart reopens the private worklist without launching the SDK writer.

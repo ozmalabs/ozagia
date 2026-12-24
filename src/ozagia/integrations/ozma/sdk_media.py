@@ -397,7 +397,7 @@ def gateway_product(name,text,patch):
     return result
 
 
-def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provider=None):
+def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provider=None,checkpoint=None):
     """Run once after a completed SDK comparison, keeping controller publication held."""
     from ozagia.core.consumer_intake import parse,load
     from ozagia.core.controller_hls import __file__ as runner
@@ -415,6 +415,8 @@ def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provide
     require(all(output!=p and output not in p.parents and p not in output.parents for p in
                 (controller,packet,controls,comparison)))
     def guard():
+        if checkpoint is not None:
+            checkpoint()
         for d,info in ids.items():
             require(d.is_dir() and d.resolve(strict=True)==d and os.path.samestat(info,d.lstat()))
             require(not any(os.path.lexists(x/n) for x in (d,d/'.ozagia') for n in ('STOP','PAUSE')))
@@ -487,7 +489,7 @@ def gateway_follow(controller,packet,output,controls,lock,comparison,pin,provide
         require(result['patch']==GATEWAY_PATCH and result['tests']==20 and result['integrated'] is False
                 and result['ownership']['paths_with_one_owner']==963 and result['callback']['pass'] is True
                 and result['publication']=='awaiting_contributor' and not result['dispatch_authorized'])
-        return dict(result,record=key,reused=reused,parent=parent,sdk=summary['sdk'],**extra)
+        return dict(result,status='passed',record=key,reused=reused,parent=parent,sdk=summary['sdk'],**extra)
 
 
 if __name__=='__main__':

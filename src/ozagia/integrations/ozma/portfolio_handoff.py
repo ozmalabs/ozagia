@@ -312,6 +312,22 @@ def wait_predecessor(args,check,*,timeout=3600):
         return dict(operation=key,completed=record['completed'],sdk=summary['sdk'],review=prior.pin)
 
 
+def native_follow(args,result,check):
+    from . import sdk_media
+    if not getattr(args,'native_follow',None):
+        return result
+    packet,output,sdk=map(Path,args.native_follow)
+    check()
+    try:
+        row=sdk_media.gateway_follow(args.controller,packet,output,args.state,args.lock,args.output,
+                                     result['completed_pin'],provider=(args.os,sdk),checkpoint=check)
+        require(row['sdk']==result['sdk'])
+    except (ValueError,OSError,subprocess.SubprocessError,TimeoutError):
+        row=dict(status='held',reason='native comparison incomplete',dispatch_authorized=False)
+    check()
+    return dict(result,native=row)
+
+
 def durable_run(args):
     """One coordinator reservation per reviewed operation, including failed attempts."""
     from ozagia.core.work_generation import digest
@@ -346,6 +362,10 @@ def durable_run(args):
         require(inbox.parent==work.parent and inbox not in (work,ledger) and inbox.resolve(strict=True)==inbox)
         require(inbox.is_dir() and inbox.stat().st_uid==os.geteuid() and not inbox.stat().st_mode&0o077)
         identity=digest(['private',identity])
+    if getattr(args,'native_follow',None):
+        require(not args.prepare_next and len(args.native_follow)==3)
+        output=Path(args.native_follow[1]).absolute()
+        require(output.parent==work.parent and output not in (ledger,work))
     request=json.dumps(vars(args),sort_keys=True,allow_nan=False).encode()
     start=identity+'.request.json'
     finish=identity+'.completed.json'
@@ -383,7 +403,7 @@ def durable_run(args):
             require(receipt['operation']==identity and receipt['request']==sha256(request).hexdigest())
             if args.prepare_next:
                 require(receipt['completed']==args.completed_pin)
-            return dict(result,operation=identity,completed_pin=receipt['completed'])
+            return native_follow(args,dict(result,operation=identity,completed_pin=receipt['completed']),check)
         require(load(ledger/start)==request)
         saved=stamp(ledger/finish)
         if saved is None:
@@ -411,7 +431,7 @@ def durable_run(args):
         else:
             require(result['reused'] is True and result['status']=='matched')
         require(stamp(ledger/start)==prior and stamp(ledger/finish)==saved)
-        return dict(result,operation=identity,completed_pin=args.completed_pin)
+        return native_follow(args,dict(result,operation=identity,completed_pin=args.completed_pin),check)
 
 
 def run(args,*,local_key=None):
@@ -590,6 +610,7 @@ if __name__=='__main__':
     for name in ('revision','base'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--native-follow',nargs=3,metavar=('GATEWAY_PACKET','OUTPUT','SDK'))
     parser.add_argument('--after-operation',nargs=3,metavar=('DIRECTORY','OPERATION','REQUEST_SHA256'))
     parser.add_argument('--operation-dir',help='separate private directory for one-shot admission and completed restart')
     parser.add_argument('--on-publication',metavar='RUNTIME',help='wait for the pinned watcher to publish an idle portfolio')
@@ -602,6 +623,8 @@ if __name__=='__main__':
     parser.add_argument('--completed-pin',help='verify a completed comparison by SHA256 without launching workers')
     parser.add_argument('--os-ci',nargs=4,required=True)
     args=parser.parse_args()
+    if args.native_follow and not args.operation_dir:
+        parser.error('--native-follow requires durable comparison')
     if args.after_operation and not (args.operation_dir and args.prepare_next):
         parser.error('--after-operation requires private durable work')
     if not args.reviewed_history and not (args.plan and args.pin):

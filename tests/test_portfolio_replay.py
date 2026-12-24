@@ -440,3 +440,33 @@ def test_predecessor_verifier_read_only(tmp_path,monkeypatch,fault):
     else:
         with pytest.raises((PermissionError,FileNotFoundError)):
             run()
+
+
+@pytest.mark.parametrize('fault',['ok','none','held','wrong','stopped'])
+def test_native_after_completion(monkeypatch,fault):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import portfolio_handoff as h,sdk_media
+    args=SimpleNamespace(native_follow=None if fault=='none' else ['packet','native','sdk'],
+                         controller='controller',state='state',lock='lock',output='results',os='os')
+    result=dict(status='matched',completed_pin='a'*64,sdk='b'*40)
+    calls=[]
+    def guard():
+        if fault=='stopped' and calls:
+            raise PermissionError
+    def follow(*values,**kw):
+        calls.append(values[-1])
+        kw['checkpoint']()
+        if fault=='held':
+            raise FileNotFoundError
+        return dict(status='passed',sdk='other' if fault=='wrong' else result['sdk'])
+    monkeypatch.setattr(sdk_media,'gateway_follow',follow)
+    if fault=='stopped':
+        with pytest.raises(PermissionError):
+            h.native_follow(args,result,guard)
+        return
+    row=h.native_follow(args,result,guard)
+    if fault=='none':
+        assert row==result and not calls
+    else:
+        assert row['status']=='matched' and calls==[result['completed_pin']]
+        assert row['native']['status']==('passed' if fault=='ok' else 'held')
