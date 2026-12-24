@@ -984,3 +984,12 @@ The listener waits up to 30 minutes without occupying the heavy slot. It checks
 scope controls, directory identities, tracking, the manifest digest and the
 paired CI inventory before initializing either checkout. A proposed pin alone
 cannot authorize this operation.
+
+
+Add `--stage-suite DIR` alongside `--stage-review` to check the staged
+repair from a new disposable clone. Supply an empty private sibling directory.
+The check compares the selected and reported files, changed paths and every
+test identifier to the pinned integration report. Its start marker precedes
+execution; an interrupted run stays held. Replay checks saved results without
+launching tests. Inspect `stage_suite.status` separately from native results
+and the original SDK comparison. This self-check cannot grant approval.

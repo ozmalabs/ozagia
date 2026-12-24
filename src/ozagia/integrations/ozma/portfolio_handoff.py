@@ -355,6 +355,21 @@ def native_follow(args,result,check):
             guard()
             require(staged['head']==result['overview'] and staged['ledger']==result['overview_ledger'])
             result=dict(result,staged=staged)
+            if getattr(args,'stage_suite',None):
+                from . import merge_tests
+                from .sdk_self_check import pinned_report
+                try:
+                    raw,stable=pinned_report(Path(args.output)/'first.json',result['first_pin'],guard)
+                    proof=parse(raw)['overview_integration']
+                    require(proof['report_file']==proof['report_sha256']+'-tests.json')
+                    record={k:v for k,v in staged.items() if k not in ('path','reused')}
+                    suite=merge_tests.staged_suite(destination/'ozagia',record,Path(args.bundle)/proof['report_file'],
+                                                   proof['report_sha256'],args.stage_suite,stable,route_manifest=args.route)
+                    stable()
+                except (ValueError,OSError,KeyError,subprocess.SubprocessError):
+                    suite=dict(status='held',approval=None,dispatch_authorized=False)
+                guard()
+                result=dict(result,stage_suite=suite)
     if not getattr(args,'native_follow',None):
         return result
     packet,output,sdk=map(Path,args.native_follow)
@@ -411,6 +426,10 @@ def durable_run(args):
         stage=Path(args.stage_review).absolute()
         require(not args.prepare_next and stage.parent==work.parent and stage not in (work,ledger))
         require(not getattr(args,'native_follow',None) or stage!=output)
+        if getattr(args,'stage_suite',None):
+            suite=Path(args.stage_suite).absolute()
+            require(suite.parent==work.parent and suite not in (work,ledger,stage))
+            require(not getattr(args,'native_follow',None) or suite!=output)
     request=json.dumps(vars(args),sort_keys=True,allow_nan=False).encode()
     start=identity+'.request.json'
     finish=identity+'.completed.json'
@@ -678,6 +697,7 @@ if __name__=='__main__':
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
     parser.add_argument('--detached-storage',action='store_true',help='run the complete exported storage test projection before announcing completion')
+    parser.add_argument('--stage-suite',help='private sibling directory for an isolated staged suite and replay')
     parser.add_argument('--stage-review',help='private sibling directory for the detached review checkout')
     parser.add_argument('--media-patch')
     parser.add_argument('--native-follow',nargs=3,metavar=('GATEWAY_PACKET','OUTPUT','SDK'))
@@ -695,6 +715,8 @@ if __name__=='__main__':
     args=parser.parse_args()
     if args.await_inventory and not (args.operation_dir and args.reviewed_history and args.on_publication):
         parser.error('--await-inventory requires a durable publication and reviewed history')
+    if args.stage_suite and not args.stage_review:
+        parser.error('--stage-suite requires --stage-review')
     if args.stage_review and not args.operation_dir:
         parser.error('--stage-review requires durable comparison')
     if args.media_patch and not args.native_follow:
