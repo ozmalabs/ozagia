@@ -42,23 +42,33 @@ The workspace provisions `receiver/publication-v1` with the two repository
 identities and base. Under the forge lock, confirmation saves a pending record
 with the full authorized publication **before** opening the write endpoint.
 Each transition uses a private file, file sync, atomic replacement and directory
-sync. The host retains an HMAC key separate from the record. The seal covers the
-file identity and contents. No HTTPS token, TLS key or endpoint is saved there.
+sync. Provisioning exclusively creates and syncs `remote-key-v1` in the private
+workspace, outside both repositories. It holds 32 random bytes. The record and
+key must be single-link regular files owned by the current user with mode 0600;
+the workspace, forge and receiver directories must be owned and mode 0700.
+The HMAC covers the workspace path, directory identities, key identity and change
+time, and record identity and contents. Replacing the key with an identical copy
+invalidates the record. No HTTPS token, TLS key or endpoint is saved there.
 
-`Remote(delivery)` reopens the existing receiver without seeding it. A replacement
-client process needs the surviving workspace host's root, expected base, seal key
-and live forge authorization. Once pending, it needs no previous client object
-or cached publication result. It reconstructs the publication, checks both
-repositories and current grants, and reads main over a new authenticated session.
+After the workspace process dies, a fresh interpreter can call
+`ozagia.native_delivery.recover_remote(root)` with just the surviving Atlas
+delivery directory. This returns the existing remote page controller. It never
+seeds a repository or regenerates missing files. It authenticates the saved
+base, reconstructs the publication from the forge under lock, checks both
+repositories and current fixture grants, and reads main over a new mutual TLS session.
 Only a successful readback can complete reconciliation. Missing or altered state,
 replaced repositories, changed evidence or revoked grants block recovery. A saved
 verification is checked again on every inspection.
 
-This is a single-round rehearsal on a trusted local host. It covers publication
-client crashes within a surviving disposable workspace. Closing the workspace
-removes the repositories and recovery state. Whole-host recovery, rollback of
-the entire filesystem, real accounts and hosted branch protection are outside
-the fixture. It requires POSIX descriptor passing, Git with HTTPS support and
-OpenSSL `req -addext`.
+The subprocess tests kill the creating host with SIGKILL after saving pending,
+both before sending and after the receiver advances with a lost reply. A new
+process receives only the path and must reconcile with pushes disabled.
+
+This single-round fixture recovers remote delivery only. It does not restore
+unrelated UI sessions or enable production remotes. Normal workspace close
+removes the temporary files. Recovery requires the same trusted local account
+and surviving filesystem; power loss, whole-workspace rollback and a hostile
+account able to rewrite both key and record are outside the guarantee. It
+requires POSIX descriptor passing, Git with HTTPS support and OpenSSL `req -addext`.
 
 Run `.venv/bin/python -m pytest -q tests/test_native_delivery.py tests/test_native_delivery_remote.py`.

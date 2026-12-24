@@ -1,16 +1,19 @@
 from contextlib import ExitStack
 from http.client import HTTPSConnection
-import json
+from pathlib import Path
+import signal
 import ssl
 import os
 from shutil import copytree, which
 import socket
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
 import pytest
 
+from ozagia.native_delivery import _AtlasHost, recover_remote
 from ozagia.native_delivery_remote import Remote
 from ozagia.native_delivery_remote_http import endpoint, transfer
 from ozagia.native_publication import MAIN, StalePublication, _Bare
@@ -208,46 +211,63 @@ def test_unexpected_receiver_ref_blocks_service(published):
     assert not delivery.remote.attempted
 
 
-def test_crash_before_ack_then_new_process_readback_only(published, monkeypatch):
-    _, delivery = published
-    result = delivery.publication.result
-    worker = '''
-import json, os, subprocess, sys
-from pathlib import Path
-from types import SimpleNamespace
+@pytest.mark.parametrize('stage', ['before', 'after'])
+def test_kill_workspace_host_then_restart_from_path_only(stage):
+    host = '''
+import os, signal, subprocess, sys
+from contextlib import ExitStack
 from ozagia.native_delivery import Delivery
-from ozagia.native_delivery_remote import Remote
 
-root, base, key, publication = json.load(sys.stdin)
-host = Delivery.__new__(Delivery)
-host.root = Path(root)
-host.directory = host.root / 'forge'
-host.expected = base
-host._remote_key = bytes.fromhex(key)
-if publication:
-    host.publication = SimpleNamespace(result=publication)
-    remote = Remote(host)
-    push = remote._push
-    def crash(*args):
+stack = ExitStack()
+delivery = Delivery(stack)
+view = delivery.client('bea').view()
+point = view['items'][0]['point']
+for actor in ('bea', 'cy'):
+    point = delivery.client(actor).review(point, approve=True, check=view['checks'][delivery.change]['point'])
+delivery.client('integrator').integrate(point)
+delivery.open('publication')
+delivery.open('publish')
+push = delivery.remote._push
+def crash(*args):
+    if sys.argv[1] == 'after':
         try:
             push(*args)
         except subprocess.CalledProcessError:
-            os._exit(71)
-    remote._push = crash
-    remote.open('drop')
-else:
-    Remote._push = lambda *_: os._exit(72)
-    remote = Remote(host)
-    assert remote.attempted and remote.verified is None
-    assert [r['label'] for r in remote.view()['rows']] == ['Reconcile remote main']
-    assert 'Verified remote main' in remote.open('reconcile')['title']
+            pass
+        else:
+            raise AssertionError('expected lost reply')
+    os.kill(os.getpid(), signal.SIGKILL)
+delivery.remote._push = crash
+delivery.remote.open('drop')
 '''
-    for publication, code in [(result, 71), (None, 0)]:
-        payload = [str(delivery.root), delivery.expected, delivery._remote_key.hex(), publication]
-        child = subprocess.run([sys.executable, '-c', worker], input=json.dumps(payload), text=True, timeout=30)
-        assert child.returncode == code
-        assert delivery.remote._receiver().head() == result['commit']
-    # The original client must reload the replacement's receipt under the forge lock.
+    restart = '''
+import sys
+from ozagia.native_delivery import recover_remote
+from ozagia.native_delivery_remote import Remote
+def forbidden(*args):
+    raise AssertionError('second push')
+Remote._push = forbidden
+remote = recover_remote(sys.argv[1])
+assert remote.attempted and remote.verified is None
+assert [r['id'] for r in remote.view()['rows']] == ['reconcile']
+print([r['id'] for r in remote.open('reconcile')['rows']])
+'''
+    with TemporaryDirectory() as tmp:
+        child = subprocess.run([sys.executable, '-c', host, stage], env=dict(os.environ, TMPDIR=tmp),
+                               timeout=45, check=False)
+        assert child.returncode == -signal.SIGKILL
+        root, = Path(tmp).glob('atlas-delivery-*')
+        output = subprocess.check_output([sys.executable, '-c', restart, root], text=True, timeout=45)
+        assert output.strip() == ("['reconcile']" if stage == 'after' else "['push', 'drop']")
+        reopened = recover_remote(root)
+        assert not reopened.attempted
+        assert reopened._receiver().head() == (reopened.verified if stage == 'after' else reopened.base)
+
+
+def test_existing_client_reloads_recovered_receipt(published, monkeypatch):
+    _, delivery = published
+    result = delivery.publication.result
+    recover_remote(delivery.root).open('push')
     monkeypatch.setattr(Remote, '_push', lambda *_: pytest.fail('second push'))
     with pytest.raises(ValueError, match='stale remote action'):
         delivery.remote.open('push')
@@ -255,6 +275,45 @@ else:
     delivery.remote._receiver().advance(result['commit'], delivery.expected)
     with pytest.raises(StalePublication):
         Remote(delivery)
+
+
+def test_recovery_secret_and_private_directories(published, monkeypatch):
+    _, delivery = published
+    remote = delivery.remote
+    remote.open('drop')
+    pending = remote.state.read_bytes()
+    key = remote.secret
+    original = key.read_bytes()
+    assert len(original) == 32 and key.stat().st_mode & 0o777 == 0o600
+    monkeypatch.setattr(Remote, '_readback', lambda *_: pytest.fail('unexpected transport'))
+    for directory in (delivery.root, remote.root):
+        directory.chmod(0o755)
+        with pytest.raises(ValueError, match='private'):
+            recover_remote(delivery.root)
+        directory.chmod(0o700)
+    key.chmod(0o644)
+    with pytest.raises(ValueError, match='private'):
+        recover_remote(delivery.root)
+    key.chmod(0o600)
+    other = key.rename(key.with_suffix('.old'))
+    with pytest.raises(FileNotFoundError):
+        recover_remote(delivery.root)
+    key.symlink_to(other)
+    with pytest.raises(OSError):
+        recover_remote(delivery.root)
+    key.unlink()
+    key.hardlink_to(other)
+    with pytest.raises(ValueError, match='private'):
+        recover_remote(delivery.root)
+    key.unlink()
+    key.touch(mode=0o600)
+    for data in (b'', original, os.urandom(32), original * 2):
+        key.write_bytes(data)
+        with pytest.raises(ValueError):
+            recover_remote(delivery.root)
+        with pytest.raises(ValueError):
+            remote.open('reconcile')
+    assert remote.state.read_bytes() == pending
 
 
 def test_pending_before_send_requires_explicit_readback(published, monkeypatch):
@@ -291,18 +350,18 @@ def test_recovery_rechecks_live_grants_and_both_repository_identities(published,
     monkeypatch.setattr(Remote, '_push', lambda *_: pytest.fail('second push'))
     client = delivery.client('publisher')
     authorize = client._authorize
-    monkeypatch.setattr(delivery, 'client', lambda _: client)
+    monkeypatch.setattr(_AtlasHost, 'client', lambda self, actor: client)
     for denied in [('publisher', 'publish'), ('bea', 'review'), ('integrator', 'integrate'), ('check', 'check')]:
-        client._authorize = lambda actor, action: (actor, action) != denied and authorize(actor, action)
+        client._authorize = lambda actor, action, denied=denied: (actor, action) != denied and authorize(actor, action)
         with pytest.raises(PermissionError):
-            Remote(delivery)
+            recover_remote(delivery.root)
     client._authorize = authorize
     for repo in [remote._receiver(), _Bare(delivery.directory)]:
         original = repo.path.rename(repo.path.with_suffix('.original'))
         copytree(original, repo.path)
         (repo.path / 'orchard-v1').write_text(repo._identity())
         with pytest.raises(ValueError, match='repository binding'):
-            Remote(delivery)
+            recover_remote(delivery.root)
         repo.path.rename(repo.path.with_suffix('.copy'))
         original.rename(repo.path)
     assert remote.state.read_bytes() == pending

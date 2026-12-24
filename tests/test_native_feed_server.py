@@ -6,6 +6,7 @@ import sys
 import time
 from contextlib import ExitStack, closing, contextmanager
 from select import select
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
@@ -93,6 +94,56 @@ def test_termination_and_collision(project, tmp_path):
             server.serve(tmp_path, feed)
         assert feed.path.is_socket()
     assert process.returncode == 0 and not feed.path.exists()
+
+
+def test_racing_projection_retries_without_sending_cached_frame(project, tmp_path, monkeypatch):
+    store, feed = project
+    stop = Event()
+    original = server.studio_feed._graph
+    calls = []
+    polls = []
+
+    def graph(*args):
+        calls.append(1)
+        if len(calls) == 2:
+            store.finish_attempt('private-intent', 'private-try', 'failed')
+            raise ValueError('project is unavailable or snapshot is stale')
+        return original(*args)
+
+    with socket.socket(socket.AF_UNIX) as peer:
+        peer.settimeout(1)
+
+        def advance(interval):
+            polls.append(interval)
+            if len(polls) == 1:
+                with feed.endpoint() as (fd, _):
+                    peer.connect(f'/proc/self/fd/{fd}')
+            elif len(polls) == 2:
+                assert not select([peer], [], [], 0)[0]
+            elif len(polls) == 3:
+                data = peer.recv(65536)
+                assert b'"revision":2' in data and b'"state":"idle"' in data
+            else:
+                assert not select([peer], [], [], 0)[0]
+                stop.set()
+
+        monkeypatch.setattr(server.studio_feed, '_graph', graph)
+        monkeypatch.setattr(server, 'monotonic', lambda: 10)
+        monkeypatch.setattr(stop, 'wait', advance)
+        server.serve(tmp_path, feed, stop=stop)
+    assert len(calls) == 3
+
+
+def test_stable_projection_failure_stops(project, tmp_path, monkeypatch):
+    _, feed = project
+
+    def fail(*args):
+        raise ValueError('unavailable')
+
+    monkeypatch.setattr(server.studio_feed, '_graph', fail)
+    with pytest.raises(ValueError, match='unavailable'):
+        server.serve(tmp_path, feed)
+    assert not feed.path.exists()
 
 
 @pytest.mark.skipif(os.getenv('OZAGIA_NATIVE_TEST') != '1', reason='requires Qt')

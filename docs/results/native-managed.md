@@ -59,5 +59,42 @@ policy location and operator UID in process. It exercises the real parser,
 Ed25519 verification, installed-file comparison and floor replacement, with
 synthetic ELF headers, a fixture license digest, a stub probe and a UI callback.
 It checks unsafe ownership, modes, links, overrides, downgrade, invalid signature
-and changed runtime bytes. No system policy, installed command or Qt session
-was exercised.
+and changed runtime bytes. The unit tests stop before installed command and Qt startup.
+
+## Cycle 17 P — installed managed startup (2026-12-24)
+
+Passed on Linux x86-64 with CPython 3.14.8. Run from the checkout as a regular user:
+
+```sh
+TMPDIR=/tmp/opencode .venv/bin/python scripts/native_managed_drill.py --sdk ../ozma-sdk-coherence
+```
+
+The drill requires offline uv and native build dependencies, cryptography in
+the invoking environment, a merged `/usr` Linux layout, unprivileged user,
+mount and network namespaces, subordinate UID/GID ranges with mapping helpers,
+`unshare --map-auto`, `setpriv`, Xvfb, xauth, xwininfo and xprop. It fails if
+these are unavailable. The run used a temporary virtual environment and a
+private chroot with its own `/etc/ozagia` on tmpfs. The installed command read
+the fixed policy path unchanged. Namespace UID 0 owned policy and runtime;
+UID 1000 ran the launcher and owned the private floor. No host policy or
+system installation was changed.
+
+- The drill signed `ozagia-0.1.5.dev0-py3-none-any.whl` with a disposable
+  Ed25519 key, rejected altered wheel bytes and verified the wheel before
+  installation. Observed SHA-256: `84ca5c4ee0368287578499c80be3411a59604500691d0f505eefed5edab79e9a`.
+  This check belongs to the drill. The launcher verifies the runtime only.
+- A separate disposable key signed versions 1 and 2 of the same real native
+  build. The installed helper unpacked and probed both. The workspace accepted
+  version 1 in JSON mode, then advanced the floor to 2 during graphical startup.
+  X11 reported a viewable window owned by the launcher PID titled
+  `Demo · Settings · repository rehearsal`. The harness then terminated the app.
+- UID 1000 could not open policy, host library or public key for writing.
+  Changing policy or host ownership to UID 1000 failed policy validation.
+  Flipping a signature byte, flipping a host byte and reselecting signed version
+  1 each failed verification. Every denial exited 2 with empty stdout and
+  preserved the exact version-2 floor. Restoring version 2 returned eight menu rows.
+
+The run reused host system libraries and devices through namespace mounts.
+This checks startup and denial behavior for trusted test inputs. Production
+key provisioning, workstation lockdown, resistance to a workspace UID resetting
+its own floor, and interactive Qt use remain outside this drill.

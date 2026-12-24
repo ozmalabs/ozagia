@@ -37,6 +37,12 @@ Each node starts from the [eleventh run](../results/native-workspace-eleventh.md
 
 [Sixteenth integration results](../results/native-workspace-sixteenth.md) cover the real project journal producer (S), a machine-policy launcher (P), replacement Git clients after interrupted publication (M), reviewed local model questions (L), and worker process death and restoration (W). Firefox and Chromium completed the same scripted comparison trace. Independent host deployments, production identities, operational budgets, worker compatibility outside the sandbox and human trials are still required.
 
+## Cycle 17 · conversations and recovery
+
+[Seventeenth integration results](../results/native-workspace-seventeenth.md) cover scoped reauthentication (F), isolated signed Qt startup (P), sustained multi-reader delivery (S), local CI, host recovery and signed release evidence (M), persistent chat and residency controls (L), and the [paired trial kit](../results/native-trial-kit.md) (H). These are local checks. The release requirements below remain open.
+
+The [worker host test](../results/native-session-host.md) also exercises application replacement and fresh permission to resume an unchanged sandbox checkpoint (W).
+
 ## Subsequent waves · open
 
 | Node | Requires | Owner and evidence to close |

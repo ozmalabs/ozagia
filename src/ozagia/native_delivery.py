@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
-from hashlib import sha256
 from pathlib import Path
 from shutil import which
 import os
@@ -15,7 +14,8 @@ from .native_code import _Controller as Explorer, index_texts
 from .native_forge import Client, initialize
 from .native_forge_publication import Publication, provision
 from .native_delivery_remote import Remote
-from .native_release import Releases
+from .native_delivery_check import HEAD, TEST, run_check, verify_candidate
+from .native_release import Attestations, Releases
 from .native_inference import demo_view as route
 from .native_projects import local_controller as planning
 from .native_sessions import _Navigation
@@ -32,16 +32,33 @@ SESSION = 'a' * 32
 TASK = 'atlas:parser:identifier-rule'
 FILE = 'file:parser.py'
 BASE = b'def identifier(text):\n    return text.isalpha()\n'
-HEAD = b'def identifier(text):\n    return bool(text) and text[0].isalpha() and text.isalnum()\n'
-TEST = b'from parser import identifier\n\ndef test_name():\n    assert identifier("a1")\n'
 
 
-class Delivery:
+class _AtlasHost:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.directory = self.root / 'forge'
+        self.expected = None
+        self.publication = None
+
+    def client(self, actor):
+        grants = {'ada': ('read', 'propose'), 'check': ('read', 'check'), 'bea': ('read', 'review', 'comment'),
+                  'cy': ('read', 'review', 'comment'), 'integrator': ('read', 'integrate'),
+                  'publisher': ('read', 'publish', 'release')}
+        return Client(self.directory, actor, authorize=lambda who, op: op in grants.get(who, ()))
+
+
+def recover_remote(root):
+    """Reopen only the disposable Atlas remote controller after host loss."""
+    return Remote(_AtlasHost(root))
+
+
+class Delivery(_AtlasHost):
     """Host supplies scoped IDs. Never infer links from filenames or service messages."""
 
     def __init__(self, stack):
         self.stack = stack
-        self.root = Path(stack.enter_context(TemporaryDirectory(prefix='atlas-delivery-')))
+        super().__init__(stack.enter_context(TemporaryDirectory(prefix='atlas-delivery-')))
         self.bridge = start_fixture(stack, [(SESSION, 'Investigate identifier rules for issue 42')])
         self.bridge.server.closed = False
         add_project(self.root, 'atlas', 'Atlas', self.bridge.owner_root)
@@ -58,9 +75,7 @@ class Delivery:
                 batch.put(FILE, BASE, metadata=dict(path='parser.py', git_mode='100644'))
                 batch.put('file:test_parser.py', TEST, metadata=dict(path='test_parser.py', git_mode='100644'))
             self.base = pack.head
-        self.directory = self.root / 'forge'
         initialize(self.directory, source, expected=self.base, reviewers=['bea', 'cy'])
-        self.publication = None
         self.expected = provision(self.client('publisher')) if which('git', path=os.defpath) else None
         if self.expected:
             self.remote = Remote(self, source)
@@ -69,27 +84,14 @@ class Delivery:
                                issue=TASK, session=SESSION, description='Manual candidate, independent of the session.')
         self.change = author.view()['items'][0]['id']
         self.head = author.view()['items'][0]['value']['desired']['generation']
-        self.client('check').check(point, passed=True, evidence='fixture-content:' + self._verify())
+        self.candidate = self.directory / (self.change + '.ozma')
+        evidence = run_check(self.candidate, self.head)
+        self.check = self.client('check').check(point, passed=True, evidence=evidence)
         self.link = dict(work_id='identifier-rule', revision=self.revision, session=SESSION, issue=TASK,
                          change=self.change, base=self.base, generation=self.head)
         self.store.append_event('parser', 'delivery.linked', self.link, expected_revision_hash=self.revision)
         self.child = self.focus = self.child_stack = self.diff_parent = None
         self.page = 'overview'
-
-    def client(self, actor):
-        grants = {'ada': ('read', 'propose'), 'check': ('read', 'check'), 'bea': ('read', 'review', 'comment'),
-                  'cy': ('read', 'review', 'comment'), 'integrator': ('read', 'integrate'),
-                  'publisher': ('read', 'publish', 'release')}
-        return Client(self.directory, actor, authorize=lambda who, op: op in grants.get(who, ()))
-
-    def _verify(self):
-        with Package.open(self.directory / (self.change + '.ozma')) as pack:
-            pack.verify(expected=self.head)
-            candidate = Browser.pin(pack, self.head)
-            if (candidate.view(FILE)['text'].encode() != HEAD or
-                    candidate.view('file:test_parser.py')['text'].encode() != TEST):
-                raise ValueError('delivery content mismatch')
-            return sha256(HEAD).hexdigest()
 
     def _read(self):
         state = self.store.read_snapshot()
@@ -107,8 +109,12 @@ class Delivery:
         if (item['id'] != self.change or desired['issue'] != TASK or desired['session'] != SESSION
                 or desired['base'] != self.base or desired['generation'] != self.head):
             raise ValueError('unbound review')
-        self._verify()
-        return work, item, forge['receipts'].get(self.change)
+        verify_candidate(self.candidate, self.head)
+        receipt = forge['receipts'].get(self.change)
+        if (forge['checks'].get(self.change) != self.check or self.check['generation'] != self.head
+                or (receipt and receipt['check'] != self.check['point'])):
+            raise ValueError('stale Atlas CI check')
+        return work, item, receipt
 
     def view(self):
         work, item, receipt = self._read()
@@ -136,7 +142,8 @@ class Delivery:
                 row('session', 'Inspect linked session', 'Recorded investigation · no new dispatch'),
                 row('route', 'Simulate a question', 'Shadow routing only. No historical inference attributed.'),
                 row('code', 'Explore parser impact', 'Candidate parser.py → test_parser.py · syntactic references'),
-                row('diff', 'Review source diff', f'{self.base[:12]} → {self.head[:12]} · content checked, tests not run')]
+                 row('diff', 'Review source diff', f'{self.base[:12]} → {self.head[:12]} · Local CI: PASS test_parser.py::test_name\n'
+                     f"Check: {self.check['point']}\n{self.check['evidence']}")]
         for actor, title in [('bea', 'Review as Bea'), ('cy', 'Review as Cy'), ('integrator', 'Inspect integration')]:
             rows.append(row(actor, title, f"{item['status']} · {len(item['votes'])}/2 votes · temporary identity"))
         if receipt:
@@ -149,6 +156,12 @@ class Delivery:
         return dict(title='Atlas · Issue 42 · Linked delivery', rows=rows, show_details=True, focus=self.focus)
 
     def _decorate(self, page):
+        if self.focus == 'publication' and page:
+            def detail(text):
+                return text.replace('Synthetic check:', 'Local CI · PASS test_parser.py::test_name:')
+
+            return dict(page, rows=[dict(r, detail=detail(r['detail'])) for r in page['rows']],
+                        reviews={k: detail(v) for k, v in page['reviews'].items()})
         if self.focus == 'diff' and page.get('layout') == 'diff' and not self.diff_parent:
             return dict(page, rows=[*page['rows'], row('impact', 'Trace identifier to its test',
                                                         'Open candidate graph · Back returns to this diff')])
@@ -207,7 +220,9 @@ class Delivery:
             self.child = local_controller(self.child_stack, self.directory / (self.change + '.ozma'),
                                           at=self.head, base=self.base)
         elif key == 'releases':
-            self.child = Releases(self.client('publisher'), self.publication.result)
+            if not hasattr(self, 'attestations'):
+                self.attestations = Attestations()
+            self.child = Releases(self.client('publisher'), self.publication.result, attestations=self.attestations)
         elif key == 'remote':
             self.child = self.remote
         elif key == 'publication':

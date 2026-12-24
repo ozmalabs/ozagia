@@ -28,6 +28,9 @@ def check(repo, sdk, tmp):
         raise RuntimeError('missing delivery CLI')
     if '--ask' not in run(bin_dir / 'ozagia-local-read', '--help', capture=True):
         raise RuntimeError('missing local evaluation CLI')
+    for tool in ('ozagia-chat', 'ozagia-local-models'):
+        if '--live' not in run(bin_dir / tool, '--help', capture=True):
+            raise RuntimeError('missing live local command')
     if '--socket' not in run(bin_dir / 'ozagia-worker-feed', '--help', capture=True):
         raise RuntimeError('missing worker feed CLI')
     if 'native-runtime.toml' not in run(bin_dir / 'ozagia-managed-workspace', '--help', capture=True):

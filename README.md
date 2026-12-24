@@ -27,6 +27,12 @@ use `ozagia-local-read --live --qt` with `OZAGIA_EVAL_LIVE=1`. Add `--ask` to
 choose an installed model and submit one disposable question. Code timelines
 can [observe a trusted Unix socket](docs/results/native-feed.md) from the
 [project worker feed](docs/results/native-feed-server.md).
+
+For a [persistent local conversation](docs/results/native-chat-owner.md), run
+`OZAGIA_EVAL_LIVE=1 ozagia-chat --live --model gemma3:4b --state-dir "$HOME/.ozagia-example-chat"`.
+Messages are saved in plaintext in a private directory. The separate
+[model controls](docs/results/native-models.md) use
+`OZAGIA_EVAL_LIVE=1 ozagia-local-models --live --qt` to review a load or unload.
 See [signed runtime startup](docs/results/native-runtime.md) for optional
 verification before Qt loads, and [local notification delivery](docs/results/native-notify.md)
 to receive redacted project events independently of the workspace.

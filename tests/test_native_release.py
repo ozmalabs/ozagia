@@ -6,7 +6,31 @@ import pytest
 from ozagia.native_forge import Client
 from ozagia.native_forge_publication import _grants, rehearsal
 from ozagia.native_publication import _Bare
-from ozagia.native_release import release
+from ozagia.native_release import Attestations, Releases, release
+
+
+def test_attestation_is_bound_to_exact_evidence(lab):
+    client, publication, repo, revoked = lab
+    keys = Attestations()
+    ui = Releases(client, publication, attestations=keys)
+    ui.submit('v1.2.3')
+    assert 'sign' in ui.open('publish-tag')['reviews']
+    before = repo.git('show-ref')
+    revoked.add('bea')
+    with pytest.raises(PermissionError):
+        ui.open('sign')
+    assert keys.signatures == {}
+    revoked.clear()
+    assert 'Verified release attestation' in str(ui.open('sign'))
+    info = release(client, publication, 'v1.2.3')
+    assert keys.verify(info)
+    for field in ('tag', 'check', 'pack_sha256', 'commit', 'reviewers'):
+        with pytest.raises(ValueError, match='mismatch'):
+            keys.verify(dict(info, **{field: 'changed'}))
+    keys.signatures['v1.2.3'] = bytes(64)
+    with pytest.raises(ValueError, match='mismatch'):
+        ui.view()
+    assert repo.git('show-ref') == before
 
 
 @pytest.fixture

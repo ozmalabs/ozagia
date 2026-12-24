@@ -9,6 +9,33 @@ from .native_forge_publication import _authorize, _publication
 from .native_publication import MAIN
 
 
+class Attestations:
+    """Ephemeral publisher key for this disposable workspace only."""
+
+    def __init__(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        self._key = Ed25519PrivateKey.generate()
+        self.public = self._key.public_key()
+        self.fingerprint = sha256(self.public.public_bytes_raw()).hexdigest()
+        self.signatures = {}
+
+    def verify(self, info, *, sign=False):
+        from cryptography.exceptions import InvalidSignature
+        if not info['released']:
+            raise ValueError('unpublished release')
+        message = b'ozagia.fixture.release/1\0' + json.dumps(info, sort_keys=True, separators=(',', ':')).encode()
+        version = info['version']
+        if sign and version not in self.signatures:
+            self.signatures[version] = self._key.sign(message)
+        if version not in self.signatures:
+            return False
+        try:
+            self.public.verify(self.signatures[version], message)
+        except InvalidSignature:
+            raise ValueError('release attestation mismatch') from None
+        return True
+
+
 def _published(store, publication):
     repo, item, result, current = _publication(
         store, publication["integration"]["point"], publication["base"]
@@ -92,8 +119,9 @@ def release(client, publication, version, *, confirm=None):
 
 
 class Releases:
-    def __init__(self, client, publication):
+    def __init__(self, client, publication, *, attestations=None):
         self.client, self.publication = client, publication
+        self.attestations = attestations
         self.version = self.preview = None
 
     def view(self):
@@ -109,10 +137,19 @@ class Releases:
                 f"Tag: {info['tag']}\nNo build, upload or task completion."
             )
             if info["released"]:
+                rows = [dict(id='return', label='Return to releases', detail=detail)]
+                reviews = {}
+                if self.attestations:
+                    proof = f'Ed25519 · temporary key SHA-256: {self.attestations.fingerprint}\n{detail}'
+                    if self.attestations.verify(info):
+                        rows.append(dict(id='proof', label='Verified release attestation', detail=proof))
+                    else:
+                        rows.append(dict(id='sign', label='Sign release evidence', detail=proof))
+                        reviews['sign'] = 'Sign the verified release record with this disposable key. No Git ref changes.'
                 return dict(
                     title="Verified release · " + self.version,
                     show_details=True,
-                    rows=[dict(id="return", label="Return to releases", detail=detail)],
+                    rows=rows, reviews=reviews,
                 )
             return dict(
                 title="Release preview",
@@ -156,7 +193,16 @@ class Releases:
         return self.view()
 
     def open(self, key):
-        if key == "publish-tag" and self.version and self.preview:
+        if key in ('sign', 'proof') and self.version and self.preview and self.attestations:
+            with self.client._session('release') as store:
+                repo, item, record, body, tag = _prepare(store, self.publication, self.version)
+                if (tag != self.preview or _tags(repo).get('refs/tags/' + self.version) != tag
+                        or repo.git('cat-file', 'tag', tag) != body.decode().strip()):
+                    raise ValueError('release changed')
+                _authorize(store, item, self.publication['integration'])
+                self.client.require('release')
+                self.attestations.verify(dict(record, tag=tag, released=True), sign=key == 'sign')
+        elif key == "publish-tag" and self.version and self.preview:
             release(self.client, self.publication, self.version, confirm=self.preview)
         elif key == "return":
             self.version = self.preview = None

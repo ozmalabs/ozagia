@@ -10,10 +10,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from select import select
 from threading import Event
+from time import monotonic
 
 from . import studio_feed
+from .core.outcomes import OutcomeStore
+from .core.outcomes.store import _file_key
 from .native_code_capture import read_activity
-from .native_feed import MAX_LINE, MAX_SAMPLES, Feed, _CREDENTIALS
+from .native_feed import _CREDENTIALS, MAX_LINE, MAX_SAMPLES, Feed
 
 MAX_READERS = 8
 
@@ -89,6 +92,9 @@ def serve(owner, feed: Feed, *, interval=0.2, stop=None):
         raise ValueError('expected an interval between 0.1 and 10 seconds')
     root = Path(owner).expanduser().resolve(strict=True)
     registration = studio_feed._registration(root, feed.project)
+    journal = OutcomeStore(registration.root, state_dir=registration.state_dir).journal
+    projected_key = None
+    refresh = 0
     generation = secrets.randbelow(2**53 - 1) + 1
     stop = Event() if stop is None else stop
     previous = None
@@ -98,18 +104,36 @@ def serve(owner, feed: Feed, *, interval=0.2, stop=None):
         try:
             while not stop.is_set():
                 _accept(listener, readers)
-                graph = studio_feed._graph(root, feed.project, registration)
-                if graph != previous:
-                    revision += 1
-                    line = _snapshot(feed.project, generation, revision, graph)
-                    previous = graph
+                if studio_feed._registration(root, feed.project) != registration:
+                    raise ValueError('project registration changed')
+                # Reuse the owner's cache identity only for quiet polls. Always
+                # project for new subscribers and periodically recheck in full.
+                key = _file_key(journal)
+                ready = True
+                if key != projected_key or monotonic() >= refresh or 0 in readers.values():
+                    try:
+                        graph = studio_feed._graph(root, feed.project, registration)
+                    except ValueError:
+                        # A concurrent append can invalidate the multi-read owner
+                        # projection. Never send cached data on an inconclusive poll.
+                        if _file_key(journal) == key:
+                            raise
+                        ready = False
+                        refresh = 0
+                    else:
+                        if graph != previous:
+                            revision += 1
+                            line = _snapshot(feed.project, generation, revision, graph)
+                            previous = graph
+                        projected_key = key
+                        refresh = monotonic() + 1
                 with feed.endpoint() as (_, current):
                     if not os.path.samestat(bound, current) or current.st_mode & 0o777 != 0o600:
                         raise PermissionError('socket replaced or access changed')
                     if studio_feed._registration(root, feed.project) != registration:
                         raise ValueError('project registration changed')
                     for peer, last in list(readers.items()):
-                        if last != revision and not stop.is_set():
+                        if ready and last != revision and not stop.is_set():
                             try:
                                 peer.sendall(line)
                                 readers[peer] = revision

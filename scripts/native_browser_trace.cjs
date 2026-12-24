@@ -325,7 +325,10 @@ async function run() {
         await select('Submit draft'); await select('Create local tag v1.2.3');
         await audit(); await select('Confirm · Create local tag v1.2.3');
         assert(state.view.title.includes('Verified release'));
+        await select('Sign release evidence'); await audit(); await select('Confirm · Sign release evidence');
+        assert(state.view.rows.some(r => r.label === 'Verified release attestation'));
         await select('Return to releases'); await select('v1.2.3');
+        assert(state.view.rows.some(r => r.label === 'Verified release attestation'));
         assert(state.view.rows[0].detail.includes('Pack SHA-256:'));
         await select('Back'); await select('Back');
       }

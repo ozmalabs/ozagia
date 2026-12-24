@@ -14,24 +14,56 @@ from .native_forge_publication import _authorize, _publication, _seed
 from .native_publication import MAIN, StalePublication, _Bare
 
 
+def _private_directory(path):
+    info = path.lstat()
+    if (path.resolve() != path or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700):
+        raise ValueError('invalid private workspace directory')
+    return info.st_dev, info.st_ino
+
+
+def _private_file(path, limit):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > limit):
+            raise ValueError('invalid private recovery file')
+        return info, stream.read(limit + 1)
+
+
+def _sync(directory):
+    fd = os.open(directory, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class Remote:
     def __init__(self, delivery, source=None):
         self.delivery = delivery
         self.base = delivery.expected
-        self.root = delivery.root.resolve() / 'receiver'
+        self.workspace = delivery.root.absolute()
+        _private_directory(self.workspace)
+        self.root = self.workspace / 'receiver'
+        self.secret = self.workspace / 'remote-key-v1'
         self.state = self.root / 'publication-v1'
         self._drop = False
+        self._binding = None
         with delivery.client('publisher')._session('publish') as store:
-            if source is None or hasattr(delivery, '_remote_key'):
+            if source is None or store.items or os.path.lexists(self.root) or os.path.lexists(self.secret):
                 self._inspect(store)
                 return
             self.root.mkdir(mode=0o700)
+            with os.fdopen(os.open(self.secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as key:
+                key.write(secrets.token_bytes(32))
+                key.flush()
+                os.fsync(key.fileno())
+            _sync(self.workspace)
             receiver = _Bare(self.root, create=True)
             if _seed(receiver, source, store.base, store.package) != self.base:
                 raise ValueError('remote seed mismatch')
             receiver.advance('0' * len(self.base), self.base)
-            # The workspace host retains the seal key across client replacements.
-            delivery._remote_key = secrets.token_bytes(32)
             self.identities = self._identities(store)
             self._save('ready', None)
 
@@ -42,11 +74,25 @@ class Remote:
     def _identities(self, store):
         return [self._identity(_Bare(root)) for root in (store.root, self.root)]
 
+    def _key_binding(self):
+        directories = [_private_directory(p) for p in (self.workspace, self.workspace / 'forge', self.root)]
+        info, key = _private_file(self.secret, 32)
+        if len(key) != 32:
+            raise ValueError('invalid recovery key')
+        # A byte-for-byte copy or an in-place rewrite is not the provisioned key.
+        binding = [str(self.workspace), directories, info.st_dev, info.st_ino, info.st_ctime_ns]
+        return json.dumps(binding).encode(), key
+
     def _seal(self, info, body):
         # Bind to the atomic replacement too: overwriting a later record with
         # the bytes of an older, correctly authenticated phase must fail.
         prefix = f'{info.st_dev}:{info.st_ino}:'.encode()
-        return hmac.digest(self.delivery._remote_key, prefix + body, 'sha256').hex().encode()
+        binding, key = self._key_binding()
+        if self._binding is None:
+            self._binding = binding
+        elif self._binding != binding:
+            raise ValueError('changed recovery key')
+        return hmac.digest(key, binding + prefix + body, 'sha256').hex().encode()
 
     def _save(self, phase, result):
         record = dict(version=1, phase=phase, repositories=self.identities, base=self.base,
@@ -58,11 +104,7 @@ class Remote:
             tmp.flush()
             os.fsync(tmp.fileno())
         os.replace(tmp.name, self.state)
-        directory = os.open(self.root, os.O_DIRECTORY | os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        _sync(self.root)
         self._status(phase, result)
 
     def _status(self, phase, result):
@@ -70,17 +112,16 @@ class Remote:
         self.verified = result['commit'] if phase == 'verified' else None
 
     def _load(self, store):
-        if self.root.resolve() != self.root or self.delivery.expected != self.base:
+        if self.delivery.expected != self.base:
             raise ValueError('changed remote binding')
-        with os.fdopen(os.open(self.state, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
-            info = os.fstat(stream.fileno())
-            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid()
-                    or info.st_mode & 0o077 or info.st_size > 65536):
-                raise ValueError('invalid remote state file')
-            seal, _, body = stream.read(65537).partition(b'\n')
+        _private_directory(self.root)
+        info, data = _private_file(self.state, 65536)
+        seal, _, body = data.partition(b'\n')
         if not hmac.compare_digest(seal, self._seal(info, body)):
             raise ValueError('invalid remote state seal')
         record = json.loads(body)
+        if self.base is None:
+            self.base = self.delivery.expected = record['base']
         self.identities = record['repositories']
         if (record['version'] != 1 or record['base'] != self.base
                 or self.identities != self._identities(store)):
@@ -124,9 +165,13 @@ class Remote:
         record = self._load(store)
         published = getattr(getattr(self.delivery, 'publication', None), 'result', None)
         pinned = record['publication']
-        if not pinned and not published:
+        if pinned or published:
+            point = (pinned or published)['integration']['point']
+        elif record['phase'] == 'ready' and len(store.receipts) == 1:
+            point = next(iter(store.receipts.values()))['point']
+        else:
             raise ValueError('missing local publication')
-        sender, item, result, current = _publication(store, (pinned or published)['integration']['point'], self.base)
+        sender, item, result, current = _publication(store, point, self.base)
         commit = result['commit']
         if (self._identity(sender) != self.identities[0] or current != commit
                 or (published is not None and result != published) or (pinned and result != pinned)):
