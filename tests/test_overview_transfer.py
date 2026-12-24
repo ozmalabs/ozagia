@@ -1,9 +1,46 @@
 import subprocess
+import json
+from hashlib import sha256
 import time
 
 import pytest
 
 from ozagia.integrations.ozma import overview_transfer as transfer
+
+
+@pytest.mark.parametrize('fault', ['none','inventory','tree','head','base','passed','merge','ledger','absent'])
+def test_transfer_readback(tmp_path,monkeypatch,fault):
+    proof = dict(base='source',revision='repair',tree='tree',inventory='tests',tests=4,
+                 status='matched',report_sha256='a'*64,report_file='a'*64+'-tests.json')
+    key = transfer.digest(['source','repair','tree'])
+    saved = dict(scope=key,revision='repair',tree='tree',ledger='original',reused=False)
+    raw = json.dumps(dict(ozagia=dict(base='parent'),overview_integration=proof,overview_transfer=saved)).encode()
+    report = tmp_path/'report'
+    report.write_bytes(raw)
+    local = dict(base='parent',head='repair',tree='tree',inventory='tests',passed=4,merge='merged',status='matched')
+    merged = dict(integration='matched',passed=True,merge='merged',revision='repair',tree='tree',
+                  capture_digest='capture',local_tests=local)
+    if fault in local:
+        local[fault]='other'
+    calls=[]
+    def replay(*args,replay_only):
+        assert replay_only
+        calls.append(True)
+        return dict(saved,reused=True,ledger='changed' if fault=='ledger' else 'original')
+    if fault=='absent':
+        monkeypatch.setattr(transfer.overview_integration,'verify',lambda *a,**kw: proof)
+    else:
+        monkeypatch.setattr(transfer,'transfer',replay)
+    root = tmp_path/'ozagia'
+    root.mkdir()
+    args = (root,tmp_path,report,sha256(raw).hexdigest(),tmp_path,lambda:None,merged)
+    if fault=='none':
+        assert transfer.reconcile(*args)['status']=='matched'
+    else:
+        with pytest.raises(PermissionError):
+            transfer.reconcile(*args)
+    assert bool(calls)==(fault in ('none','ledger'))
+    assert not (tmp_path/('transfer-'+key)).exists()
 
 
 def test_exclusive_private_ref_transfer(tmp_path):

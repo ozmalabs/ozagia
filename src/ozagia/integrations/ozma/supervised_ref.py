@@ -37,6 +37,7 @@ def observe(
     route_manifest=None,
     native_fixtures=None,
     merge_notice=None,
+    overview_evidence=None,
     retain_capture=False,
 ):
     require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
@@ -277,6 +278,14 @@ def observe(
                     )
                 checkpoint()
                 result = dict(result, local_tests=check)
+                if overview_evidence is not None:
+                    from . import overview_transfer
+                    try:
+                        receipt = overview_transfer.reconcile(*overview_evidence, controls, checkpoint, result)
+                    except (OSError, ValueError, KeyError, TypeError, RuntimeError, subprocess.SubprocessError) as exc:
+                        receipt = dict(status='held', reason=type(exc).__name__, acceptance=None, live_handover=False)
+                    checkpoint()
+                    result = dict(result, overview_transfer=receipt)
             if dependents is not None:
                 from . import merge_dependents
 
@@ -335,6 +344,8 @@ if __name__ == "__main__":
     parser.add_argument("--follow", action="store_true")
     parser.add_argument('--retain-capture', action='store_true', help='resume --follow from a retained passing capture after restart')
     parser.add_argument('--merge-notice', help='import a verified merge on a local PR closed event')
+    parser.add_argument('--overview-evidence', nargs=4, metavar=('SOURCE','FOLDER','REPORT','SHA256'),
+                        help='compare an existing local transfer with the verified integration')
     parser.add_argument(
         "--wait-capacity",
         action="store_true",
@@ -415,6 +426,8 @@ if __name__ == "__main__":
         parser.error("--sdk-integration requires --prepare-storage")
     if args.prepare_storage and not args.dependent_sdk:
         parser.error("--prepare-storage requires --dependent-sdk")
+    if args.overview_evidence and not args.verify_tests:
+        parser.error('--overview-evidence requires --verify-tests')
     if args.dependent_sdk and not args.verify_tests:
         parser.error("--dependent-sdk requires --verify-tests")
     if (args.dependent_media or args.dependent_ozmaos) and not args.dependent_sdk:
@@ -437,6 +450,7 @@ if __name__ == "__main__":
         route_manifest=args.route_manifest,
         native_fixtures=args.native_fixtures,
         merge_notice=args.merge_notice,
+        overview_evidence=args.overview_evidence,
         retain_capture=args.retain_capture,
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,
@@ -456,4 +470,6 @@ if __name__ == "__main__":
     )
     if passed and args.dependent_sdk:
         passed = result["dependents"]["status"] == "passed"
+    if passed and args.overview_evidence:
+        passed = result['overview_transfer']['status']=='matched'
     raise SystemExit(0 if passed else 2)

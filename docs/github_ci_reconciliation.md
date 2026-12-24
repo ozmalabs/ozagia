@@ -220,6 +220,15 @@ ozagia.integrations.ozma.overview_transfer --transfer ROOT BUNDLE_DIR REPORT
 SHA256 CONTROLS LOCK`. The original checkout must still be clean at the
 rehearsed base. The report must include the matching private integration.
 
+Supply `--overview-evidence SOURCE FOLDER REPORT SHA256` alongside
+`--verify-tests` on the merge observer to compare the transfer with the
+actual integration. Preserve a clean checkout at the pre-repair source and
+pin the listener report containing `overview_transfer`. The observer checks
+the merged inventory, original repair, branch head, tree, lease history and
+private reflog. A missing transfer stays held; reconciliation cannot start
+one. Unrelated dependent results remain visible. A supplied offline B4
+manifest is used by the listener only when B4 was the sole skipped test.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one
