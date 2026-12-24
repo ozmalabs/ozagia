@@ -179,7 +179,8 @@ def wait_review(directory, candidate, guard, *, watch=(), timeout=3600):
     def current():
         guard()
         require(time.monotonic()<deadline and directory.resolve(strict=True)==directory and directory.is_dir())
-        require(os.path.samestat(directory.lstat(),info) and info.st_uid==os.geteuid() and not directory.stat().st_mode&0o077)
+        now=directory.lstat()
+        require(os.path.samestat(now,info) and now.st_uid==os.geteuid() and not now.st_mode&0o077)
         require(not any(os.path.lexists(directory/n) for n in ('STOP','PAUSE')))
 
     current()
@@ -240,15 +241,25 @@ def run(args):
     key=os.environ.pop('OZAGIA_LOCAL_REVIEW_KEY',None)
     def follow(summary,pin,guard):
         from .sdk_premerge import capacity_slot
+        from ozagia.core.consumer_intake import stamp
         args.completed_pin=pin
+        locked={}
         def check():
             guard()
-            require(directory.resolve(strict=True)==directory and os.path.samestat(directory.lstat(),identity)
-                    and not directory.stat().st_mode&0o077)
+            now=directory.lstat()
+            require(directory.resolve(strict=True)==directory and os.path.samestat(now,identity)
+                    and now.st_uid==os.geteuid() and not now.st_mode&0o077)
+            require(all(stamp(path)==prior for path,prior in locked.items()))
             require(not any(os.path.lexists(d/n) for d in (directory,controls.parent,root/'.ozagia') for n in ('STOP','PAUSE')))
         check()
         print(json.dumps(dict(summary,completed_pin=pin),sort_keys=True),flush=True)
         args.reconcile_sdk=wait_review(directory,summary['candidate'],check,watch=(controls,controls.parent,root,root/'.ozagia',folder))
+        plan,review_pin=args.reconcile_sdk
+        receipt=directory/(summary['candidate']+'.review.json')
+        locked.update({p:stamp(p) for p in (plan,receipt)})
+        require(parse(load(receipt))==dict(candidate=summary['candidate'],pin=review_pin))
+        require(overview_transfer.digest(parse(load(plan)))==review_pin)
+        check()
         lock=Path(args.lock).absolute()
         with capacity_slot(lock,folder,controls,True) as info:
             check()
