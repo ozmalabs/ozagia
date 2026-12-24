@@ -162,6 +162,17 @@ checks the private candidate again and retries only the hosted comparison
 once. Other holds remain in the final result. A wrong plan pin does not
 trigger this wait. STOP or PAUSE interrupts the wait.
 
+For a trusted self-check with a verified `--overview-bundle`, use
+`python -IB -m ozagia.integrations.ozma.overview_integration ROOT REPORT
+SHA256 BUNDLE_DIR LOCK CONTROLS`. Supply the original source checkout,
+the complete SDK listener JSON result and its independently checked byte
+digest. The command verifies the sole changed path, repaired bytes, parent,
+tree and rollback evidence. It runs the integration range in a disposable
+clone and requires the same passing inventory with no skips. The resulting
+report is retained in the private bundle directory. Use `--replay REPORT
+SHA256` to check that report again without rerunning the tests. The source
+checkout stays on its original revision. Publication requires separate review.
+
 For an overview drift failure, run `python -IB -m
 ozagia.integrations.ozma.overview_repair CHECKOUT FULL_COMMIT` against a
 clean trusted checkout named `ozagia`. This read-only command proposes one
