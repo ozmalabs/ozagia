@@ -113,7 +113,7 @@ def completed(scope, binding, guard):
     return summary
 
 
-def cycle(template, pin, objects, incoming, runtime, reservation, revision, base):
+def cycle(template, pin, objects, incoming, runtime, reservation, revision, base, *, replay_only=False):
     source = Path(__file__).resolve().parents[4]
     scope = reservation / 'delivery'
     raw = load(template)
@@ -144,7 +144,7 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
                     and not scope.stat().st_mode & 0o077 and (scope / 'cycle.json').is_file())
             with sdk_events.owner(scope):
                 return completed(scope, binding, guard)
-        require(not any(reservation.iterdir()))
+        require(not replay_only and not any(reservation.iterdir()))
         require(request['route'] == str(controls.parent / 'ozagia-round-runtime/rust/noncore/route-policy/Cargo.toml'))
         require(not original(source, '--no-optional-locks', 'status', '--porcelain'))
         require(original(source, 'merge-base', base, revision).decode().strip() == base)
