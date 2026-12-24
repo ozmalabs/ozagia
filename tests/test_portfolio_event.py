@@ -9,7 +9,7 @@ from ozagia.core.work_generation import digest
 
 
 @pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
-@pytest.mark.parametrize('fault',['none','wrong','pause','tip','pin','missing','public'])
+@pytest.mark.parametrize('fault',['none','wrong','pause','tip','pin','missing','public','produce','mismatch','existing'])
 def test_capture_gate(tmp_path,monkeypatch,fault):
     base,revision='a'*40,'b'*40
     controls,root,folder,incoming=[tmp_path/n for n in ('state','sdk','results','incoming')]
@@ -23,7 +23,22 @@ def test_capture_gate(tmp_path,monkeypatch,fault):
     plan=tmp_path/'plan'
     plan.write_text(json.dumps(profile))
     args=SimpleNamespace(plan=plan,pin='bad' if fault=='pin' else digest(profile),capture_dir=incoming,lock=lock)
-    if fault!='missing':
+    if fault in ('produce','mismatch','existing'):
+        from ozagia.integrations.ozma import sdk_premerge
+        prior=tmp_path/'before.json'
+        prior.write_text('[]')
+        args.capture_merged=(root,'66','head','tree',prior,'branch_pin')
+        def retain(dest,capacity,**options):
+            assert fault!='existing'
+            options['guard']()
+            assert options['base']==base and options['merged']==revision and options['number']==66
+            assert options['before']==([], 'branch_pin') and capacity==lock and dest==incoming
+            name=digest(rows)+'-runs.json'
+            (dest/'pending').write_text(json.dumps(rows))
+            (dest/'pending').rename(dest/name)
+            return dict(plan=profile,proposed_pin='wrong' if fault=='mismatch' else args.pin,run_file=name)
+        monkeypatch.setattr(sdk_premerge,'retain',retain)
+    if fault not in ('missing','produce','mismatch'):
         (incoming/(digest(rows)+'-runs.json')).write_text(json.dumps([] if fault=='wrong' else rows))
     if fault=='pause':
         (incoming/'PAUSE').touch()
@@ -37,7 +52,7 @@ def test_capture_gate(tmp_path,monkeypatch,fault):
     monkeypatch.setattr(event.ci,'inspect',inspect)
     def run():
         return event.wait(args,root,controls,folder,lambda:None,timeout=.25 if fault=='missing' else 10)
-    if fault=='none':
+    if fault in ('none','produce','existing'):
         result=run()
         assert result['base']==base and result['revision']==revision and result['capture']==digest(rows)
     else:
