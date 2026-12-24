@@ -2,6 +2,52 @@ import pytest
 from ozagia.integrations.ozma.delivery_intake import validate
 
 
+@pytest.mark.parametrize('fault', ['none', 'pause', 'wrong', 'changed', 'occupied', 'restart'])
+def test_confirm_once(tmp_path, monkeypatch, fault):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import delivery_intake as intake, sdk_premerge, sdk_events
+    import shutil
+    if not all(shutil.which(n) for n in ('inotifywait', 'setpriv')):
+        pytest.skip('requires Linux watcher tools')
+    args = SimpleNamespace(lock=tmp_path / 'capacity', branch_pin='branch', plan_pin='plan', evidence_pin='candidate')
+    args.lock.touch()
+    for field in ('captures', 'candidate', 'sdk', 'controls'):
+        path = tmp_path / field
+        path.mkdir(mode=0o700)
+        setattr(args, field, path)
+    target = args.captures / 'verified.json'
+    calls = []
+    row = dict(merged='revision', main=dict(runs=[3, 1, 2], capture=intake.digest([1, 2, 3])))
+
+    def github(*command):
+        calls.append(int(command[2]))
+        if fault == 'pause':
+            (args.controls / 'PAUSE').touch()
+        return 9 if fault == 'wrong' else calls[-1]
+
+    def compare(*a, **kw):
+        assert kw['web'] is True
+        return dict(row, changed=True) if fault == 'changed' and calls else row
+
+    monkeypatch.setattr(sdk_premerge, 'github', github)
+    monkeypatch.setattr(intake, 'original', lambda *a: b'revision\n')
+    monkeypatch.setattr(intake.interaction_delivery, 'compare', compare)
+    if fault == 'occupied':
+        with sdk_events.owner(args.captures), pytest.raises(sdk_events.ScopeBusy):
+            intake.confirm(args)
+        assert not calls
+    elif fault == 'restart':
+        assert intake.confirm(args) == row
+        before = intake.stamp(target)
+        assert intake.confirm(args) == row and before == intake.stamp(target) and calls == [1, 2, 3]
+    elif fault == 'none':
+        assert intake.confirm(args) == row and calls == [1, 2, 3] and target.is_file()
+    else:
+        with pytest.raises(PermissionError):
+            intake.confirm(args)
+        assert not target.exists()
+
+
 @pytest.mark.parametrize('fault', ['none', 'rank', 'snapshot', 'old', 'record', 'scope', 'dispatch', 'phase', 'expired'])
 def test_only_observed_top_ranked_work(fault):
     tip = dict(tracking='revision', status='revision_review_required', approval=None, acceptance=None,
