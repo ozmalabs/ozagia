@@ -16,9 +16,9 @@ from .sdk_events import owner
 from .sdk_premerge import capacity_slot
 
 
-def references(history, proposals):
+def references(history, proposals, *, snapshot=False):
     rows = history['rows'] + [p['pr'] for p in proposals]
-    require([r['number'] for r in rows] == list(range(60, 75)))
+    require([r['number'] for r in rows] == list(range(60, 76 if snapshot else 75)))
     refs = {}
     for row in rows:
         head = row['headRefOid']
@@ -70,12 +70,17 @@ def verify_repair(scope, result):
 
 def initialize(args, objects, incoming):
     scope = args.folder.parent
+    latest = args.decoded_snapshot or args.web_subject
     require(args.folder == scope / 'operation' and args.sdk == scope / 'sdk'
-            and Path(args.web_subject[1]) == scope / 'captures' and args.history == scope / 'paired/history.json')
+            and Path(latest[1]) == scope / 'captures' and args.history == scope / 'paired/history.json')
     require(args.extend_history and args.interaction and args.private_merge)
     manifest, pin, proposed, review_pin, _ = args.extend_history
     tip = sdk_tip.tracking(args.controls)
     paths = (Path(proposed), Path(args.interaction[1]) / 'proposed.json', incoming / 'proposed.json')
+    pins = (review_pin, args.interaction[4], args.web_subject[4])
+    if args.decoded_snapshot:
+        paths = (*paths[:-1], Path(args.web_subject[1]) / 'proposed.json', paths[-1])
+        pins += (latest[4],)
     dirs = {p: p.lstat() for p in (scope.parent, objects, objects / '.git', args.controls, args.controls.parent,
                                  Path(manifest).parent, *(p.parent for p in paths))}
     require(all(not d.is_relative_to(scope) and not scope.is_relative_to(d) for d in dirs if d != scope.parent))
@@ -101,15 +106,15 @@ def initialize(args, objects, incoming):
         history = read(Path(manifest))
         require(digest(history) == pin)
         proposals = [read(p) for p in paths]
-        for proposal, expected in zip(proposals, (review_pin, args.interaction[4], args.web_subject[4]), strict=True):
+        for proposal, expected in zip(proposals, pins, strict=True):
             sdk_tracking_ci.reviewed_input(proposal['plan'], expected, proposal['pr']['mergeCommit']['oid'])
-        refs = references(history, proposals)
+        refs = references(history, proposals, snapshot=bool(args.decoded_snapshot))
         plan = proposals[-1]['plan']
         revision = plan['revision']
         require(sdk_tip.observe(tip) == revision)
         runs = plan['capture'] + '-runs.json'
         require(digest(read(incoming / runs)) == plan['capture'])
-        require(digest(read(incoming / 'premerge.json')) == args.web_subject[3])
+        require(digest(read(incoming / 'premerge.json')) == latest[3])
         with tempfile.TemporaryDirectory(dir=scope.parent) as tmp:
             workspace = Path(tmp) / 'delivery'
             workspace.mkdir(mode=0o700)

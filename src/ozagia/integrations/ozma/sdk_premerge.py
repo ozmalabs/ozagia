@@ -30,6 +30,11 @@ def github(*args):
 
 
 def reviewed_paths(base, head, tree, interaction):
+    if interaction == 'decoded-snapshot':
+        require((base, head, tree) == ('c0c8636cd927a49347de0bc691f25a369d14a201',
+                                      '4476d531bc751d4cc18937d6592dc0d2bdc76a9d',
+                                      'a76a4ac44c07f49d8744c309706c71b333cb05b5'))
+        return b'rust/ozma-interaction/src/lib.rs\0rust/ozma-interaction/tests/ozagia.rs\0'
     if interaction == 'web-subject':
         require((base, head, tree) == ('1052cb7241d7934eb8a0612f1c85417f9ffd4aac',
                                       'da66098f46f1144d684844269a2c2fc3c39daac1',
@@ -198,6 +203,8 @@ if __name__=='__main__':
     parser.add_argument('--wait-capacity',action='store_true',help='wait at most five minutes while monitoring controls')
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument('--interaction',action='store_true',help='require the exact reviewed Rust interaction replay change')
+    profile.add_argument('--decoded-snapshot',dest='interaction',action='store_const',const='decoded-snapshot',
+                         help='require the reviewed Rust route snapshot comparison')
     profile.add_argument('--web-subject',dest='interaction',action='store_const',const='web-subject',
                          help='require the reviewed Rust web subject comparison')
     options=vars(parser.parse_args())

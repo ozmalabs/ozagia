@@ -3,7 +3,8 @@ from ozagia.integrations.ozma.interaction_delivery import validate
 
 
 @pytest.mark.parametrize('fault', ['none', 'prior', 'overlap', 'mutation', 'matrix', 'profile', 'branch'])
-def test_web_subject_receipt(fault):
+@pytest.mark.parametrize('snapshot', [False, True])
+def test_web_subject_receipt(fault, snapshot):
     from ozagia.integrations.ozma.interaction_delivery import successor
     base = '1052cb7241d7934eb8a0612f1c85417f9ffd4aac'
     head = 'da66098f46f1144d684844269a2c2fc3c39daac1'
@@ -21,10 +22,20 @@ def test_web_subject_receipt(fault):
     row = dict(task='web-subject', status='matched', vacant=True, base=base, merged='merged', head=head,
                main=dict(runs=[3], revision='merged', verified=True), branch=dict(runs=[4], revision=head),
                acceptance=None, approval=None, dispatch_authorized=False, live_handover=False)
+    if snapshot:
+        base = 'c0c8636cd927a49347de0bc691f25a369d14a201'
+        head = '4476d531bc751d4cc18937d6592dc0d2bdc76a9d'
+        tree = 'a76a4ac44c07f49d8744c309706c71b333cb05b5'
+        writer.update(base=base, tree=tree)
+        review.update(tree=tree, passed=6, mutation=['rendered_console_snapshots',
+                      'route_distinguishes_snapshots_from_control_frames', 'route_uses_configured_subject_inside_frame_only'])
+        pr.update(number=75, baseRefOid=base, headRefOid=head, headRefName='dev/decoded-snapshot-subject')
+        prior = dict(prior, predecessor=prior, task='web-subject', merged=base, main=dict(runs=[5]), branch=dict(runs=[6]))
+        row.update(task='decoded-snapshot', base=base, head=head, branch=dict(runs=[4], revision=head))
     if fault == 'prior':
         prior['task'] = 'other'
     if fault == 'overlap':
-        prior['main']['runs'] = [4]
+        prior.get('predecessor', prior)['main']['runs'] = [4]
     if fault == 'mutation':
         review['mutation'].pop()
     if fault == 'matrix':
@@ -33,8 +44,8 @@ def test_web_subject_receipt(fault):
         pr['headRefName'] = 'dev/native-interaction-replay'
 
     def join():
-        validate([dict(value=v) for v in (writer, review, head)], pr, 'merged', web=fault != 'profile')
-        return successor(prior, row, web=True)
+        validate([dict(value=v) for v in (writer, review, head)], pr, 'merged', web=fault != 'profile', snapshot=snapshot)
+        return successor(prior, row, web=True, snapshot=snapshot)
 
     if fault == 'none':
         assert join() == dict(row, predecessor=prior, history='history')
