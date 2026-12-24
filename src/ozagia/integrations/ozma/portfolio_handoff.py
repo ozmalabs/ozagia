@@ -314,6 +314,19 @@ def wait_predecessor(args,check,*,timeout=3600):
 
 def native_follow(args,result,check):
     from . import sdk_media
+    if getattr(args,'stage_review',None):
+        from .sdk_premerge import capacity_slot
+        destination=Path(args.stage_review).absolute()
+        lock=Path(args.lock)
+        with capacity_slot(lock,destination,Path(args.state),True) as info:
+            def guard():
+                check()
+                require(os.path.samestat(info,lock.lstat()))
+            staged=overview_transfer.stage_review(args.source,args.bundle,Path(args.output)/'first.json',
+                                                  result['first_pin'],args.state,guard,destination)
+            guard()
+            require(staged['head']==result['overview'] and staged['ledger']==result['overview_ledger'])
+            result=dict(result,staged=staged)
     if not getattr(args,'native_follow',None):
         return result
     packet,output,sdk=map(Path,args.native_follow)
@@ -366,6 +379,10 @@ def durable_run(args):
         require(not args.prepare_next and len(args.native_follow)==3)
         output=Path(args.native_follow[1]).absolute()
         require(output.parent==work.parent and output not in (ledger,work))
+    if getattr(args,'stage_review',None):
+        stage=Path(args.stage_review).absolute()
+        require(not args.prepare_next and stage.parent==work.parent and stage not in (work,ledger))
+        require(not getattr(args,'native_follow',None) or stage!=output)
     request=json.dumps(vars(args),sort_keys=True,allow_nan=False).encode()
     start=identity+'.request.json'
     finish=identity+'.completed.json'
@@ -610,6 +627,7 @@ if __name__=='__main__':
     for name in ('revision','base'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--stage-review',help='private sibling directory for the detached review checkout')
     parser.add_argument('--native-follow',nargs=3,metavar=('GATEWAY_PACKET','OUTPUT','SDK'))
     parser.add_argument('--after-operation',nargs=3,metavar=('DIRECTORY','OPERATION','REQUEST_SHA256'))
     parser.add_argument('--operation-dir',help='separate private directory for one-shot admission and completed restart')
@@ -623,6 +641,8 @@ if __name__=='__main__':
     parser.add_argument('--completed-pin',help='verify a completed comparison by SHA256 without launching workers')
     parser.add_argument('--os-ci',nargs=4,required=True)
     args=parser.parse_args()
+    if args.stage_review and not args.operation_dir:
+        parser.error('--stage-review requires durable comparison')
     if args.native_follow and not args.operation_dir:
         parser.error('--native-follow requires durable comparison')
     if args.after_operation and not (args.operation_dir and args.prepare_next):

@@ -930,3 +930,21 @@ original report in the dedicated observer directory, releases the initial
 capacity slot and checks out no new SDK work. A subsequent replay compares
 the original and replacement journals; a conflicting or incomplete source
 stays held. Inspect `dependents.os_recovery` for both record identities.
+
+
+`supervised_ref --native-records COMPLETED_PIN OUTPUT SDK` compares the
+original native worklist with the merged tree. Use the same output and linked
+SDK checkout supplied to `--native-follow`. This checks the parent and two
+child selections, their start fences, the original runner sources and the
+native results without executing the archived code. It requires a matched
+overview transfer, pinned controller and OS checkouts and SDK integration.
+The native result does not remove a hosted CI hold or confer publication rights.
+
+
+`portfolio_handoff --stage-review DIR` uses a private empty sibling of the
+operation and work directories. After completed comparison it verifies the
+vacant transfer ledger, opens the repair bundle against the source history
+and atomically stages `DIR/ozagia` with detached HEAD and no remotes. Source
+HEAD remains unchanged. Replay checks the staged tree, clean checkout, parent,
+ref and retained report. Unexpected files or a changed checkout hold staging.
+Only the separate supervised coordinator can publish the candidate.
