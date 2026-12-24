@@ -1,0 +1,169 @@
+"""Select bounded offline SDK reader checks from a confirmed portfolio queue."""
+
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from ozagia.core import offline_suite, receipt_refresh
+from ozagia.core.connected_fixture import BINDINGS
+from ozagia.core.migration_delivery import original
+from ozagia.core.renewal_review import _read, _unique
+from ozagia.core.sdk_evidence import CURRENT, G08
+from ozagia.core.work_generation import digest, trace
+from .local_authority import require
+
+PREFIX = 'ozma-sdk-coherence:sdk-coherence-01:'
+SUITES = {
+    'C1': (['test_service_dispatch'], 12, 'b8674f47db020e9106c653ace6c973d7aeedfac4a60ad79721730365003d9376'),
+    'C2': (['test_application_task_binding','test_application_composition_join','test_application_interaction'],
+           24, '0ee52111b7e556c77ca2f766959ec8ac95de1cdfc55057f26a772b42e896584e'),
+    'C3': (['test_authority_boundaries'], 2, '295e85873df1303341ca9363d27d78d1b8c07fb653118da492352aecbe7159a9'),
+}
+TREES = {'tools':'a7808dbacdd3e39323a345c5c7d34d58f2829a1d',
+         'conformance':'9b8b8b73344975097f9054c4090224a1f805f027',
+         'spec':'7b24e26e4ecbc19e4e441b16e7a386ea81c36476'}
+EXAMPLES = {'examples/authoring/hall-controls.json':'9e691ab2daac6d6fce3bf51ef1fc053608d01728',
+            'examples/runtime/dashboard-portable-app-v1.json':'3d0d6dad68d2273f18a59e37b032e3fee351c23f'}
+
+
+def rank(graph, queue):
+    allowed = {PREFIX+k for k in (*SUITES, 'C0')} | {G08}
+    tasks = {t['id']:t for t in graph['tasks']}
+    members = {m['id']:m for m in graph['members']}
+    reports = {name:trace(graph,queue,name) for name in ('ozma-sdk','ozma-sdk-coherence')}
+    ranked = []
+    for item in queue['candidates']:
+        key = item['id']
+        if key not in allowed:
+            continue
+        task = tasks[key]
+        project = key.split(':')[0]
+        member = members[project]
+        require(member['state']=='ready' and member['revision']==CURRENT)
+        require(item['project']==task['project']==project and not item['blockers'] and not task['blockers'])
+        require(item['source_revision_state']==task['source_revision_state']=='current')
+        report = reports[project]
+        require(report['roots'][key]==[key])
+        ranked.append(dict(task=key, affected=len(report['affected'][key])))
+    require(len({r['task'] for r in ranked}) == len(ranked))
+    return sorted(ranked,key=lambda row:(-row['affected'],row['task']))
+
+
+def select(folder, checkpoint):
+    folder = Path(folder).absolute()
+    checkpoint()
+    require(folder.resolve(strict=True)==folder and not any(os.path.lexists(d/n)
+            for d in (folder,folder.parent,folder.parent/'ozagia-rounds') for n in ('STOP','PAUSE')))
+    raw = [_read(folder,n) for n in ('graph.json','queue.json')]
+    graph,queue = [json.loads(data,object_pairs_hook=_unique) for data in raw]
+    snapshot = graph['snapshot_digest']
+    require(snapshot==queue['snapshot_digest'] and tuple(sha256(data).hexdigest() for data in raw)==BINDINGS[snapshot])
+    require(receipt_refresh.confirm_publication(folder,snapshot)==13)
+    checkpoint()
+    return dict(snapshot=snapshot, ranked=rank(graph,queue), scope='offline SDK evidence only',
+                approval=None, acceptance=None, dispatch_authorized=False)
+
+
+def project(root, folder, name, guard):
+    paths = list(TREES)
+    for path, tree in TREES.items():
+        require(original(root,'rev-parse',CURRENT+':'+path).decode().strip()==tree)
+    if name=='C2':
+        paths.extend(EXAMPLES)
+        for path, blob in EXAMPLES.items():
+            require(original(root,'ls-tree',CURRENT,'--',path)==f'100644 blob {blob}\t{path}\n'.encode())
+    guard()
+    entries = original(root,'ls-tree','-rz',CURRENT,'--',*paths).split(b'\0')[:-1]
+    require(len(entries)==458+2*int(name=='C2'))
+    for i,entry in enumerate(entries):
+        if not i%50:
+            guard()
+        meta,raw = entry.split(b'\t',1)
+        mode,kind,oid = meta.decode().split()
+        path = Path(raw.decode())
+        require(mode in ('100644','100755') and kind=='blob' and not path.is_absolute() and '..' not in path.parts)
+        target = folder/path
+        target.parent.mkdir(parents=True,exist_ok=True)
+        with target.open('xb') as stream:
+            stream.write(original(root,'cat-file','blob',oid))
+
+
+def run(root, packages, name, guard):
+    from .sdk_schema_readers import stage
+
+    modules, count, pin = SUITES[name]
+    guard()
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        stage(Path(packages).absolute(),folder/'packages')
+        project(root,folder,name,guard)
+        cmd = ['bwrap','--unshare-all','--die-with-parent','--ro-bind','/usr','/usr',
+               '--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64','--proc','/proc','--dev','/dev',
+               '--tmpfs','/tmp','--dir','/work','--clearenv','--setenv','PATH','/usr/bin',
+               '--setenv','HOME','/tmp','--setenv','LC_ALL','C.UTF-8','--ro-bind',folder/'packages','/packages']
+        for path in [*TREES, *(EXAMPLES if name=='C2' else ())]:
+            cmd.extend(['--ro-bind',folder/path,'/work/'+path])
+        guard()
+        # The pinned C2 suite requires the system Gio bindings. Keep the
+        # reviewed packages ahead of system modules and reject all skips.
+        row = json.loads(subprocess.check_output(cmd+['--chdir','/work','/usr/bin/python3','-IB','-c',
+            offline_suite.RUN,json.dumps(dict(modules=modules,exclude=[]))],timeout=45))
+        guard()
+        require(row['count']==count and digest(row)==pin)
+        return dict(task=PREFIX+name, revision=CURRENT, result=row, status='passed', approval=None,
+                    acceptance=None, dispatch_authorized=False)
+
+
+def follow(folder, packages, root, work, parent, scratch, checkpoint):
+    from . import sdk_schema_readers as schemas, sdk_aperture, sdk_lease_comparison
+
+    plan = select(folder, checkpoint)
+    results = {}
+
+    def guard():
+        require(select(folder, checkpoint) == plan)
+
+    def execute(name, module, callback, validate):
+        guard()
+        inputs = [plan, digest(Path(module.__file__).read_bytes().hex()),
+                  digest(Path(__file__).read_bytes().hex()),digest(offline_suite.RUN)]
+        if name not in ('lease', 'aperture'):
+            if packages is None:
+                results[name] = dict(status='held',reason='packages not supplied')
+                return
+            path = Path(packages).absolute()
+            try:
+                schemas.stage(path)
+            except (OSError,RuntimeError):
+                results[name] = dict(status='held',reason='reviewed packages unavailable')
+                return
+            inputs.extend([str(path),schemas.PACKAGES,digest(Path(schemas.__file__).read_bytes().hex())])
+        job = scratch('portfolio-reader-'+name,inputs,callback,parents=[parent])
+        ran = work.execute()
+        guard()
+        if job not in work.results:
+            results[name] = dict(status='held',record=job,reason=work.records[job]['status'])
+            return
+        row = work.results[job]
+        require(validate(row))
+        results[name] = dict(row,record=job,reused=not ran)
+
+    for item in plan['ranked']:
+        name = item['task'].split(':')[-1]
+        if name == 'G08':
+            for key,module in [('lease',sdk_lease_comparison),('aperture',sdk_aperture)]:
+                execute(key,module,lambda m=module:m.compare(root,guard),
+                        lambda row,m=module:digest(row)==digest(m.assess(row['observations'])))
+        elif name == 'C0':
+            execute(name,schemas,lambda:schemas.inspect(root,packages,guard),
+                    lambda row:digest(row)==digest(schemas.assess(row['rows'])))
+        else:
+            execute(name,offline_suite,lambda n=name:run(root,packages,n,guard),
+                    lambda row,n=name:row['task']==PREFIX+n and row['revision']==CURRENT
+                    and row['status']=='passed' and digest(row['result'])==SUITES[n][2]
+                    and row['approval'] is None and row['acceptance'] is None and row['dispatch_authorized'] is False)
+    guard()
+    return dict(plan,checks=results,held=[k for k,v in results.items() if v.get('status')=='held'])
