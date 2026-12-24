@@ -194,8 +194,34 @@ QUOTA_CASE = """
 """
 
 STALE_BLOB = '9071eff29ff1f9a65f773ccf7bd0db584cfc3039'
+REJECTED_TEST = MODULE + '.StorageSupplement.test_rejected_receipt_item_authority'
+REJECTED_CASE = '''
+    def test_rejected_receipt_item_authority(self):
+        for status, expected in (('quota', None), ('stale_revision', '1')):
+            recorded = (status, None)
+            outcome = self.store.commit('a', status, 'item', expected, b'x', quota=(status == 'quota'))
+            self.assertEqual(outcome, recorded)
+            self.store.authorize = lambda caller, op, item: (caller, op, item) != ('a', 'lookup', 'item')
+            with self.assertRaisesRegex(Refused, '^denied$'):
+                self.store.receipt('a', status)
+            self.store.authorize = lambda *_: True
+            try:
+                self.assertEqual(self.store.receipt('a', status), recorded)
+            except (Refused, KeyError) as exc:
+                self.fail(f'rejected receipt lost after restoring access: {exc}')
+'''
+
+
+def rejected_control(model):
+    check = b"        self.check(caller, 'lookup', content[0])\n"
+    require(model.count(check) == 1)
+    return model.replace(check, b"        if outcome[0] == 'committed':\n    " + check)
+
+
 LOOKUP_TEST = MODULE + '.StorageSupplement.test_receipt_request_authority'
 LOOKUP_BLOB = '4aacb9f3b1514b10c47d63d728c7cc875526c8a9'
+REJECTED_BLOB = 'fe18a542b374abb89ba0d682f9572ab99cb61482'
+LOOKUP_BLOBS = (LOOKUP_BLOB, REJECTED_BLOB)
 LOOKUP_CASE = """
     def test_receipt_request_authority(self):
         self.seed()
@@ -362,7 +388,10 @@ def retry_proposal(root, revision, current, storage, folder, original, model, *,
         else (MEDIA_TEST, MEDIA_CASE, "retry-media-type")
     )
     extending = storage["files"][TARGET] == ITEM_BLOB
-    if storage['files'][TARGET] == STALE_BLOB:
+    if storage['files'][TARGET] == LOOKUP_BLOB:
+        test, addition, kind = REJECTED_TEST, REJECTED_CASE, 'rejected-receipt-item-authority'
+        changed = rejected_control(model)
+    elif storage['files'][TARGET] == STALE_BLOB:
         test, addition, kind = LOOKUP_TEST, LOOKUP_CASE, 'receipt-request-authority'
         changed = lookup_control(model)
     elif storage['files'][TARGET] == QUOTA_BLOB:
@@ -492,6 +521,7 @@ def reconcile(root, folder, revision, files, storage, verified):
         QUOTA_BLOB: ('quota_check', QUOTA_TEST),
         STALE_BLOB: ('stale_check', STALE_TEST),
         LOOKUP_BLOB: ('lookup_check', LOOKUP_TEST),
+        REJECTED_BLOB: ('rejected_check', REJECTED_TEST),
     }.get(storage["files"][TARGET], (None, TEST))
     candidates = [
         k
@@ -635,7 +665,7 @@ def propose(root, revision, current, storage):
             HEAD_BLOB,
             QUOTA_BLOB,
             STALE_BLOB,
-            LOOKUP_BLOB,
+            *LOOKUP_BLOBS,
         ):
             require(
                 control["failed_tests"] == [TEST]
@@ -652,7 +682,7 @@ def propose(root, revision, current, storage):
                 HEAD_BLOB,
                 QUOTA_BLOB,
                 STALE_BLOB,
-                LOOKUP_BLOB,
+                *LOOKUP_BLOBS,
             ):
                 changed = retry_control(model)
                 result = run(True)
@@ -672,7 +702,7 @@ def propose(root, revision, current, storage):
                     HEAD_BLOB,
                     QUOTA_BLOB,
                     STALE_BLOB,
-                    LOOKUP_BLOB,
+                    *LOOKUP_BLOBS,
                 ):
                     changed = retry_control(model, True)
                     result = run(True)
@@ -687,20 +717,22 @@ def propose(root, revision, current, storage):
                         HEAD_BLOB,
                         QUOTA_BLOB,
                         STALE_BLOB,
-                        LOOKUP_BLOB,
+                        *LOOKUP_BLOBS,
                     ):
-                        require(
-                            scan["status"] == "observed" and scan["detected"]["item"] == [ITEM_TEST]
-                        )
+                        # Removing the stored item also misdirects the receipt authority check.
+                        item_hits = [ITEM_TEST]
+                        if storage['files'][TARGET] == REJECTED_BLOB:
+                            item_hits.append(REJECTED_TEST)
+                        require(scan['status'] == 'observed' and sorted(scan['detected']['item']) == sorted(item_hits))
                         extra["item_check"] = dict(followup, detected=[ITEM_TEST])
-                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB, STALE_BLOB, LOOKUP_BLOB):
+                        if storage["files"][TARGET] in (EFFECT_BLOB, REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB, STALE_BLOB, *LOOKUP_BLOBS):
                             changed = effect_control(model)
                             result = run(True)
                             require(
                                 result["failed_tests"] == [ITEM_TEST] and result["failures"] == 1
                             )
                             extra["effect_check"] = dict(followup, detected=[ITEM_TEST])
-                            if storage["files"][TARGET] in (REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB, STALE_BLOB, LOOKUP_BLOB):
+                            if storage["files"][TARGET] in (REVOCATION_BLOB, HEAD_BLOB, QUOTA_BLOB, STALE_BLOB, *LOOKUP_BLOBS):
                                 changed = revoked_retry(model)
                                 result = run(True)
                                 require(
@@ -710,7 +742,7 @@ def propose(root, revision, current, storage):
                                 extra["revocation_check"] = dict(
                                     followup, detected=[REVOCATION_TEST]
                                 )
-                                if storage["files"][TARGET] in (HEAD_BLOB, QUOTA_BLOB, STALE_BLOB, LOOKUP_BLOB):
+                                if storage["files"][TARGET] in (HEAD_BLOB, QUOTA_BLOB, STALE_BLOB, *LOOKUP_BLOBS):
                                     changed = restore_old_head(model)
                                     result = run(True)
                                     require(
@@ -718,7 +750,7 @@ def propose(root, revision, current, storage):
                                         and result["failures"] == 1
                                     )
                                     extra["head_check"] = dict(followup, detected=[HEAD_TEST])
-                                    if storage['files'][TARGET] in (QUOTA_BLOB, STALE_BLOB, LOOKUP_BLOB):
+                                    if storage['files'][TARGET] in (QUOTA_BLOB, STALE_BLOB, *LOOKUP_BLOBS):
                                         def probe(status):
                                             nonlocal changed
                                             changed = rejection_write(model, status)
@@ -744,9 +776,20 @@ def propose(root, revision, current, storage):
                                             changed = lookup_control(model)
                                             probe_result = run(True)
                                             require(probe_result['tests'] == baseline['tests'])
-                                            if storage['files'][TARGET] == LOOKUP_BLOB:
+                                            if storage['files'][TARGET] in LOOKUP_BLOBS:
                                                 require(probe_result['failed_tests'] == [LOOKUP_TEST] and probe_result['failures'] == 1)
                                                 extra['lookup_check'] = dict(followup, detected=[LOOKUP_TEST])
+                                                require('recorded stale_revision or quota rejection' in lookup['guarantees'][0])
+                                                changed = rejected_control(model)
+                                                rejected = run(True)
+                                                require(rejected['tests'] == baseline['tests'])
+                                                if storage['files'][TARGET] == REJECTED_BLOB:
+                                                    require(rejected['failed_tests'] == [REJECTED_TEST] and rejected['failures'] == 1)
+                                                    extra['rejected_check'] = dict(followup, detected=[REJECTED_TEST])
+                                                elif not rejected['failures']:
+                                                    extra['rejected_check'] = retry_proposal(
+                                                        root, revision, current, storage, folder, original, model
+                                                    )
                                             elif not probe_result['failures']:
                                                 extra['lookup_check'] = retry_proposal(
                                                     root, revision, current, storage, folder, original, model

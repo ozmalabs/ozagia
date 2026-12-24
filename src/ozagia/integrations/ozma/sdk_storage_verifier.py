@@ -16,6 +16,9 @@ from .local_authority import require
 
 TARGET = "conformance/suites/core/test_storage_supplement.py"
 CASES = {
+    '4aacb9f3b1514b10c47d63d728c7cc875526c8a9': (
+        'fe18a542b374abb89ba0d682f9572ab99cb61482', 18, 'test_rejected_receipt_item_authority',
+    ),
     '9071eff29ff1f9a65f773ccf7bd0db584cfc3039': (
         '4aacb9f3b1514b10c47d63d728c7cc875526c8a9', 17, 'test_receipt_request_authority',
     ),
@@ -64,7 +67,11 @@ CASES = {
 
 
 def control(source, count, name=None):
-    if name == 'test_receipt_request_authority':
+    if name == 'test_rejected_receipt_item_authority':
+        require(count == 18)
+        old = b"        self.check(caller, 'lookup', content[0])\n"
+        new = b"        if outcome[0] == 'stale_revision':\n            return outcome\n" + old
+    elif name == 'test_receipt_request_authority':
         require(count == 17)
         old = b"        self.check(caller, 'lookup', None)\n"
         new = b"        if (caller, request_id) in self.receipts:\n    " + old

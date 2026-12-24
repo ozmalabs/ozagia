@@ -2,6 +2,26 @@ import pytest
 
 from ozagia.integrations.ozma import sdk_storage_verifier as verifier, storage_isolation as iso
 
+@pytest.mark.parametrize('status', ['committed','quota','stale_revision'])
+def test_rejected_receipt_controls(status):
+    blob, count, name = verifier.CASES[iso.LOOKUP_BLOB]
+    assert blob == iso.REJECTED_BLOB and count == 18 and iso.REJECTED_TEST.endswith('.'+name)
+    source = b"        self.check(caller, 'lookup', content[0])\n"
+    for mutate, denied in ((iso.rejected_control, status == 'committed'),
+                           (lambda raw: verifier.control(raw,count,name), status != 'stale_revision')):
+        for bad in (b'',source*2):
+            with pytest.raises(PermissionError):
+                mutate(bad)
+        seen = []
+        context = {'self':type('Observer',(),{'check':staticmethod(lambda *args: seen.append(args))}),
+                   'outcome':(status,None),'caller':'a','content':('item',)}
+        exec(b'def lookup():\n'+mutate(source)+b'        return outcome\n',context)
+        assert context['lookup']() == (status,None)
+        assert seen == ([('a','lookup','item')] if denied else [])
+    with pytest.raises(PermissionError):
+        verifier.control(source, count - 1, name)
+
+
 def test_receipt_request_authority_controls():
     blob, count, name = verifier.CASES[iso.STALE_BLOB]
     assert blob == iso.LOOKUP_BLOB and count == 17 and iso.LOOKUP_TEST.endswith('.' + name)
