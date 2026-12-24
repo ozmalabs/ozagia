@@ -35,6 +35,18 @@ After publishing locally and creating a tag, choose **Sign release evidence**. C
 
 ## Verification
 
+On 25 December the full repository suite at `d87b8e7e` completed in 28 minutes
+29 seconds: **11,523 passed, 91 skipped, zero failures or errors**. The 30
+warnings comprised four unregistered `runs_default` marks and 26 warnings
+about forking a multithreaded Python process. The first run exposed a stale
+repository overview and delivery setup failures during concurrent development.
+The delivery failures did not recur. After regenerating the overview and
+allowing more setup time in the lint deadline test, the final run used:
+
+```sh
+PATH="$PWD/.venv/bin:$PATH" PYTHONPATH=.:src:tests .venv/bin/python -m pytest -q --tb=short --show-capture=no
+```
+
 The native and project-owner selection passed 773 tests in 285.23 seconds. A subsequent overlapping selection passed 109 tests including assurance, local CI, release signing, trial tooling and both model workflows. Additional owner checks covered conflicting usage fields and process death. The offline installed wheel exposed both new commands and rendered all eight Qt sections.
 
 Firefox 146.0.1 and Chromium headless shell 159.0.8154.6 each completed 211 interactions and 70 accessibility and reflow checks. Both signed and reopened the release evidence, refused a stale selection and recorded one decision and zero attempts. These are offline browser realizations. The [previous run](native-workspace-sixteenth.md) includes the explicit Chromium executable selection.
