@@ -1,0 +1,134 @@
+"""Import one reviewed SDK delivery, execute local dependents and stage maintenance."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+
+from ozagia.core.consumer_intake import load, unique
+from ozagia.core.media_delivery import BASE
+from ozagia.core.migration_delivery import original
+from ozagia.core.work_generation import digest
+from . import catalog_cursor, catalog_records, delivery_maintenance, sdk_events, sdk_os
+from .local_authority import require
+from .portfolio_handoff import retain
+from .sdk_premerge import capacity_slot
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, allow_nan=False).encode()
+
+
+def once(folder, name, request, work, guard):
+    """A durable start without a result is held for inspection, never replayed."""
+    guard()
+    start = folder / (name + '.start')
+    result = folder / (name + '.json')
+    complete = folder / (name + '.complete')
+    binding = encode(request)
+    if os.path.lexists(start):
+        require(load(start) == binding and os.path.lexists(result) and os.path.lexists(complete))
+    else:
+        require(not os.path.lexists(result) and not os.path.lexists(complete))
+        retain(folder, start.name, binding, guard)
+        guard()
+        value = work()
+        guard()
+        require(load(start) == binding)
+        pin = retain(folder, result.name, encode(value), guard)
+        retain(folder, complete.name, digest([request, pin]).encode(), guard)
+    guard()
+    raw = load(result)
+    require(raw and load(start) == binding)
+    pin = sha256(raw).hexdigest()
+    require(load(complete) == digest([request, pin]).encode())
+    return result, pin
+
+
+def run(args):
+    folder, sdk = args.folder, args.sdk
+    require(not os.environ.get('OZAGIA_STATE_DIR'))
+    require(all(re.fullmatch('[a-f0-9]{64}', v) for v in (args.history_pin, args.evidence_pin)))
+    require(all(re.fullmatch('[a-f0-9]{40}', v) for v in (args.base, args.revision)))
+    paths = (folder, args.controls, args.controls.parent, sdk, args.source, args.candidate, args.history.parent.parent)
+    identities = {d: d.lstat() for d in paths}
+    request = {k: str(v) for k, v in vars(args).items()}
+    request['profile'] = digest(Path(__file__).read_text())
+    maintenance = folder / 'maintenance'
+
+    def guard():
+        for d, identity in identities.items():
+            require(d.resolve(strict=True) == d and d.is_dir() and os.path.samestat(identity, d.lstat()))
+            require(not any(os.path.lexists(d / k) for k in ('STOP', 'PAUSE')))
+        require(folder.stat().st_uid == os.geteuid() and not folder.stat().st_mode & 0o077)
+        require(original(args.source, 'rev-parse', 'HEAD').decode().strip() == args.revision)
+
+    guard()
+    with sdk_events.owner(folder), sdk_events._stable_listener() as profile:
+        def current():
+            profile()
+            guard()
+
+        current()
+        if not os.path.lexists(folder / 'request.json'):
+            require(not any(folder.iterdir()))
+            retain(folder, 'request.json', encode(request), current)
+            maintenance.mkdir(mode=0o700)
+            for name in ('jobs', 'stage', 'suite', 'bundle'):
+                (maintenance / name).mkdir(mode=0o700)
+        identities[maintenance] = maintenance.lstat()
+        current()
+        require(load(folder / 'request.json') == encode(request))
+        receipt = catalog_cursor.reconcile(sdk, args.candidate, args.history, args.history_pin,
+                                           args.evidence_pin, args.controls, args.lock)
+        current()
+        require(original(sdk, 'rev-parse', 'HEAD').decode().strip() == receipt['merged'])
+        comparison = folder / 'comparison.json'
+        if not os.path.lexists(comparison):
+            retain(folder, comparison.name, encode(receipt), current)
+        require(load(comparison) == encode(receipt))
+        pin = sha256(encode(receipt)).hexdigest()
+
+        def stable():
+            current()
+            require(load(comparison) == encode(receipt) and load(folder / 'request.json') == encode(request))
+            require(original(sdk, 'rev-parse', 'HEAD').decode().strip() == receipt['merged'])
+
+        def execute():
+            with sdk_events.owner(sdk):
+                stable()
+                require(not os.path.lexists(sdk / '.ozagia'))
+                return sdk_events.wake(sdk, media=args.controller, ozmaos=args.system, checkpoint=stable,
+                                       pins=dict(media=BASE, ozmaos=sdk_os.HANDOFF_REVISION),
+                                       portfolio_readers=args.controls.parent, schema_packages=args.packages)
+
+        with capacity_slot(args.lock, folder, args.controls, True):
+            path, event_pin = once(folder, 'event', [request, pin], execute, stable)
+            event = json.loads(load(path), object_pairs_hook=unique)
+            if (event['status'] != 'passed' or event['portfolio_readers'].get('held') != []
+                    or any((event.get(name) or {}).get('status') != 'passed' for name in ('media', 'ozmaos'))):
+                return dict(status='held', event=event_pin, approval=None, dispatch_authorized=False)
+            check = catalog_records.audit(sdk, path, event_pin, None, args.controls, receipt, stable)
+            stable()
+            if not os.path.lexists(folder / 'audit.json'):
+                retain(folder, 'audit.json', encode(check), stable)
+            require(load(folder / 'audit.json') == encode(check))
+        stable()
+        summary = delivery_maintenance.follow(args.source, args.revision, args.base, sdk, args.history,
+                    comparison, pin, maintenance, args.controls, args.lock, route=args.route,
+                    dependents=(path, event_pin, check['records']))
+        stable()
+        return dict(summary, event=event_pin, audit=check, comparison=pin)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('folder', 'sdk', 'candidate', 'history', 'source', 'controls', 'lock', 'controller', 'system', 'packages'):
+        parser.add_argument('--' + name, type=lambda value: Path(value).absolute(), required=True)
+    parser.add_argument('--route', type=lambda value: Path(value).absolute())
+    for name in ('revision', 'base', 'history-pin', 'evidence-pin'):
+        parser.add_argument('--' + name, required=True)
+    result = run(parser.parse_args())
+    print(json.dumps(result), flush=True)
+    raise SystemExit(2 if result['status'] == 'held' else 0)
