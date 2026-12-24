@@ -125,6 +125,9 @@ def verify(root, plan, merged, report, pin, checkpoint, *, save=None, replay=Non
 
 def execute(root, merged, base, head, recheck, *, route_manifest=None, native_fixtures=None):
     revision = merged["merge"]
+    if native_fixtures is not None:
+        root = Path(root).resolve(strict=True)
+        require(not root.parent.is_relative_to('/tmp') and not Path(sys.executable).is_relative_to('/tmp'))
     with tempfile.TemporaryDirectory(dir=root.parent if native_fixtures is not None else None) as tmp:
         folder = Path(tmp)
         repo = folder / "ozagia"
@@ -182,27 +185,18 @@ def execute(root, merged, base, head, recheck, *, route_manifest=None, native_fi
             from .merge_route import prepare
             additions, check_route = prepare(route_manifest, folder, recheck)
             test_env.update(additions)
-        output = subprocess.check_output(
-            [
-                *prefix, sys.executable,
-                "-IB",
-                "-m",
-                "ozagia.check",
-                "--root",
-                str(repo),
-                "--integrated",
-                "--json",
-                "--python",
-                sys.executable,
-            ],
-            cwd=folder,
-            env=test_env,
-            stderr=subprocess.PIPE,
-            timeout=350,
-        )
-        if route_manifest is not None:
-            check_route()
         if native_fixtures is not None:
             verify_native()
+        try:
+            output = subprocess.check_output(
+                [*prefix,sys.executable,'-IB','-m','ozagia.check','--root',str(repo),
+                 '--integrated','--json','--python',sys.executable],
+                cwd=folder,env=test_env,stderr=subprocess.PIPE,timeout=350,
+            )
+        finally:
+            if native_fixtures is not None:
+                verify_native()
+        if route_manifest is not None:
+            check_route()
         clean()
         return output
