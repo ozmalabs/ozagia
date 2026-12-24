@@ -179,7 +179,7 @@ def run(args):
          ]
     require(not args.reconcile_sdk or (args.prepare_next and args.completed_pin))
     if args.prepare_next:
-        require(args.capture_dir and not args.capture_merged)
+        require(args.capture_dir)
     else:
         cmd+=['--compare-tracking','--portfolio-tracking','--discover-ci','--hosted-ci',str(controls),args.plan,args.pin,
               '--wait-publication']

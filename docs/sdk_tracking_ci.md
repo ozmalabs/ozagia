@@ -766,6 +766,9 @@ A standby must reuse those records. An occupied checkout holds that comparison.
 
 Use `--prepare-next --capture-dir DIR` with a fresh SDK checkout at the
 reviewed push revision. The capture verifies the input revision only.
+When combined with `--capture-merged`, the input push must have one parent.
+Ozagia reads that parent from the SDK checkout and checks the reviewed PR
+and push history before preparing any new work.
 The listener checks the ranked publication and runs its bounded storage
 strategy. A separate process checks the proposed test with an alternate
 fault before the writer stages a private commit. Candidate comparisons,

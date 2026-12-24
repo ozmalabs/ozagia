@@ -58,11 +58,15 @@ def wait(args, root, controls, folder, guard, *, timeout=1800):
             # supplies the PR and branch capture. Never launch on a completed readback.
             if getattr(args,'capture_merged',None) and not os.path.lexists(target):
                 from . import sdk_premerge
-                require(not private)
                 history,number,head,tree,prior,branch_pin=args.capture_merged
                 current()
+                parent=base
+                if private:
+                    parents=git(root,'rev-list','--parents','-n','1',revision).decode().split()
+                    require(len(parents)==2 and parents[0]==revision and parents[1]!=revision)
+                    parent=parents[1]
                 captured=sdk_premerge.retain(incoming,lock,wait_capacity=True,guard=current,
-                    root=Path(history).absolute(),number=int(number),base=base,head=head,tree=tree,
+                    root=Path(history).absolute(),number=int(number),base=parent,head=head,tree=tree,
                     controls=controls,merged=revision,before=(parse(load(Path(prior))),branch_pin))
                 current()
                 require(captured['plan']==profile and captured['proposed_pin']==args.pin
