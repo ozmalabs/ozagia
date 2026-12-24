@@ -30,6 +30,7 @@ def _listener_sources():
         sdk_self_check,
         sdk_lease_comparison,
         sdk_aperture,
+        sdk_schema_readers,
     )
 
     return tuple(
@@ -57,6 +58,7 @@ def _listener_sources():
             sdk_self_check.overview_bundle,
             sdk_lease_comparison,
             sdk_aperture,
+            sdk_schema_readers,
         )
     ) + (Path(__file__),)
 
@@ -264,7 +266,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None, bundle_dir=None, lease_comparison=False, g08=False):
+def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None, bundle_dir=None, lease_comparison=False, g08=False, schema_packages=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -466,6 +468,34 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
             except (OSError, subprocess.SubprocessError):
                 os_check = dict(status="held", reason="OS checkout unavailable or paused")
         lease_result = {}
+        if schema_packages is not None and task == 'verify':
+            from . import sdk_schema_readers as readers
+
+            def check_readers():
+                def guard():
+                    require(current() == revision)
+
+                return readers.inspect(root, schema_packages, guard)
+
+            package_path = Path(schema_packages).absolute()
+            try:
+                readers.stage(package_path)
+            except (OSError, RuntimeError):
+                lease_result['schema_readers'] = dict(status='held', reason='reviewed packages unavailable',
+                                                     dispatch_authorized=False)
+            else:
+                job = scratch('schema-readers', [readers.TIP, readers.FIXTURE, readers.PACKAGES,
+                    str(package_path), digest(Path(readers.__file__).read_bytes().hex())],
+                    check_readers, parents=[key])
+                ran = work.execute()
+                require(current() == revision)
+                if job in work.results:
+                    evidence = work.results[job]
+                    require(digest(evidence) == digest(readers.assess(evidence['rows'])))
+                    lease_result['schema_readers'] = dict(evidence, record=job, reused=not ran)
+                else:
+                    lease_result['schema_readers'] = dict(status='held', record=job,
+                        reason=work.records[job]['status'], dispatch_authorized=False)
         if (lease_comparison or g08) and task == 'verify':
             from . import sdk_aperture, sdk_lease_comparison
 
@@ -1133,6 +1163,7 @@ def _watch(
     bundle_dir=None,
     lease_comparison=False,
     g08=False,
+    schema_packages=None,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -1147,11 +1178,17 @@ def _watch(
         require(path.resolve(strict=True) == path)
         binding = (path, path.lstat())
 
+    def reader_inputs():
+        if schema_packages is None:
+            return ()
+        folder = Path(schema_packages).absolute()
+        return tuple(_plan_input(p) for p in (folder, folder/'STOP', folder/'PAUSE'))
+
     def inputs():
         primary = git_inputs(root, tracking=True) if discover else git_inputs(root)
         if binding:
             primary = primary | {binding[0]}
-        secondary = set()
+        secondary = {path for path, _ in reader_inputs()}
         if workflow_event:
             secondary.add(_plan_input(workflow_event)[0])
         if hosted:
@@ -1239,6 +1276,8 @@ def _watch(
                             revision = (revision, tuple(sorted(notices)))
                     if ozagia and len(ozagia) in (4, 5):
                         revision = (revision, _plan_input(ozagia[2]))
+                    if schema_packages is not None:
+                        revision = (revision, reader_inputs())
                     for checkout in (media, ozmaos, ozagia[0] if ozagia else None, coordinator):
                         if checkout is None:
                             continue
@@ -1274,9 +1313,10 @@ def _watch(
                                     wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia,
                                          **({'lease_comparison':True} if lease_comparison else {}),
                                          **({'g08':True} if g08 else {}),
+                                         **({'schema_packages':schema_packages} if schema_packages is not None else {}),
                                          **({'bundle_dir':bundle_dir} if bundle_dir else {}),
                                          **({'repair_revision':repair_revision} if repair_revision else {}))
-                                    if media is not None or ozmaos is not None or ozagia or lease_comparison or g08
+                                    if media is not None or ozmaos is not None or ozagia or lease_comparison or g08 or schema_packages is not None
                                     else wake(root)
                                 )
                                 if prepare:
