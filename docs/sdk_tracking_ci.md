@@ -184,6 +184,22 @@ example, replace `{grant}` with `{link}`, then revoke `grant`. The newer
 model keeps the target active. The comparison only observes the reference
 model's dispatch boolean. Neither result grants dispatch or acceptance.
 
+`--schema-readers PACKAGES` checks the C0 migration fixtures for directory
+IR, Zigbee IR, detection profile and interaction draft. Supply the reviewed
+Python 3.12 SDK conformance site-packages directory (jsonschema 4.23.0).
+The listener copies only the pinned dependencies into read-only storage
+and runs validation in an isolated network namespace. An absent directory
+or a STOP or PAUSE inside it holds only this comparison. Install the
+directory by rename or remove the owned marker to wake the listener.
+
+`schema_readers` retains 24 results across two historical revisions, the
+downstream pin, the fixture's original current revision, the portfolio SDK
+revision and #62. Nine paths have no reader. Each of the 15 present readers
+accepts its fixture and rejects a missing schema discriminator. Only the
+downstream directory reader rejects `uninterpreted-attribute-options`.
+A failed Git read cannot stand in for an absent schema. This comparison
+does not exercise runtime consumers or supply G07 observations.
+
 `ozagia check --sdk-roles --watch --media /path/to/controller` follows
 both local Git checkouts. Use `--events` instead of `--watch` to send wake
 lines. After SDK role and consumer verification, Ozagia compares the committed
