@@ -3,7 +3,6 @@ import pytest
 from ozagia.core import delta_portfolio as delta
 
 
-
 @pytest.mark.parametrize('fault', ['valid', 'duplicate', 'cycle', 'missing', 'advisory', 'studio', 'hold', 'rejected'])
 def test_projection(fault):
     task = dict(id='ozmastudio:p:design', project='ozmastudio', source='plan', line=1, summary='Design',

@@ -8,7 +8,8 @@ from ozagia.core.review_portfolio import current_portfolio
 
 @pytest.mark.parametrize(
     "version,snapshot",
-    [(78, connected_fixture.V78), (79, connected_fixture.V79), (80, connected_fixture.V80)],
+    [(78, connected_fixture.V78), (79, connected_fixture.V79), (80, connected_fixture.V80),
+     (81, connected_fixture.V81)],
 )
 def test_returns_latest_confirmed_folder(tmp_path, monkeypatch, version, snapshot):
     folder = tmp_path / f"portfolio-v{version}"
