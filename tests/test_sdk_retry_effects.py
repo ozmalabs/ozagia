@@ -2,6 +2,26 @@ import pytest
 
 from ozagia.integrations.ozma import sdk_storage_verifier as verifier, storage_isolation as iso
 
+
+@pytest.mark.parametrize('status', ['quota','stale_revision'])
+def test_conflicting_content_preserves_terminal_receipt(status):
+    product,count,name=verifier.CASES[iso.REJECTED_BLOB]
+    assert product==iso.CONFLICT_BLOB and count==19 and iso.CONFLICT_TEST.endswith('.'+name)
+    anchor=b"                raise Refused('conflict')\n"
+    mutated=iso.conflict_control(anchor,status)
+    assert status.encode() in mutated and b'del self.receipts[key]' in mutated
+    alternate=verifier.control(anchor,count,name)
+    assert b'self.receipts[key] = content, outcome' in alternate and alternate!=mutated
+    for value in (b'',anchor*2):
+        with pytest.raises(PermissionError):
+            iso.conflict_control(value,status)
+        with pytest.raises(PermissionError):
+            verifier.control(value,count,name)
+    with pytest.raises(PermissionError):
+        iso.conflict_control(anchor,'committed')
+    with pytest.raises(PermissionError):
+        verifier.control(anchor,count-1,name)
+
 @pytest.mark.parametrize('status', ['committed','quota','stale_revision'])
 def test_rejected_receipt_controls(status):
     blob, count, name = verifier.CASES[iso.LOOKUP_BLOB]
