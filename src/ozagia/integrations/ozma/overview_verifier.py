@@ -125,6 +125,11 @@ def rehearse(root, revision, preview, guard):
         run(True)
         git("apply", "--include=" + TARGET, "-", data=patch)
         run(False)
+        git('add', '--', TARGET)
+        tree = git('write-tree').decode().strip()
+        require(git('diff', '--cached', '--name-only', '-z', revision) == TARGET.encode() + b'\0')
+        git('reset', '-q', revision, '--', TARGET)
+        check(True)
         git("apply", "--reverse", "--include=" + TARGET, "-", data=patch)
         check(False)
         require(load(target) == before)
@@ -137,7 +142,33 @@ def rehearse(root, revision, preview, guard):
             rollback="restored",
             processes=pids,
             product=preview["product"],
+            candidate_tree=tree,
             approval=None,
             acceptance=None,
             dispatch_authorized=False,
         )
+
+def compare_repair(root, revision, preview, rehearsal, successor, guard):
+    """Match the rehearsed tree against a separately supplied one-file fix."""
+    import re
+    from ozagia.core.migration_delivery import original
+
+    guard()
+    require(re.fullmatch('[a-f0-9]{40}', successor) and successor != revision)
+    require(preview['status'] == 'review_required' and preview['revision'] == revision
+            and preview['file'] == TARGET and preview['attempts'] == 1)
+    require(rehearsal['status'] == 'verified' and rehearsal['rollback'] == 'restored'
+            and rehearsal['cases'] == list(CASES) and rehearsal['baseline_failures'] == 2
+            and rehearsal['candidate_passes'] == 2 and rehearsal['product'] == preview['product'])
+    tree = rehearsal['candidate_tree']
+    require(re.fullmatch('[a-f0-9]{40}', tree))
+    require(original(root, 'show', '-s', '--format=%H %P %T', successor).decode().split()
+            == [successor, revision, tree])
+    require(original(root, 'diff', '--no-renames', '--name-only', '-z', revision, successor)
+            == TARGET.encode() + b'\0')
+    for ref, key in [(revision, 'base'), (successor, 'product')]:
+        require(original(root, 'ls-tree', ref, '--', TARGET).startswith(b'100644 blob '))
+        require(sha256(original(root, 'show', ref + ':' + TARGET)).hexdigest() == preview[key])
+    guard()
+    return dict(status='matched', base=revision, revision=successor, tree=tree,
+                product=preview['product'], approval=None, acceptance=None, dispatch_authorized=False)

@@ -109,7 +109,7 @@ def validate_report(local, report):
     )
 
 
-def follow(work, parent, revision, current, target):
+def follow(work, parent, revision, current, target, *, repair_revision=None):
     checkout, pin, *comparison = target
     # Optional report pair precedes the optional ancestor in the CLI target.
     base = comparison.pop() if len(comparison) in (1, 3) else None
@@ -206,7 +206,7 @@ def follow(work, parent, revision, current, target):
                 )
             else:
                 try:
-                    preview = overview_repair.proposal(root, pin)
+                    preview = overview_repair.proposal(root, pin, **({'replay':True} if repair_revision else {}))
                 except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                     preview = dict(status="held", reason=type(exc).__name__)
             guard()
@@ -251,6 +251,7 @@ def follow(work, parent, revision, current, target):
             digest(Path(__file__).read_text()),
             digest(Path(check.__file__).read_text()),
             overview,
+            bool(repair_revision),
             planner,
         ],
         run,
@@ -267,6 +268,15 @@ def follow(work, parent, revision, current, target):
         require(result.get("planner") == planner)
         require(base is None or result.get("base") == base)
     row = dict(result, record=key, reused=not executed)
+    if repair_revision is not None:
+        try:
+            row['repair_comparison'] = overview_verifier.compare_repair(
+                root, pin, row['overview'], row['overview_verification'], repair_revision, guard
+            )
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+            row['repair_comparison'] = dict(status='held',reason=type(exc).__name__,approval=None,
+                                            acceptance=None,dispatch_authorized=False)
+        guard()
     if comparison:
         try:
             row["comparison"] = compare(row, *comparison, guard)

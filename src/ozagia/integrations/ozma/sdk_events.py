@@ -50,6 +50,8 @@ def _listener_sources():
             txn,
             sdk_os,
             sdk_self_check,
+            sdk_self_check.overview_repair,
+            sdk_self_check.overview_verifier,
         )
     ) + (Path(__file__),)
 
@@ -256,7 +258,7 @@ def storage_check(root, revision, current):
         )
 
 
-def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None):
+def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=None, repair_revision=None):
     root = Path(root).resolve(strict=True)
     folder = state_path(root, "sdk-events", digest(str(root)))
 
@@ -462,7 +464,8 @@ def wake(root, *, media=None, ozmaos=None, ozagia=None, checkpoint=None, pins=No
             from . import sdk_self_check
 
             try:
-                own = sdk_self_check.follow(work, key, revision, current, ozagia)
+                own = sdk_self_check.follow(work, key, revision, current, ozagia,
+                                             **({'repair_revision':repair_revision} if repair_revision else {}))
             except (OSError, subprocess.SubprocessError):
                 own = dict(status="held", reason="Ozagia checkout missing, changed or paused")
         require(current() == revision)
@@ -1093,6 +1096,7 @@ def _watch(
     heavy_lock=None,
     once=False,
     wait_publication=False,
+    repair_revision=None,
 ):
     """Subscribe before reading HEAD, rearming after a branch or marker change."""
     import select
@@ -1231,7 +1235,8 @@ def _watch(
                                 if check is not None:
                                     check()
                                 result = (
-                                    wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia)
+                                    wake(root, media=media, ozmaos=ozmaos, ozagia=ozagia,
+                                         **({'repair_revision':repair_revision} if repair_revision else {}))
                                     if media is not None or ozmaos is not None or ozagia
                                     else wake(root)
                                 )
