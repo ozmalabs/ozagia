@@ -77,6 +77,13 @@ def observe(args, announce):
             if request.get('private_merge') == 'True':
                 from . import private_readback
                 private = private_readback.reopen(maintenance / 'private', source, marker, tests, plan, check)
+            products = None
+            if request.get('gateway_packet') not in (None, 'None'):
+                from . import product_readback
+                require(private is not None and args.products_pin)
+                products = product_readback.inspect(root, request, audit, private, comparison, args.products_pin, check)
+            else:
+                require(not args.products_pin)
             check()
 
         def notice(row):
@@ -102,6 +109,10 @@ def observe(args, announce):
             with capacity_slot(args.lock, args.output, args.controls, True):
                 require(private == private_readback.reopen(maintenance / 'private', source, marker, tests, plan, check))
                 evidence['private_comparison'] = private_readback.match(private, result['local_tests'])
+                if products is not None:
+                    require(products == product_readback.inspect(root, request, audit, private, comparison,
+                                                                 args.products_pin, check))
+                    evidence['products'] = products
         raw = json.dumps(evidence, sort_keys=True).encode()
         if not os.path.lexists(args.output / 'integration.json'):
             retain(args.output, 'integration.json', raw, check)
@@ -117,4 +128,5 @@ if __name__ == '__main__':
     for name in ('request-pin', 'plan-pin', 'result-pin', 'suite-pin'):
         parser.add_argument('--' + name, required=True)
     parser.add_argument('--route', type=lambda x: Path(x).absolute())
+    parser.add_argument('--products-pin')
     print(json.dumps(observe(parser.parse_args(), lambda row: print(json.dumps(row), flush=True))))
