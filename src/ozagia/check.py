@@ -638,6 +638,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--ozmaos',metavar='CHECKOUT',help='with SDK events or watch, run reviewed offline OS lease tests')
     ap.add_argument('--ozagia',nargs=2,metavar=('CHECKOUT','REVISION'),help='with SDK events or watch, check a trusted clean Ozagia integration at an explicit commit')
     ap.add_argument('--ozagia-comparison',nargs=2,metavar=('REPORT','SHA256'),help='compare a separately pinned integrated JSON report against the Ozagia self-check')
+    ap.add_argument('--overview-successor',metavar='COMMIT',help='compare a rehearsed overview repair to the pinned direct successor of --ozagia')
     ap.add_argument('--prepare-storage',action='store_true',help='with SDK events or watch, verify pending storage tests in another process and create a private candidate')
     ap.add_argument('--review-dir',help='with --prepare-storage, export a detached two-commit checkout under an existing private directory')
     ap.add_argument('--discover-ci',action='store_true',help='with SDK events or watch, read GitHub push metadata when HEAD matches origin/main')
@@ -650,6 +651,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument('--portfolio-tracking',action='store_true',help='read the portfolio SDK tracking ref and objects instead of the private clone tracking ref')
     ap.add_argument('--wait-publication',action='store_true',help='with --watch --once --hosted-ci, wait up to 30 minutes for missing portfolio evidence')
     args = ap.parse_args(argv)
+    if args.overview_successor is not None and not (args.ozagia and re.fullmatch('[a-f0-9]{40}',args.overview_successor)):
+        ap.error('--overview-successor requires --ozagia and a full commit ID')
     if args.wait_publication and not (args.once and args.watch and args.hosted_ci):
         ap.error('--wait-publication requires --watch --once --hosted-ci')
     if args.portfolio_tracking and not args.compare_tracking:
@@ -773,6 +776,8 @@ def main(argv: list[str] | None = None) -> int:
                              discover=args.discover_ci,hosted=args.hosted_ci,os_ci=args.os_ci,
                              reviewer=reviewer(local_key) if args.local_review else None,
                              coordinator=args.coordinator_checkout)
+                if args.overview_successor:
+                    options['repair_revision']=args.overview_successor
                 if args.watch:
                     if args.wait_publication:
                         options['wait_publication']=True

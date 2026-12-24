@@ -18,6 +18,14 @@ The listener rechecks the plan and checkout inputs. STOP, PAUSE or changed
 inputs interrupt recovery. With this option a held hosted comparison exits
 with status 2. A successful recovery reports `publication_retry: true`.
 
+With `--ozagia CHECKOUT REVISION`, `--overview-successor COMMIT` compares
+a rehearsed `REPO_SHAPE.md` repair against a pinned direct successor. A
+detached replay retains the prior branch observation only when all other
+environment lines match. The listener checks the complete tree, single
+changed path and original and repaired bytes after a private rollback.
+`repair_comparison` is separate from the original held self-check. No source
+branch is updated. Changing only the successor reuses the rehearsal.
+
 For shared capacity, pass `--heavy-lock FILE` to `ozagia check --sdk-roles
 --watch` with an existing regular lock file. The checkout stays exclusively
 owned while idle. Only assessment and verification hold the heavy lock.

@@ -18,7 +18,23 @@ TARGET = "REPO_SHAPE.md"
 ENVIRONMENT = "## Generation environment (observed; not checked)"
 
 
-def proposal(root, revision):
+def preserve_git_observation(before, generated):
+    """Keep branch observations on detached replay; change no other rendered lines."""
+    prefix, env = generated.split(ENVIRONMENT)
+    old = before.split(ENVIRONMENT)[1]
+    git_line = r'^- Git: head `-`; ref `refs/heads/dev/[a-zA-Z0-9_.-]+`; state unknown\.$'
+    prior = re.findall(git_line, old, re.M)
+    detached = r'^- Git: head `[a-f0-9]{40}`; ref `-`; state read\.$'
+    if len(prior) != 1 or len(re.findall(detached, env, re.M)) != 1:
+        return generated
+    updated = re.sub(detached, prior[0], env, flags=re.M)
+    updated = updated.replace('configuration=read, git=read, git_files=',
+                              'configuration=read, git=unknown, git_files=')
+    if updated.split('\nStable content hash:')[0] != old.split('\nStable content hash:')[0]:
+        return generated
+    return prefix + ENVIRONMENT + updated
+
+def proposal(root, revision, *, replay=False):
     root = Path(root).absolute()
     require(
         root.name == "ozagia"
@@ -47,7 +63,9 @@ def proposal(root, revision):
             shape["identity"]["package"] == "ozagia"
             and shape["environment"]["budget_exceeded"] is False
         )
-        return shape, repo_shape.render_markdown(shape)
+        rendered = repo_shape.render_markdown(shape)
+        require(rendered.count(ENVIRONMENT) == 1)
+        return shape, preserve_git_observation(before, rendered) if replay else rendered
 
     guard()
     raw = load(target)
