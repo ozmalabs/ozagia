@@ -425,6 +425,8 @@ def joined(root, state, *, plan_path=None, pin=None, review=None):
                 storage_isolation.ITEM_BLOB: storage_isolation.ITEM_TEST,
                 storage_isolation.EFFECT_BLOB: storage_isolation.ITEM_TEST,
                 storage_isolation.REVOCATION_BLOB: storage_isolation.REVOCATION_TEST,
+                storage_isolation.HEAD_BLOB: storage_isolation.HEAD_TEST,
+                storage_isolation.QUOTA_BLOB: storage_isolation.QUOTA_TEST,
             }.get(blob)
             if detected:
                 candidate = sdk_integration.candidate_readback(
