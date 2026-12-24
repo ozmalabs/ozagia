@@ -30,6 +30,7 @@ class Settings:
         self.key = self.applied = self.preview = self.focus = None
         self.rollback = False
         self.message = ''
+        self.runtime_report = None
 
     def _values(self):
         if not self.demo:
@@ -47,6 +48,9 @@ class Settings:
         return result
 
     def view(self):
+        if self.key == 'runtime':
+            from .native_runtime_status import status_view
+            return status_view(self.runtime_report)
         if self.key == 'members':
             return self._members()
         values = self._values()
@@ -56,6 +60,7 @@ class Settings:
                          f"{values[key]['source']} · {values[key]['description']}") for key in CHOICES]
             if self.registry and self.project:
                 rows.insert(0, _row('members', 'Project members', f'Inspect roles for {self.project}'))
+            rows.append(_row('runtime', 'Native runtime', 'Inspect startup verification and SDK revision'))
             return dict(title=title, rows=rows, focus=self.focus, searchable=True, show_details=True)
         item = values[self.key]
         when = 'Restart required' if item['restart_required'] else 'No restart flagged'
@@ -127,6 +132,8 @@ class Settings:
             raise ValueError('unavailable action')
         if self.key == 'members':
             return self._access_action(key)
+        if self.key == 'runtime':
+            return self.back() if key == 'return' else self.view()
         self.message = ''
         if self.key is None:
             self.key = self.focus = key

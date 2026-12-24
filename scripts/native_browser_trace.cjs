@@ -246,6 +246,11 @@ async function run() {
         }
         await select('Back');
       }
+      if (name === 'Settings') {
+        await select('Native runtime'); await audit();
+        assert(state.view.rows.some(r => r.label === 'Manifest not checked'));
+        await select('Return to settings');
+      }
       if (name === 'Inference') {
         await select('Compare routing scenarios'); await audit();
         await select('Pin · cloud/fast');

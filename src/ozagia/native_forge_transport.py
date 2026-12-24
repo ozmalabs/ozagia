@@ -10,6 +10,7 @@ from threading import Thread
 from time import monotonic
 
 from .native_forge import Client
+from .native_forge_tls import _contexts
 
 _LOCAL = "127.0.0.1"
 _REQUEST = 16 * 1024
@@ -79,41 +80,45 @@ def _dispatch(client, request):
 
 class _Handler(BaseRequestHandler):
     def handle(self):
-        sock = self.request
+        try:
+            self.request.settimeout(2)
+            with self.server.tls.wrap_socket(self.request, server_side=True) as sock:
+                self._exchange(sock)
+        except (OSError, ValueError, RecursionError):
+            # Failed handshakes and invalid frames get no RPC response.
+            return
+
+    def _exchange(self, sock):
         key = self.server.key
         nonce = secrets.token_bytes(32)
+        sock.sendall(nonce)
+        request, tag = _receive(sock, key, b"request" + nonce, _REQUEST, 2)
         try:
-            sock.settimeout(2)
-            sock.sendall(nonce)
-            request, tag = _receive(sock, key, b"request" + nonce, _REQUEST, 2)
-            try:
-                response = ["ok", _dispatch(self.server.client, request)]
-            except PermissionError:
-                response = ["denied", "operation denied"]
-            except ValueError as exc:
-                response = ["invalid", str(exc)]
-            except (KeyError, TypeError, OSError):
-                response = ["invalid", "review operation failed"]
-            sock.settimeout(2)
-            try:
-                _send(sock, key, b"response" + tag, response, _RESPONSE)
-            except ValueError:
-                error = ["invalid", "review response too large; refresh before retrying"]
-                _send(sock, key, b"response" + tag, error, _RESPONSE)
-        except (OSError, ValueError, RecursionError):
-            # Unauthenticated, malformed or incomplete frames get no response.
-            return
+            response = ["ok", _dispatch(self.server.client, request)]
+        except PermissionError:
+            response = ["denied", "operation denied"]
+        except ValueError as exc:
+            response = ["invalid", str(exc)]
+        except (KeyError, TypeError, OSError):
+            response = ["invalid", "review operation failed"]
+        sock.settimeout(2)
+        try:
+            _send(sock, key, b"response" + tag, response, _RESPONSE)
+        except ValueError:
+            error = ["invalid", "review response too large; refresh before retrying"]
+            _send(sock, key, b"response" + tag, error, _RESPONSE)
 
 
 class _ReviewClient:
-    def __init__(self, client, port, key):
+    def __init__(self, client, port, key, tls):
         self.root = client.root
         self.actor = client.actor
         self._port = port
         self._key = key
+        self._tls = tls
 
     def _call(self, operation, *args):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        with self._tls.wrap_socket(socket.socket(), server_hostname=_LOCAL) as sock:
             sock.settimeout(5)
             sock.connect((_LOCAL, self._port))
             nonce = _read(sock, 32, monotonic() + 5)
@@ -163,7 +168,9 @@ def connect(stack, client):
         return allowed and client._authorize(actor, action) is True
 
     host = Client(client.root, client.actor, authorize=granted)
+    server_tls, client_tls = _contexts()
     server = stack.enter_context(TCPServer((_LOCAL, 0), _Handler, bind_and_activate=False))
+    server.tls = server_tls
     server.client = host
     server.key = secrets.token_bytes(32)
     server.server_bind()
@@ -172,4 +179,4 @@ def connect(stack, client):
     thread.start()
     stack.callback(thread.join)
     stack.callback(server.shutdown)
-    return _ReviewClient(host, server.server_address[1], server.key)
+    return _ReviewClient(host, server.server_address[1], server.key, client_tls)

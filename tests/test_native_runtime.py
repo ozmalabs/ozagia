@@ -110,3 +110,106 @@ def test_failed_probe_discards_stage(package, monkeypatch):
     with pytest.raises(subprocess.CalledProcessError):
         runtime.install(*package)
     assert set(root.parent.iterdir()) == before
+
+
+@pytest.fixture
+def signed(package, tmp_path):
+    ed = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.ed25519")
+    from cryptography.hazmat.primitives import serialization as ser
+
+    key = ed.Ed25519PrivateKey.generate()
+    private = tmp_path / "private.pem"
+    public = tmp_path / "public.pem"
+    private.write_bytes(
+        key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption())
+    )
+    private.chmod(0o600)
+    public.write_bytes(
+        key.public_key().public_bytes(ser.Encoding.PEM, ser.PublicFormat.SubjectPublicKeyInfo)
+    )
+    state = tmp_path / "floor"
+    state.write_bytes(b"0\n")
+    state.chmod(0o600)
+
+    def build(version, label):
+        archive = tmp_path / f"{label}.tar"
+        receipt = tmp_path / f"{label}.json"
+        signature = tmp_path / f"{label}.sig"
+        runtime.pack(
+            tmp_path / "source",
+            archive,
+            receipt,
+            version=version,
+            signing_key=private,
+            signature=signature,
+        )
+        return archive, receipt, dict(public_key=public, signature=signature, state=state)
+
+    return build
+
+
+def test_signed_upgrade_and_rollback(signed, tmp_path, monkeypatch):
+    old, first, a = signed(1, "first")
+    previous = tmp_path / "previous"
+    runtime.install(old, previous, first, **a)
+    runtime.check(previous, first, **a)
+    host = tmp_path / "source/host.so"
+    host.write_bytes(host.read_bytes() + b"upgrade")
+    new, second, b = signed(2, "second")
+    current = tmp_path / "current"
+    runtime.install(new, current, second, **b)
+    runtime.check(current, second, **b)
+    host.write_bytes(host.read_bytes() + b"conflict")
+    other, third, c = signed(2, "other")
+    monkeypatch.setattr(runtime, "probe", lambda path: pytest.fail("loaded rejected code"))
+    with pytest.raises(ValueError, match="downgrade"):
+        runtime.check(previous, first, **a)
+    for archive, receipt, trust in [(old, first, a), (other, third, c)]:
+        with pytest.raises(ValueError, match="downgrade"):
+            runtime.install(archive, tmp_path / "rejected", receipt, **trust)
+    assert not (tmp_path / "rejected").exists()
+    assert a["state"].read_text() == f"2 {runtime.digest(second.read_bytes())}\n"
+
+
+@pytest.mark.parametrize(
+    "target", ["signature", "manifest", "key", "state", "missing", "archive", "pin"]
+)
+def test_signed_rejection_before_probe(signed, tmp_path, monkeypatch, target):
+    archive, receipt, trust = signed(1, "first")
+    state = trust["state"]
+    if target == "signature":
+        trust["signature"].write_bytes(bytes(64))
+    elif target == "manifest":
+        receipt.write_bytes(receipt.read_bytes().replace(b'"version": 1', b'"version": 2'))
+    elif target == "key":
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        trust["signature"].write_bytes(Ed25519PrivateKey.generate().sign(receipt.read_bytes()))
+    elif target == "state":
+        state.write_bytes(b"corrupt")
+    elif target == "missing":
+        state.unlink()
+    elif target == "archive":
+        archive.write_bytes(archive.read_bytes() + b"!")
+    else:
+        trust = dict(pin=runtime.digest(receipt.read_bytes()))
+    before = state.read_bytes() if state.exists() else None
+    monkeypatch.setattr(runtime, "probe", lambda path: pytest.fail("loaded rejected code"))
+    with pytest.raises((ValueError, FileNotFoundError)) as exc:
+        runtime.install(archive, tmp_path / "rejected", receipt, **trust)
+    if target in ("signature", "manifest", "key"):
+        assert "invalid manifest signature" in str(exc.value)
+    assert not (tmp_path / "rejected").exists()
+    assert (state.read_bytes() if state.exists() else None) == before
+
+
+def test_failed_signed_probe_preserves_floor(signed, tmp_path, monkeypatch):
+    archive, receipt, trust = signed(7, "candidate")
+
+    def fail(path):
+        raise subprocess.CalledProcessError(1, "probe")
+
+    monkeypatch.setattr(runtime, "probe", fail)
+    with pytest.raises(subprocess.CalledProcessError):
+        runtime.install(archive, tmp_path / "candidate", receipt, **trust)
+    assert trust["state"].read_bytes() == b"0\n"

@@ -37,11 +37,13 @@ echo '{"title":"Offline","rows":[]}' | xvfb-run -a python -I -m ozagia.native_ho
 ```
 
 Use a private directory and trusted loader environment, with no concurrent
-writers. Keep the previous directory, manifest and trusted pin. For rollback,
+writers. Keep the previous directory, manifest and trusted pin. For rollback
+in digest mode only,
 stop the application, run `check` against the previous directory with its
 manifest and pin, export that directory as `OZAGIA_NATIVE_DIR`, then restart.
-The wheel reads the environment directly; repeat `check` before launch because
-the wheel does not enforce package verification or reload mapped libraries.
+The workspace reads the environment directly. To check at launch, supply
+`--runtime-manifest manifest.json --runtime-sha256 "$pin"` with the independently
+trusted digest. Without verification options there is no automatic preflight.
 
 The helper validates a bounded canonical USTAR stream against fixed headers,
 sizes, file digests and modes. It writes only `host.so`,
@@ -51,9 +53,85 @@ then renames into a fresh destination. `check` rejects extra entries, links,
 unsafe modes and byte changes before loading code. The Qt drill separately
 exercises resolver admission and the v4 callback. `pack` loads trusted build
 outputs; the builder must establish SDK provenance. The SDK commit is a builder
-assertion, not independently recoverable from the ELF files. No signatures,
+assertion, not independently recoverable from the ELF files. No product signing,
 release, redistribution clearance or cross-distribution support are claimed.
 Qt and transitive dependency licensing still require review before distribution.
+
+## Cycle 11 · Signed upgrade drill
+
+Signed mode requires the optional Python `cryptography` library (tested with
+51.0.1). Digest mode still uses the standard library and schema 1. Schema 2 adds
+a positive integer `version` below 2^63. Ed25519 signs the exact manifest bytes,
+including the archive digest, file metadata and runtime contract. The detached
+signature is 64 raw bytes. Supply the trusted PEM public key independently of
+the package. The printed digest from signed `pack` is for inspection; `--sha256`
+cannot authorize a schema 2 manifest.
+
+Example local drill with a disposable key in a new private scratch directory.
+Run in Bash from the checkout with the cached build and `cryptography` available.
+Keep the private PKCS#8 PEM on the builder. Only the archive, manifest and
+signature travel together. In this simulation both roles share a machine.
+
+```bash
+set -eu
+umask 077
+work=$(mktemp -d /tmp/opencode/n8-sign.XXXXXXXX)
+trap 'rm -rf "$work"' EXIT
+openssl genpkey -algorithm ED25519 -out "$work/private.pem"
+openssl pkey -in "$work/private.pem" -pubout -out "$work/public.pem"
+helper=(.venv/bin/python -I scripts/native_runtime.py)
+source_dir=~/.cache/ozagia/native-00f7f426a5f4f604c73494000abb641896a26715
+# Consumer bootstrap: exclusively create the floor ONCE per trusted stream.
+(set -C; printf '0\n' > "$work/floor")
+for version in 1 2; do
+  base="$work/$version"
+  "${helper[@]}" pack "$source_dir" "$base.tar" "$base.json" \
+    --version "$version" --signing-key "$work/private.pem" --signature "$base.sig"
+  trust=(--public-key "$work/public.pem" --signature "$base.sig" --state "$work/floor")
+  "${helper[@]}" install "$base" "$base.tar" "$base.json" "${trust[@]}"
+  "${helper[@]}" check "$base" "$base.json" "${trust[@]}"
+done
+```
+
+Use the same persistent, private mode-0600 state file for all installs and
+checks outside this disposable drill. Missing or malformed state fails closed.
+Both commands lock the state directory and advance the floor atomically after
+the authenticated runtime passes its probe. Reusing a version requires identical
+manifest bytes. Lower versions and conflicting builds fail before loading code.
+The floor advances before the final install rename; if publication fails, retry
+the identical manifest at a fresh destination. To restore prior code, sign it
+with a higher version. Bootstrap accepts any valid signed version; establish the
+first version through a trusted channel to avoid replay on first use.
+
+Protect the helper, public key, state and launch environment independently.
+Restoring an old state file, switching to legacy digest packages or launching
+without verification options bypasses this local policy. There is no hardware
+counter or mandatory enforcement. No production keys or release artifacts were created.
+
+### Verify when starting the workspace
+
+Use the installed wheel's verification options for each launch. In the signed
+example above, run this before leaving the scratch shell:
+
+```sh
+OZAGIA_NATIVE_DIR="$work/2" ozagia-workspace --demo --section settings \
+  --runtime-manifest "$work/2.json" --runtime-public-key "$work/public.pem" \
+  --runtime-signature "$work/2.sig" --runtime-state "$work/floor"
+```
+
+Open **Native runtime** for the startup result. The report contains the version,
+SDK, ABI, platform and file digests. It omits paths and key material. The check
+runs before opening the workspace, including for terminal and JSON modes if
+requested. A successful signed check can advance the private version state.
+Keep the verified directory and loader environment trusted through launch;
+this checks files at startup and does not monitor later replacements.
+
+Cycle 11 checks: 27 unit cases passed plus Ruff. The CLI reproduced the schema 1
+pin above and installed and checked versions 1 and 2 of the same cached build
+with an ephemeral Ed25519 key. A mismatched signature and subsequent version 1
+check were rejected. Unit tests also changed synthetic host bytes between
+versions and covered conflicting versions, rollback on install, tampering,
+missing or damaged state and a failed probe.
 
 ## Reproduce from the Ozagia checkout
 
@@ -75,7 +153,7 @@ TMPDIR=/tmp/opencode .venv/bin/python scripts/native_runtime_drill.py \
 .venv/bin/ruff check scripts/native_runtime*.py tests/test_native_runtime*.py
 ```
 
-Passed: 18 unit cases and Ruff. The drill installed the wheel offline with
+The original digest drill installed the wheel offline with
 `--no-build` into a fresh venv outside the checkout. It used a disposable home,
 isolated Python and an unusable `PATH` inside the Qt process. Previous,
 relocated candidate (path with a space), and restored previous each returned

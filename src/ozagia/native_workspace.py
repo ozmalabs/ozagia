@@ -498,6 +498,11 @@ def run_terminal(ws, *, read=input, write=print):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--demo', action='store_true', help='independent disposable examples')
+    parser.add_argument('--runtime-manifest', type=Path, help='verify installed Qt runtime before startup')
+    parser.add_argument('--runtime-sha256', help='independently trusted runtime manifest SHA-256')
+    parser.add_argument('--runtime-public-key', type=Path, help='trusted Ed25519 runtime public key')
+    parser.add_argument('--runtime-signature', type=Path, help='detached signed runtime manifest signature')
+    parser.add_argument('--runtime-state', type=Path, help='private runtime version state updated on successful verification')
     parser.add_argument('--view-preferences', type=Path, metavar='DIR',
                         help='persist demo Projects view names, filters and grouping in an existing absolute private directory (0700)')
     parser.add_argument('--root', type=Path, help='trusted local operator registry')
@@ -548,6 +553,17 @@ def main(argv=None):
     if (args.baseline or args.recording) and not args.source:
         parser.error('baseline and recording require --source')
     with ExitStack() as stack:
+        report = None
+        trust = dict(public_key=args.runtime_public_key, signature=args.runtime_signature, state=args.runtime_state)
+        if args.runtime_manifest is not None or args.runtime_sha256 is not None or any(trust.values()):
+            if not args.runtime_manifest or not (args.runtime_sha256 or all(trust.values())):
+                parser.error('supply --runtime-manifest with a digest or public key, signature and state')
+            from .native_runtime_status import preflight
+            import subprocess
+            try:
+                report = preflight(args.runtime_manifest, args.runtime_sha256, **trust)
+            except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+                parser.error('native runtime verification failed; check the installation and trusted manifest digest')
         try:
             ws = demo_workspace(stack, preferences=args.view_preferences) if args.demo else local_workspace(stack, args)
         except (ValueError, OSError):
@@ -556,6 +572,15 @@ def main(argv=None):
             if args.view_preferences is not None:
                 parser.error('cannot load demo board views; check the absolute private directory and saved data')
             parser.error('cannot open local workspace')
+        if report and 'settings' in ws.factories:
+            factory = ws.factories['settings']
+
+            def verified_settings():
+                controller = factory()
+                controller.runtime_report = report
+                return controller
+
+            ws.factories['settings'] = verified_settings
         section = args.section
         if args.root and not args.project:
             section = 'registry'

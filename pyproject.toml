@@ -99,6 +99,7 @@ ozagia-ocelot-code = "ozagia.ocelot_code_cli:main"
 ozagia-hooks = "ozagia.hooks_cli:main"
 ozagia-console = "ozagia.console:main"
 ozagia-workspace = "ozagia.native_workspace:main"
+ozagia-notify = "ozagia.native_notify:main"
 ozagia-build-native = "ozagia.native_build:main"
 ozagia-security = "ozagia.security_cli:main"
 ozagia-secrets = "ozagia.secrets_cli:main"
@@ -132,6 +133,7 @@ Repository = "https://github.com/ozmalabs/ozagia"
 packages = ["src/ozagia"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"scripts/native_runtime.py" = "ozagia/_runtime_helper.py"
 "scripts/native_host_build.sh" = "ozagia/native_build_sources/native_host_build.sh"
 "scripts/native_host_qt.cpp" = "ozagia/native_build_sources/native_host_qt.cpp"
 "scripts/native_host_resolve.rs" = "ozagia/native_build_sources/native_host_resolve.rs"

@@ -5,10 +5,12 @@ import hashlib
 import json
 import os
 import platform
+import re
 import stat
 import subprocess
 import sys
 import tarfile
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -101,7 +103,7 @@ def archive(files):
     ) + bytes(1024)
 
 
-def manifest(files, bundle):
+def manifest(files, bundle, version=None):
     content = dict(
         schema="ozagia.native-runtime/1",
         sdk=SDK,
@@ -114,39 +116,119 @@ def manifest(files, bundle):
             for name, data in files.items()
         },
     )
+    if version is not None:
+        if type(version) is not int or not 1 <= version < 2**63:
+            raise ValueError("invalid runtime version")
+        content.update(schema="ozagia.native-runtime/2", version=version)
     return (json.dumps(content, sort_keys=True, indent=2) + "\n").encode()
 
 
-def pack(source, bundle, receipt):
+def ed25519_key(path, *, private=False):
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PrivateKey,
+            Ed25519PublicKey,
+        )
+    except ImportError as exc:
+        raise ValueError("signed mode requires cryptography") from exc
+    pem = read(path, 16384)
+    if private:
+        key = serialization.load_pem_private_key(pem, password=None)
+        if isinstance(key, Ed25519PrivateKey):
+            return key
+    else:
+        key = serialization.load_pem_public_key(pem)
+        if isinstance(key, Ed25519PublicKey):
+            return key
+    raise ValueError("expected an Ed25519 key")
+
+
+def pack(source, bundle, receipt, *, version=None, signing_key=None, signature=None):
+    signed = (version, signing_key, signature)
+    if any(x is not None for x in signed) and None in signed:
+        raise ValueError("provide --version, --signing-key and --signature together")
     files = snapshot(source)
-    probe(source)
     data = archive(files)
-    record = manifest(files, data)
-    for path, payload in ((bundle, data), (receipt, record)):
+    record = manifest(files, data, version)
+    outputs = [(bundle, data), (receipt, record)]
+    probe(source)
+    if signing_key is not None:
+        outputs.append((signature, ed25519_key(signing_key, private=True).sign(record)))
+    for path, payload in outputs:
         with path.open("xb") as output:
             output.write(payload)
     return digest(record)
 
 
-def trusted(receipt, pin):
+@contextmanager
+def trusted(receipt, pin, *, public_key=None, signature=None, state=None):
     record = read(receipt, 16384)
-    if digest(record) != pin:
-        raise ValueError("untrusted manifest")
-    return record
+    if pin is not None:
+        if any(x is not None for x in (public_key, signature, state)) or digest(record) != pin:
+            raise ValueError("untrusted manifest or mixed trust modes")
+        yield record, None
+        return
+    if None in (public_key, signature, state):
+        raise ValueError("provide --public-key, --signature and --state together")
+    key = ed25519_key(public_key)
+    from cryptography.exceptions import InvalidSignature
+
+    try:
+        key.verify(read(signature, 64), record)
+    except InvalidSignature as exc:
+        raise ValueError("invalid manifest signature") from exc
+    metadata = json.loads(record)
+    version = metadata["version"]
+    if (
+        metadata["schema"] != "ozagia.native-runtime/2"
+        or type(version) is not int
+        or not 1 <= version < 2**63
+    ):
+        raise ValueError("invalid signed runtime version")
+
+    # Lock the stable parent, since replacing the state changes its inode.
+    import fcntl
+
+    fd = os.open(state.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        previous = read(state, 128, 0o600)
+        current = f"{version} {digest(record)}\n".encode()
+        if previous != b"0\n":
+            match = re.fullmatch(rb"([1-9][0-9]{0,18}) [0-9a-f]{64}\n", previous)
+            if not match or int(match[1]) >= 2**63:
+                raise ValueError("invalid runtime state")
+            if version <= int(match[1]) and previous != current:
+                raise ValueError("runtime downgrade or conflicting version")
+        yield record, version
+        if current != previous:
+            with TemporaryDirectory(dir=state.parent) as tmp:
+                candidate = Path(tmp) / "state"
+                with candidate.open("xb") as output:
+                    os.fchmod(output.fileno(), 0o600)
+                    output.write(current)
+                    output.flush()
+                    os.fsync(output.fileno())
+                candidate.replace(state)
+                os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
-def check(directory, receipt, pin):
-    record = trusted(receipt, pin)
+def verify_directory(directory, record, version):
     files = snapshot(directory, installed=True)
-    if manifest(files, archive(files)) != record:
+    if manifest(files, archive(files), version) != record:
         raise ValueError("runtime does not match pinned manifest")
     probe(directory)
 
 
-def install(bundle, directory, receipt, pin):
-    if os.path.lexists(directory):
-        raise FileExistsError(f"refusing to replace {directory}")
-    record = trusted(receipt, pin)
+def check(directory, receipt, pin=None, **trust):
+    with trusted(receipt, pin, **trust) as (record, version):
+        verify_directory(directory, record, version)
+
+
+def unpack(bundle, record, version):
     metadata = json.loads(record)
     data = read(bundle, len(MODES) * (LIMIT + 1024) + 1024)
     if digest(data) != metadata["archive_sha256"]:
@@ -162,16 +244,25 @@ def install(bundle, directory, receipt, pin):
         offset += 512
         files[name] = data[offset : offset + size]
         offset += size + (-size % 512)
-    if archive(files) != data or manifest(files, data) != record:
+    if archive(files) != data or manifest(files, data, version) != record:
         raise ValueError("invalid archive or manifest")
+    return files
+
+
+def install(bundle, directory, receipt, pin=None, **trust):
+    if os.path.lexists(directory):
+        raise FileExistsError(f"refusing to replace {directory}")
     with TemporaryDirectory(dir=directory.parent) as tmp:
-        stage = Path(tmp) / "runtime"
-        stage.mkdir(mode=0o700)
-        for name, payload in files.items():
-            path = stage / name
-            path.write_bytes(payload)
-            path.chmod(MODES[name])
-        check(stage, receipt, pin)
+        with trusted(receipt, pin, **trust) as (record, version):
+            files = unpack(bundle, record, version)
+            stage = Path(tmp) / "runtime"
+            stage.mkdir(mode=0o700)
+            for name, payload in files.items():
+                path = stage / name
+                path.write_bytes(payload)
+                path.chmod(MODES[name])
+            verify_directory(stage, record, version)
+        # Commit the floor before exposing a new installation.
         stage.rename(directory)
 
 
@@ -184,18 +275,27 @@ def main():
         if action != "check":
             command.add_argument("archive", type=Path)
         command.add_argument("manifest", type=Path)
-        if action != "pack":
-            command.add_argument(
-                "--sha256", required=True, help="independently trusted manifest digest"
-            )
-    args = parser.parse_args()
-    try:
-        if args.action == "pack":
-            print(pack(args.directory, args.archive, args.manifest))
-        elif args.action == "install":
-            install(args.archive, args.directory, args.manifest, args.sha256)
+        command.add_argument("--signature", type=Path)
+        if action == "pack":
+            command.add_argument("--version", type=int)
+            command.add_argument("--signing-key", type=Path)
         else:
-            check(args.directory, args.manifest, args.sha256)
+            auth = command.add_mutually_exclusive_group(required=True)
+            auth.add_argument("--sha256", dest="pin", help="independently trusted manifest digest")
+            auth.add_argument("--public-key", type=Path)
+            command.add_argument("--state", type=Path)
+    args = vars(parser.parse_args())
+    action = args.pop("action")
+    args["receipt"] = args.pop("manifest")
+    if action != "check":
+        args["bundle"] = args.pop("archive")
+    try:
+        if action == "pack":
+            print(pack(args.pop("directory"), **args))
+        elif action == "install":
+            install(**args)
+        else:
+            check(**args)
     except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 

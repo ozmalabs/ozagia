@@ -79,11 +79,13 @@ def _query(value):
 _Tick = c.CFUNCTYPE(c.c_int)
 
 
+def runtime_directory():
+    return Path(os.environ.get('OZAGIA_NATIVE_DIR', Path.home() / '.cache/ozagia' / f'native-{SDK}'))
+
+
 class _Host:
     def __init__(self):
-        self.directory = Path(
-            os.environ.get("OZAGIA_NATIVE_DIR", Path.home() / ".cache/ozagia" / f"native-{SDK}")
-        ).resolve()
+        self.directory = runtime_directory().resolve()
         try:
             self.lib = c.CDLL(str(self.directory / "host.so"))
             self.lib.host_step_v3.argtypes = [c.c_char_p] * 5

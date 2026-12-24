@@ -24,6 +24,26 @@ def check(repo, sdk, tmp):
     run('uv', 'venv', '--offline', '--python', sys.executable, tmp / 'venv')
     run('uv', 'pip', 'install', '--offline', '--python', bin_dir / 'python', str(wheel) + '[lang-python]')
     run(bin_dir / 'ozagia-build-native', sdk)
+    if '--notification-preferences' not in run(bin_dir / 'ozagia-notify', '--help', capture=True):
+        raise RuntimeError('missing delivery CLI')
+    run(bin_dir / 'python', '-I', '-c', '''
+from pathlib import Path
+from cryptography.hazmat.primitives import serialization as ser
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from ozagia import _runtime_helper as helper
+key = Ed25519PrivateKey.generate()
+Path('key').write_bytes(key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()))
+Path('key').chmod(0o600)
+Path('pub').write_bytes(key.public_key().public_bytes(ser.Encoding.PEM, ser.PublicFormat.SubjectPublicKeyInfo))
+Path('floor').write_bytes(bytes([48, 10]))
+Path('floor').chmod(0o600)
+helper.pack(Path('native'), Path('bundle'), Path('manifest'), version=1, signing_key=Path('key'), signature=Path('sig'))
+Path('key').unlink()
+helper.install(Path('bundle'), Path('signed'), Path('manifest'), public_key=Path('pub'), signature=Path('sig'), state=Path('floor'))
+''')
+    env['OZAGIA_NATIVE_DIR'] = str(tmp / 'signed')
+    run(bin_dir / 'ozagia-workspace', '--runtime-manifest', 'manifest', '--runtime-public-key', 'pub',
+        '--runtime-signature', 'sig', '--runtime-state', 'floor', '--demo', '--section', 'settings', '--json', capture=True)
     menu = json.loads(run(bin_dir / 'ozagia-workspace', '--demo', '--json', capture=True))
     if len(menu['rows']) != 8:
         raise RuntimeError('unexpected initial menu')

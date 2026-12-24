@@ -1,10 +1,13 @@
 import socket
+import ssl
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from threading import Barrier
 
 import pytest
 
+from ozagia import native_forge_tls
 from ozagia.native_changes import forge_controller
 from ozagia.native_forge_transport import connect
 from ozagia.native_review_workspace import ReviewWorkspace
@@ -57,8 +60,10 @@ def test_bad_frames_and_disconnect(rehearsal):
     with ExitStack() as stack:
         bea = connect(stack, rehearsal._client("bea"))
         for frame in [b"\xff" * 4, (2).to_bytes(4) + bytes(32) + b"[]"]:
-            with socket.create_connection(("127.0.0.1", bea._port), timeout=3) as sock:
-                assert len(sock.recv(32, socket.MSG_WAITALL)) == 32
+            with bea._tls.wrap_socket(socket.socket(), server_hostname="127.0.0.1") as sock:
+                sock.settimeout(3)
+                sock.connect(("127.0.0.1", bea._port))
+                assert len(sock.recv(32)) == 32
                 sock.sendall(frame)
                 assert sock.recv(1) == b""
         item = bea.view()["items"][0]
@@ -70,6 +75,49 @@ def test_bad_frames_and_disconnect(rehearsal):
         assert bea.view()["items"] == [item]
     with pytest.raises(OSError):
         bea.view()
+
+
+def test_mutual_tls(rehearsal):
+    bea = connect(rehearsal.stack, rehearsal._client("bea"))
+    again = connect(rehearsal.stack, rehearsal._client("bea"))
+    address = ("127.0.0.1", bea._port)
+    with socket.create_connection(address, timeout=3) as plain:
+        plain.sendall(b"plain")
+        assert plain.recv(32) == b""
+
+    # Even another listener for the same actor has a distinct server identity.
+    with pytest.raises(ssl.SSLCertVerificationError):
+        with socket.create_connection(address, timeout=3) as raw:
+            again._tls.wrap_socket(raw, server_hostname=address[0])
+
+    # Isolate server-side authentication: allow the server, present either
+    # no certificate or the other listener's client certificate.
+    for context in (ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), again._tls):
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        with pytest.raises(ssl.SSLError):
+            with socket.create_connection(address, timeout=3) as raw:
+                with context.wrap_socket(raw) as sock:
+                    sock.recv(32)  # TLS 1.3 may deliver the alert on first read.
+    assert bea.view()["items"]
+
+
+def test_fixture_cleanup_and_generation_failure(rehearsal, tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    connect(rehearsal.stack, rehearsal._client("bea"))
+    assert not list(tmp_path.iterdir())
+
+    original = native_forge_tls._identity
+
+    def fail_second(directory, purpose, context, peer):
+        if purpose == "clientAuth":
+            raise OSError("client certificate unavailable")
+        original(directory, purpose, context, peer)
+
+    monkeypatch.setattr(native_forge_tls, "_identity", fail_second)
+    with pytest.raises(OSError, match="client certificate unavailable"):
+        connect(rehearsal.stack, rehearsal._client("cy"))
+    assert not list(tmp_path.iterdir())
 
 
 def test_diff_rejects_path_from_response(rehearsal, monkeypatch):
