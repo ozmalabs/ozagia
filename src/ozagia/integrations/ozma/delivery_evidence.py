@@ -56,5 +56,7 @@ if __name__ == '__main__':
     require(digest(packet) == args.review_pin and digest(hosted) == args.hosted_pin)
     queue, _ = bootstrap_review.read_pair(args.controls)
     result = compare(packet, hosted, queue)
+    require(delivery_review.proposal(args.scope, args.controls, args.lock, args.base,
+                                     args.source_revision, args.sdk_revision) == packet)
     require(bootstrap_review.read_pair(args.controls)[0] == queue and parse(load(args.integration)) == hosted)
     print(json.dumps(result, sort_keys=True))
