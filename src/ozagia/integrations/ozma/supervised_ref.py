@@ -32,6 +32,7 @@ def observe(
     prepare_storage=False,
     sdk_integration=None,
     sdk_hosted=None,
+    sdk_history=None,
     os_runs=(),
     wait_publication=False,
     route_manifest=None,
@@ -304,6 +305,7 @@ def observe(
                         prepare=prepare_storage,
                         integrated=sdk_integration,
                         hosted=sdk_hosted,
+                        history=sdk_history,
                         os_runs=os_runs,
                     )
                 except (
@@ -390,6 +392,10 @@ if __name__ == "__main__":
         help="compare private storage work with a pinned direct SDK integration already present locally",
     )
     parser.add_argument(
+        "--sdk-history", nargs=3, metavar=("CHECKOUT", "MANIFEST", "PIN"),
+        help="compare paired historical SDK branch and push evidence independently of live tracking",
+    )
+    parser.add_argument(
         "--sdk-hosted",
         nargs=3,
         metavar=("STATE", "PLAN", "PIN"),
@@ -430,6 +436,8 @@ if __name__ == "__main__":
         parser.error(
             "--os-ci requires --dependent-ozmaos and at most one push and one pull_request"
         )
+    if args.sdk_history and not args.sdk_integration:
+        parser.error("--sdk-history requires --sdk-integration")
     if args.sdk_hosted and not args.sdk_integration:
         parser.error("--sdk-hosted requires --sdk-integration")
     if args.sdk_integration is not None and not args.prepare_storage:
@@ -466,6 +474,7 @@ if __name__ == "__main__":
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,
         sdk_hosted=args.sdk_hosted,
+        sdk_history=args.sdk_history,
         os_runs=args.os_ci,
         wait_publication=args.wait_publication,
         wait_capacity=args.wait_capacity,

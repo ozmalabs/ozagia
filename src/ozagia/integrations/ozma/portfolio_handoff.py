@@ -269,21 +269,25 @@ def run(args):
             check()
             return result
 
+    if getattr(args,'initialize',False):
+        from . import portfolio_event
+        require(args.capture_dir and not args.completed_pin and key)
+        portfolio_event.initialize(args,controls)
     with owner(folder):
         if args.completed_pin is not None:
             from .sdk_premerge import capacity_slot
             guard=controls_guard(folder,controls,root)
             lock=Path(args.lock).absolute()
-            with owner(root), capacity_slot(lock,folder,controls,True) as info:
-                guard()
-                require(os.path.samestat(lock.lstat(),info))
-                summary=completed(args,root,controls,folder,args.completed_pin)
-                if args.reconcile_sdk:
-                    return reconcile(args,root,controls,folder,summary,guard)
-            if args.follow_review:
-                with owner(root):
+            with owner(root):
+                with capacity_slot(lock,folder,controls,True) as info:
+                    guard()
+                    require(os.path.samestat(lock.lstat(),info))
+                    summary=completed(args,root,controls,folder,args.completed_pin)
+                    if args.reconcile_sdk:
+                        return reconcile(args,root,controls,folder,summary,guard)
+                if args.follow_review:
                     return follow(summary,args.completed_pin,guard)
-            return summary
+                return summary
         require(key and (not args.capture_merged or args.capture_dir))
         guard=reserve(folder,controls,root)
         wake=None
@@ -358,6 +362,7 @@ if __name__=='__main__':
     for name in ('revision','base','pin'):
         parser.add_argument('--'+name,required=True)
     parser.add_argument('--route',type=lambda p:str(Path(p).absolute()))
+    parser.add_argument('--initialize',action='store_true',help='populate an empty private review directory from the pinned portfolio SDK')
     parser.add_argument('--follow-review',help='wait up to one hour for a separately supplied successor review')
     parser.add_argument('--reconcile-sdk',nargs=2,metavar=('MERGE_PLAN','MERGE_PIN'))
     parser.add_argument('--prepare-next',action='store_true',help='use the captured revision as the base for a new private candidate')

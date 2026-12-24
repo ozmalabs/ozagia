@@ -114,3 +114,25 @@ signal.pause()
         finally:
             if watcher.poll() is None:
                 watcher.kill()
+
+
+@pytest.mark.parametrize('code', [0, 75, True])
+def test_audit_failure_skips_success_and_capacity(code):
+    from ozagia.core.round_owner import audit_failure
+    with pytest.raises(ValueError):
+        audit_failure(subprocess.CompletedProcess([],code))
+
+
+@pytest.mark.parametrize('message,category', [(b'', 'no stderr'), (b'private text', 'unclassified'),
+    (b'ValueError: portfolio changed during audit', 'source changed'),
+    (b'ValueError: round ledger snapshot mismatch', 'ledger mismatch')])
+def test_audit_failure_keeps_only_fixed_diagnostics(message,category):
+    from ozagia.core.round_owner import audit_failure
+    import hashlib
+    import json
+    stderr = b'  File "/private/dir/offline_round_audit.py", line 70, in audit\n'+message if message else b''
+    row = audit_failure(subprocess.CompletedProcess([],1,stdout=b'private output',stderr=stderr))
+    assert row['exit_code']==1 and row['category']==category
+    assert row['audit_line']==(70 if message else None)
+    assert row['stderr_sha256']==hashlib.sha256(stderr).hexdigest()
+    assert 'private' not in json.dumps(row)

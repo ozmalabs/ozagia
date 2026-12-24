@@ -102,6 +102,23 @@ class PublicationUnavailable(ValueError):
     """The portfolio watcher has not published its current evidence pair."""
 
 
+def historical_comparison(match, coordinates, guard):
+    """Bind a paired branch and push capture to an already compared private tree."""
+    from .sdk_history_check import compare
+
+    guard()
+    require(match['status'] == 'matched')
+    report = compare(*coordinates)
+    guard()
+    delivery, = [row for row in report['deliveries'] if row['ci']['revision'] == match['revision']]
+    require(delivery['base'] == match['base'] and delivery['tree'] == match['tree']
+            and delivery['ci']['verified'] is True and 'branch_checks' in delivery
+            and delivery['branch_checks']['revision'] == delivery['head'])
+    return dict(status='matched', scope=report['scope'], manifest=report['manifest'],
+                delivery=delivery, private_commit=match['private_candidate']['commit'],
+                live_handover=False, approval=None, acceptance=None, dispatch_authorized=False)
+
+
 def hosted_comparison(match, coordinates, guard):
     from ozagia.core import sdk_tracking_ci, consumer_intake
     from ozagia.core.bootstrap_review import PAIR
@@ -259,12 +276,14 @@ def run(
     prepare=False,
     integrated=None,
     hosted=None,
+    history=None,
     os_runs=(),
 ):
     require(not os_runs or os_target is not None)
     require(len(os_runs) <= 2 and len({row[1] for row in os_runs}) == len(os_runs))
     require(integrated is None or prepare)
     require(hosted is None or integrated is not None)
+    require(history is None or integrated is not None)
     held = dict(status="held", acceptance=None, dispatch_authorized=False, live_handover=False)
     if merged.get("local_tests", {}).get("status") != "matched":
         return dict(held, reason="merge tests unavailable")
@@ -299,6 +318,9 @@ def run(
             and (event.get("storage") or {}).get("status") == "passed"
         )
         if prepare:
+            # Only results established during this invocation may feed comparison.
+            event = {k:v for k,v in event.items() if k not in (
+                'prepared', 'sdk_integration', 'sdk_history', 'sdk_hosted')}
             try:
                 from . import sdk_integration, sdk_storage_verifier
 
@@ -341,6 +363,15 @@ def run(
                     subprocess.SubprocessError,
                 ) as exc:
                     holds["sdk_integration"] = dict(held, reason=type(exc).__name__)
+                if history is not None:
+                    from ozagia.core.consumer_intake import InputChanged
+
+                    try:
+                        event = dict(event, sdk_history=historical_comparison(
+                            event['sdk_integration'], history, guard))
+                    except (OSError, ValueError, TypeError, KeyError, IndexError,
+                            InputChanged, subprocess.SubprocessError) as exc:
+                        holds['sdk_history'] = dict(held, reason=type(exc).__name__)
                 if hosted is not None:
                     from ozagia.core.consumer_intake import InputChanged
 

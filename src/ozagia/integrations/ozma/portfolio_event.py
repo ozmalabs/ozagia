@@ -104,3 +104,65 @@ def match(wake, report):
     require(hosted['verified'] is True and hosted['revision']==wake['revision']
             and hosted['capture']==wake['capture'] and hosted['review_digest']==wake['plan'])
     return json.dumps(wake,sort_keys=True).encode()
+
+
+def initialize(args, controls):
+    """Reserve a private run directory and import just the reviewed SDK history."""
+    from ozagia.core.sdk_tip import tracking, observe
+    from .sdk_premerge import capacity_slot
+
+    parent=Path(args.review).absolute()
+    names=('sdk','coordinator','results','bundle','incoming')
+    paths=[Path(x).absolute() for x in (args.sdk,args.coordinator,args.output,args.bundle,args.capture_dir)]
+    require(paths==[parent/name for name in names])
+    tip=tracking(controls)
+    source=tip.parents[4]
+    require(parent.resolve(strict=True)==parent and parent.is_dir())
+    require(all(d!=parent and d not in parent.parents and parent not in d.parents for d in (controls,source)))
+    plan=Path(args.plan).absolute()
+    raw=load(plan)
+    profile=parse(raw)
+    revision=profile['revision']
+    ci.reviewed_input(profile,args.pin,revision)
+    lock=Path(args.lock).absolute()
+    url='https://github.com/ozmalabs/ozma-sdk.git'
+    identities={d:d.lstat() for d in (parent,controls,controls.parent,source,source/'.git',plan.parent)}
+    def guard():
+        for d,info in identities.items():
+            require(d.resolve(strict=True)==d and os.path.samestat(info,d.lstat()) and d.is_dir())
+            require(not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
+        require(not any(os.path.lexists(d/n) for d in (source/'.ozagia',parent.parent)
+                        for n in ('STOP','PAUSE')))
+        now=parent.lstat()
+        require(now.st_uid==os.geteuid() and not now.st_mode&0o077)
+        require(plan.resolve(strict=True)==plan and load(plan)==raw and observe(tip)==revision)
+        require(os.path.samestat(lock.lstat(),capacity))
+
+    env=dict(PATH='/usr/bin',LC_ALL='C',GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',
+             GIT_NO_REPLACE_OBJECTS='1',GIT_ALLOW_PROTOCOL='file',GIT_TERMINAL_PROMPT='0')
+    def command(repo,*args):
+        guard()
+        return subprocess.check_output(['git','-c','core.hooksPath=/dev/null',*args],cwd=repo,
+                                       env=env,timeout=90,stderr=subprocess.PIPE).decode().strip()
+
+    with sdk_events.owner(parent), capacity_slot(lock,parent,controls,True) as capacity:
+        guard()
+        require(not any(parent.iterdir()))
+        require(command(source,'config','--local','--get','remote.origin.url')==url)
+        chain=command(source,'rev-list','--parents','-n','1',revision).split()
+        require(len(chain)==2 and chain[0]==revision)
+        base=revision if args.prepare_next else chain[1]
+        for path in paths:
+            guard()
+            path.mkdir(mode=0o700)
+            identities[path]=path.lstat()
+        for repo in paths[:2]:
+            command(repo,'init','--quiet','--template=','-b','private')
+            command(repo,'fetch','--no-tags','--no-recurse-submodules','--no-write-fetch-head',
+                    str(source),revision+':refs/remotes/portfolio/main')
+            command(repo,'switch','--detach',base)
+            require(command(repo,'rev-parse','HEAD')==base and not command(repo,'remote'))
+            require(not command(repo,'status','--porcelain') and not os.path.lexists(repo/'.git/objects/info/alternates'))
+        require(command(source,'config','--local','--get','remote.origin.url')==url)
+        command(paths[0],'remote','add','origin',url)
+        guard()
