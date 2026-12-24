@@ -59,3 +59,42 @@ def test_local_role_audit(fault):
         proofs[1]['receipt'] = proofs[0]['receipt']
     with pytest.raises(PermissionError):
         cursor.check_transitions(rows, current, proofs)
+
+
+@pytest.mark.parametrize('fault', ['none', 'tree', 'parent', 'drift', 'empty', 'other', 'restore'])
+def test_merged_catalog_rollback(tmp_path, monkeypatch, fault):
+    revision = 'c' * 40
+    tests = [cursor.TEST] + [str(i) for i in range(25)]
+    storage = dict(status='passed', revision=revision, tests=['receipt', 'retry', *tests])
+    calls = []
+
+    def original(root, cmd, *args):
+        if cmd == 'show' and args[0] == '-s':
+            parent = 'd' * 40 if fault == 'parent' else cursor.REVISION
+            tree = 'a' * 40 if fault == 'tree' else '950e79acc57d979088fa4bf911345a8444faf472'
+            return f'{parent} {tree}'.encode()
+        return b'prior' if args[0].startswith(cursor.REVISION) else b'clean'
+
+    def run(mounts, modules, excluded, scratch, *, overlay):
+        calls.append(overlay)
+        assert modules == [cursor.MODULE] and not excluded
+        assert (scratch / cursor.MODEL).read_bytes() == b'clean'
+        failed = [cursor.TEST] if overlay or fault == 'restore' else []
+        if fault == 'empty':
+            failed = []
+        if fault == 'other':
+            failed = ['other']
+        return dict(tests=tests, failed_tests=failed, failures=len(failed), count=26, excluded=[], errors=0)
+
+    monkeypatch.setattr(cursor, 'original', original)
+    monkeypatch.setattr(cursor.diagnostic_suite, 'run_suite', run)
+
+    def current():
+        return 'changed' if fault == 'drift' and calls else revision
+
+    if fault == 'none':
+        result = cursor.rollback(tmp_path, revision, current, storage)
+        assert result['status'] == 'matched' and calls == [(cursor.MODEL, b'prior'), None]
+    else:
+        with pytest.raises(PermissionError):
+            cursor.rollback(tmp_path, revision, current, storage)
