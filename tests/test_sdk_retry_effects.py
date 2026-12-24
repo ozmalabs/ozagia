@@ -202,3 +202,15 @@ def test_rejected_request_reuse_by_a_second_caller():
             iso.reuse_control(source)
         with pytest.raises(PermissionError):
             verifier.control(source,count,name)
+
+
+@pytest.mark.parametrize('hits',[[iso.TEST],[iso.REUSE_TEST],[iso.TEST,iso.REUSE_TEST],
+                                  [iso.TEST,iso.TEST],[iso.TEST,iso.REUSE_TEST,iso.SCOPE_TEST]])
+def test_caller_alias_detection_is_revision_specific(hits):
+    for blob,expected in ((iso.SCOPE_BLOB,[iso.TEST]),(iso.REUSE_BLOB,[iso.TEST,iso.REUSE_TEST])):
+        row=dict(failed_tests=hits,failures=len(hits))
+        if hits==expected:
+            assert iso.caller_hits(blob,row)==sorted(expected)
+        else:
+            with pytest.raises(PermissionError):
+                iso.caller_hits(blob,row)

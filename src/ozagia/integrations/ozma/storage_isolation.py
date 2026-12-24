@@ -831,6 +831,12 @@ def diagnose(line, row, source):
     return "control-" + str(line) + ":" + exception
 
 
+def caller_hits(blob, control):
+    expected = [TEST, REUSE_TEST] if blob == REUSE_BLOB else [TEST]
+    require(sorted(control['failed_tests']) == sorted(expected) and control['failures'] == len(expected))
+    return sorted(expected)
+
+
 def propose(root, revision, current, storage):
     git = case.retention.migration_delivery.original
     require(storage["status"] == "passed" and storage["revision"] == revision == current())
@@ -875,11 +881,8 @@ def propose(root, revision, current, storage):
             STALE_BLOB,
             *LOOKUP_BLOBS,
         ):
-            require(
-                control["failed_tests"] == [TEST]
-                and control["failures"] == 1
-                and TEST in baseline["tests"]
-            )
+            caller_tests = caller_hits(storage['files'][TARGET], control)
+            require(set(caller_tests) <= set(baseline["tests"]))
             extra = {}
             if storage["files"][TARGET] in (
                 MEDIA_BLOB,
@@ -1104,7 +1107,7 @@ def propose(root, revision, current, storage):
                 followup=followup,
                 **extra,
                 revision=revision,
-                detected=[TEST],
+                detected=caller_tests,
                 product=case.checksum(original),
                 acceptance=None,
             )
