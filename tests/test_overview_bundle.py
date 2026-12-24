@@ -162,7 +162,7 @@ def test_watched_overview_reservation(tmp_path, monkeypatch, fault):
     if fault == 'paused':
         (folder / 'PAUSE').touch()
     if fault == 'none':
-        assert integration.follow(*args)['reused']
+        assert integration.follow(*args, route_manifest=tmp_path/'unused.toml')['reused']
         assert calls == [None, (folder / (pin + '-tests.json'), pin)]
     else:
         with pytest.raises(PermissionError):
