@@ -29,6 +29,24 @@ def references(history, proposals):
     return refs
 
 
+def verify_consumer(scope, result):
+    from hashlib import sha256
+    raw = load(scope / 'operation/event.json')
+    require(sha256(raw).hexdigest() == result['event'])
+    row = parse(raw)
+    consumer = row['consumer']
+    audit = consumer['audit']
+    require(row['revision'] == consumer['revision'] == result['delivery'] and row['status'] == 'passed'
+            and row['dispatch_authorized'] is False and row['acceptance'] is None)
+    require(audit['transitions'] == 5 and audit['last_generation'] == audit['last_revision'] == 2
+            and audit['vacant'] is True and re.fullmatch('[a-f0-9]{64}', audit['renewal']))
+    require(consumer['phases'] == dict(start=[1, 1], overlap='excluded', release='release', takeover=[2, 1],
+            old_write='fenced', old_release='fenced', renew=None, recover=[2, 2], stale='fenced',
+            finish='release', repeat_release='release'))
+    return dict(audit, provider=consumer['provider'], phases=len(consumer['phases']),
+                independent_review=row['independent_review'], live_handover=False)
+
+
 def verify_repair(scope, result):
     from hashlib import sha256
     from .overview_verifier import CASES
@@ -157,5 +175,6 @@ if __name__ == '__main__':
                 result['intake']['ranking']['snapshot'] == publication['snapshot'])
         result['publication'] = publication
         result['repair'] = verify_repair(scope, result)
+        result['consumer'] = verify_consumer(scope, result)
     print(json.dumps(result), flush=True)
     raise SystemExit(2 if result['status'] == 'held' else 0)
