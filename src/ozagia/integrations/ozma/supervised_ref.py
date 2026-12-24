@@ -36,6 +36,7 @@ def observe(
     wait_publication=False,
     route_manifest=None,
     native_fixtures=None,
+    merge_notice=None,
 ):
     require(native_fixtures is None or (tests is not None and replay_tests is None and len(native_fixtures)==4))
     require(route_manifest is None or (tests is not None and replay_tests is None))
@@ -54,11 +55,25 @@ def observe(
         git(root, "config", "--local", "--get", "remote.origin.url").strip()
         == b"https://github.com/ozmalabs/ozagia.git"
     )
-    parent = (repo / REF).parent
+    # A fresh clone may have only packed-refs. Watch the closest existing
+    # ancestor until Git creates the loose tracking directory.
+    def watch_parent():
+        folder = (repo / REF).parent
+        while folder != repo and not os.path.lexists(folder):
+            folder = folder.parent
+        require(folder.resolve(strict=True) == folder and folder.is_dir())
+        return folder
+
+    parent = watch_parent()
     require(parent.resolve(strict=True) == parent and parent.is_dir())
     controls = Path(controls).absolute()
     require(controls.resolve(strict=True) == controls and controls.is_dir())
     dirs = {root, repo, parent, path.parent, Path.cwd(), controls}
+    if merge_notice is not None:
+        from .merge_notice import notified, import_merge
+        merge_notice = Path(merge_notice).absolute()
+        require(merge_notice.parent.resolve(strict=True) == merge_notice.parent)
+        dirs.add(merge_notice.parent)
     config = (repo / "config").stat()
     lock_info = Path(lock).stat()
     states = {root / ".ozagia", Path.cwd() / ".ozagia"}
@@ -81,6 +96,7 @@ def observe(
 
     def tip():
         guard()
+        watch_parent()
         return git(root, "rev-parse", "--verify", REF).decode().strip()
 
     @contextmanager
@@ -170,23 +186,38 @@ def observe(
             "--",
             *sorted(dirs),
         ]
-        with subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env={"PATH": "/usr/bin", "LC_ALL": "C"},
-            bufsize=0,
-        ) as proc:
-            try:
-                for _ in range(2):
-                    require(select.select([proc.stderr], [], [], 10)[0])
-                    line = proc.stderr.readline()
-                require(line.strip() == b"Watches established.")
-                while (revision := tip()) == plan["base_revision"]:
-                    event = proc.stdout.readline()
-                    require(event and b"SELF" not in event)
-            finally:
-                proc.terminate()
+        def wait_for_ref():
+            watched = watch_parent()
+            with subprocess.Popen(
+                cmd + ([] if watched in dirs else [watched]),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env={"PATH": "/usr/bin", "LC_ALL": "C"},
+                bufsize=0,
+            ) as proc:
+                try:
+                    for _ in range(2):
+                        require(select.select([proc.stderr], [], [], 10)[0])
+                        line = proc.stderr.readline()
+                    require(line.strip() == b"Watches established.")
+                    while (revision := tip()) == plan["base_revision"]:
+                        if watch_parent() != watched:
+                            require(watch_parent().is_relative_to(watched))
+                            return None
+                        if merge_notice is not None and notified(merge_notice, plan):
+                            with capacity():
+                                if tip() == plan['base_revision']:
+                                    import_merge(root, path, pin, plan, merged, merge_notice, tip)
+                            continue
+                        event = proc.stdout.readline()
+                        require(event and b"SELF" not in event)
+                    return revision
+                finally:
+                    proc.terminate()
+
+        revision = wait_for_ref()
+        while revision is None:
+            revision = wait_for_ref()
         with capacity():
 
             def checkpoint():
@@ -292,6 +323,7 @@ if __name__ == "__main__":
         parser.add_argument(name)
     parser.add_argument("inputs", nargs="+")
     parser.add_argument("--follow", action="store_true")
+    parser.add_argument('--merge-notice', help='import a verified merge on a local PR closed event')
     parser.add_argument(
         "--wait-capacity",
         action="store_true",
@@ -381,6 +413,7 @@ if __name__ == "__main__":
             "expected [RUN JOBS CAPTURE_PIN] LOCK CONTROLS; omit capture arguments with --follow"
         )
     result = observe(
+        # Remote publication and merge decisions remain external.
         args.root,
         args.plan,
         args.pin,
@@ -390,6 +423,7 @@ if __name__ == "__main__":
         tests=args.verify_tests,
         route_manifest=args.route_manifest,
         native_fixtures=args.native_fixtures,
+        merge_notice=args.merge_notice,
         prepare_storage=args.prepare_storage,
         sdk_integration=args.sdk_integration,
         sdk_hosted=args.sdk_hosted,
