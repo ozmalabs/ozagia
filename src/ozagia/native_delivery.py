@@ -146,6 +146,7 @@ class Delivery(_AtlasHost):
                      f"Check: {self.check['point']}\n{self.check['evidence']}")]
         for actor, title in [('bea', 'Review as Bea'), ('cy', 'Review as Cy'), ('integrator', 'Inspect integration')]:
             rows.append(row(actor, title, f"{item['status']} · {len(item['votes'])}/2 votes · temporary identity"))
+        rows.append(row('trace', 'Trace behavior and evidence', 'Story ↔ journey ↔ implementation ↔ observed test execution'))
         if receipt:
             rows.append(row('receipt', 'Verify integration receipt', receipt['point']))
             if self.expected:
@@ -163,8 +164,8 @@ class Delivery(_AtlasHost):
             return dict(page, rows=[dict(r, detail=detail(r['detail'])) for r in page['rows']],
                         reviews={k: detail(v) for k, v in page['reviews'].items()})
         if self.focus == 'diff' and page.get('layout') == 'diff' and not self.diff_parent:
-            return dict(page, rows=[*page['rows'], row('impact', 'Trace identifier to its test',
-                                                        'Open candidate graph · Back returns to this diff')])
+            return dict(page, rows=[*page['rows'], row('behavior', 'Inspect affected behavior', 'Story, journey and test evidence'),
+                                     row('impact', 'Trace identifier to its test', 'Open candidate graph · Back returns to this diff')])
         return page
 
     def _observed(self, state, receipt):
@@ -179,9 +180,14 @@ class Delivery(_AtlasHost):
 
     def open(self, key):
         _, _, receipt = self._read()
-        if self.child and self.focus == 'diff' and key == 'impact' and not self.diff_parent:
+        if self.child and self.focus == 'diff' and key in ('impact', 'behavior') and not self.diff_parent:
             self.diff_parent = self.child
-            self.child = self._explorer()
+            self.diff_focus = key
+            if key == 'behavior':
+                from .native_trace import TraceView, atlas
+                self.child = TraceView(atlas(self))
+            else:
+                self.child = self._explorer()
             return self.view()
         if self.child:
             if self.focus == 'releases' and key == 'return' and not self.child.version:
@@ -207,7 +213,10 @@ class Delivery(_AtlasHost):
             raise ValueError('unknown destination')
         self.focus = key
         self.child_stack = self.stack.enter_context(ExitStack())
-        if key == 'task':
+        if key == 'trace':
+            from .native_trace import TraceView, atlas
+            self.child = TraceView(atlas(self))
+        elif key == 'task':
             self.child = planning(self.root, 'atlas')
             self.child.open('identifier-rule')
         elif key == 'session':
@@ -264,7 +273,7 @@ class Delivery(_AtlasHost):
                 return self._decorate(page)
             if self.diff_parent:
                 self.child, self.diff_parent = self.diff_parent, None
-                return dict(self.view(), focus='impact')
+                return dict(self.view(), focus=self.diff_focus)
             self.child = None
         elif self.page == 'overview':
             return None

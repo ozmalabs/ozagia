@@ -25,7 +25,15 @@ exec({HEAD!r}, vars(parser))
 exec({TEST!r})
 if not __debug__:
     raise RuntimeError('assertions disabled')
+calls = []
+def observe(frame, event, arg):
+    if event == 'call' and frame.f_code is parser.identifier.__code__:
+        calls.append(frame.f_locals['text'])
+sys.setprofile(observe)
 test_name()
+sys.setprofile(None)
+if calls != ['a1']:
+    raise RuntimeError('unexpected execution path')
 print('PASS test_parser.py::test_name')
 '''
 
@@ -60,6 +68,7 @@ def run_check(path, generation):
     verify_candidate(path, generation)
     return json.dumps({
         'generation': generation, 'result': result.stdout.decode().strip(),
+        'observed_call': 'parser.py::identifier', 'case': 'a1',
         'parser_sha256': sha256(HEAD).hexdigest(), 'test_sha256': sha256(TEST).hexdigest(),
         'harness_sha256': sha256(_HARNESS.encode()).hexdigest(),
     }, sort_keys=True)

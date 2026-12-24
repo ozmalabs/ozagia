@@ -4,6 +4,7 @@ This work is separate from the [CI research proposal](../plans/2026-12-25_ci_res
 
 * [Bulk priority](native-bulk.md) reviews changes to two through five visible, unfinished demo tasks. The existing owner writes sequentially, and interrupted operations show per-task results.
 * [User journey requirements](native-journey-requirements.md) attach directed graphs to project tasks. Actors can be human or nonhuman, and transitions can cross actor boundaries.
+* [Behavior and evidence](native-behavior-trace.md) connects the Atlas review to a typed requirements graph and defines how runtime journey observations feed a fixed-window service objective.
 * [Pack history](native-pack-history.md) lets a reader compare a resource with its pinned revision.
 * [Inline review](native-inline-review.md) adds revision-bound line and range discussions.
 * Sessions → **Turn records** displays recorded model choices, requester, approver and request digest where available. A request record cannot establish actual execution or cost.

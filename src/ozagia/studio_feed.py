@@ -97,6 +97,23 @@ def _graph(root: Path, project: str, registration=None, *, worker_resources=None
             'edges': sorted(edges, key=lambda e: (e['source'], e['target'], e['kind']))}
 
 
+def trace_projection(project, trace):
+    """Separate overview of an already authorized graph. Keep references and names local."""
+    ids, nodes, edges = {}, [], []
+    for key, node in trace.nodes.items():
+        pin = json.dumps([project, node.kind, key, node.revision]).encode()
+        digest = hashlib.sha256(pin).hexdigest()[:24]
+        ids[key] = f'{node.kind}:{digest}'
+        nodes.append(dict(id=ids[key], kind=node.kind, group=project,
+                          label=f'{node.kind.title()} {digest[:8]}', state='pinned'))
+    for links in trace.out.values():
+        for link in links:
+            edges.append(dict(source=ids[link.source.key], target=ids[link.target.key],
+                              kind=link.kind, basis=link.basis))
+    return dict(nodes=sorted(nodes, key=lambda n: n['id']),
+                edges=sorted(edges, key=lambda e: (e['source'], e['target'], e['kind'], e['basis'])))
+
+
 def workload_contract(snapshot: dict) -> dict:
     """Bind counts from an owner projection to its exact SDK candidate identity."""
     aperture = snapshot['aperture']
