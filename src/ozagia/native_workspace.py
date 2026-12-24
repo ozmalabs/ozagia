@@ -356,13 +356,21 @@ class Registry:
 class SelectedCode:
     """Refresh an explicit selection as a unit. Never merge old and new graph handles."""
 
-    def __init__(self, factory):
+    def __init__(self, factory, *, worker=None):
+        from .native_timeline_worker import TimelineWorker
         self.factory = factory
         self.controller = factory()
         self.cwd = Path.cwd()
+        self.directory = os.stat('.')
+        self.worker = worker or TimelineWorker()
+        self.manual = False
+        # Standalone callers historically receive small manual reads inline.
+        self.manual_wait = 0.05 if worker is None else 0
         self.notice = ''
 
     def _page(self, page):
+        if self.manual:
+            return dict(page, watching=True, title='Refreshing · ' + page['title'])
         if not self.controller.history and 'input' not in page:
             return dict(page, rows=[*page['rows'], dict(id='reload-selection', label='Reload selected files',
                         detail=self.notice + 'Reopen selected paths, baseline and recording. Reset navigation and saved views.')])
@@ -372,7 +380,18 @@ class SelectedCode:
         return self._page(self.controller.view())
 
     def open(self, key):
+        if key != 'reload-selection' and key not in self.controller.actions:
+            raise ValueError('expired selection')
+        self.worker.invalidate()
+        self.manual = False
         if key != 'reload-selection':
+            target, _, index = self.controller.actions[key]
+            if target and target.page == 'refresh-activity':
+                from dataclasses import replace
+                self.controller.history.append((self.controller.request, index))
+                self.controller._show(replace(target, page='activity'))
+                self.manual = True
+                return self._refresh(self.manual_wait) or self.view()
             return self._page(self.controller.open(key))
         if Path.cwd() != self.cwd or key not in {r['id'] for r in self.view()['rows']}:
             raise ValueError('selection scope changed')
@@ -388,9 +407,25 @@ class SelectedCode:
         return self._page(self.controller.submit(value))
 
     def tick(self):
-        return self.controller.tick()
+        if self.controller.request.page != 'activity' or not (self.manual or self.controller.watching):
+            return None
+        return self._refresh()
+
+    def _refresh(self, wait=0):
+        if not os.path.samestat(self.directory, os.stat('.')):
+            self.worker.invalidate()
+            self.manual = False
+            self.controller.activity_refused = True
+            self.controller.activity_notice = 'Refresh refused: invalid or unavailable recording · cached'
+            return self.controller._show(self.controller.request)
+        page = self.worker.poll(self.controller, manual=self.manual, timeout=wait)
+        if page is not None:
+            self.manual = False
+        return page
 
     def back(self):
+        self.worker.invalidate()
+        self.manual = False
         page = self.controller.back()
         return self._page(page) if page is not None else None
 
@@ -422,9 +457,12 @@ def local_workspace(stack, args):
         factories['changes'] = partial(_controller, 'changes', 'local', stack, args.pack,
                                        at=args.at, base=args.base, offset=args.offset)
     if args.source:
+        from .native_timeline_worker import TimelineWorker
+        worker = TimelineWorker()
+        stack.callback(worker.close)
         factories['code'] = partial(SelectedCode, partial(_controller, 'code', 'local', tuple(args.source), symbol=args.symbol,
                                     direction=args.direction or 'impact', baseline=args.baseline,
-                                    recording=args.recording))
+                                    recording=args.recording), worker=worker)
     return Workspace({}, registry.scope() if registry else 'Local snapshot', factories=factories,
                      guard=registry.guard if registry else None, switch=registry.choose if registry else None)
 

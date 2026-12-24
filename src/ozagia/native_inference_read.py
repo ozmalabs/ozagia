@@ -1,13 +1,15 @@
 """Single-use loopback chat fixture for the disposable inference controller."""
 
+import fcntl
 import json
+import os
 from decimal import Decimal
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler
 from socketserver import TCPServer
 from threading import Thread
 
-from ozagia.core.intent_assignment import Authority, LocalAssignmentOwner
+from ozagia.core.intent_assignment import AssignmentResult, Authority, LocalAssignmentOwner
 
 
 TASK = 'loopback-question'
@@ -47,6 +49,8 @@ def _exchange(root, ident, drop):
             reply = _completion(ident)
             with (root / 'loopback-receipt.json').open('x', encoding='utf-8') as stream:
                 json.dump(_receipt(reply), stream)
+                stream.flush()
+                os.fsync(stream.fileno())
             if drop:
                 return  # Close the connection without an HTTP status line.
             body = json.dumps(reply).encode()
@@ -71,9 +75,18 @@ def _exchange(root, ident, drop):
 
 
 def reconcile(root, ident):
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError('ambiguous endpoint receipt')
+        return fields
+
     def lookup(key):
-        with (root / 'loopback-receipt.json').open(encoding='utf-8') as stream:
-            receipt = json.loads(stream.read(4097))
+        with (root / 'loopback-receipt.json').open('rb') as stream:
+            data = stream.read(4097)
+        if len(data) > 4096:
+            return None
+        receipt = json.loads(data.decode('utf-8'), object_pairs_hook=unique_fields)
         expected = _receipt(_completion(key))
         return receipt if json.dumps(receipt, sort_keys=True) == json.dumps(expected, sort_keys=True) else None
 
@@ -82,6 +95,18 @@ def reconcile(root, ident):
 
 
 def run(root, policy, catalog, *, drop):
+    # Serialize even stale confirmations from separate clients. A completed
+    # read frees enough budget for another reservation, so the cap alone is
+    # insufficient. The OS releases the lock if this client dies mid-request.
+    with (root / 'loopback.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        owner = LocalAssignmentOwner(root / 'assignments.db', None)
+        if any(row['task'] == TASK for row in owner.recover()) or (root / 'loopback-receipt.json').exists():
+            return AssignmentResult('blocked', reason='Loopback read already attempted · no replay')
+        return _dispatch_once(root, policy, catalog, drop)
+
+
+def _dispatch_once(root, policy, catalog, drop):
     acknowledged = False
 
     def dispatch(deployment, task):

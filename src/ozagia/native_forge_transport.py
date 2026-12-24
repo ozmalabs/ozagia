@@ -1,4 +1,4 @@
-"""In-process loopback RPC for the disposable Shared review rehearsal only."""
+"""Loopback RPC for the disposable Shared review rehearsal only."""
 
 import hmac
 import json
@@ -17,6 +17,11 @@ _REQUEST = 16 * 1024
 _RESPONSE = 1024 * 1024
 _REVIEWER = {"read", "review", "comment"}
 _ROLES = {"bea": _REVIEWER, "cy": _REVIEWER, "host": {"read", "integrate"}}
+
+
+def _granted(actor, action):
+    # Integration also rechecks the fixture CI and both voters under the host lock.
+    return (actor == "ci" and action == "check") or action in _ROLES.get(actor, ())
 
 
 def _read(sock, size, deadline):
@@ -110,14 +115,17 @@ class _Handler(BaseRequestHandler):
 
 
 class _ReviewClient:
-    def __init__(self, client, port, key, tls):
-        self.root = client.root
-        self.actor = client.actor
+    def __init__(self, root, actor, port, key, tls, owner=None):
+        self.root = root
+        self.actor = actor
+        self._owner = owner
         self._port = port
         self._key = key
         self._tls = tls
 
     def _call(self, operation, *args):
+        if self._owner is not None and self._owner.poll() is not None:
+            raise ConnectionError("review owner exited")
         with self._tls.wrap_socket(socket.socket(), server_hostname=_LOCAL) as sock:
             sock.settimeout(5)
             sock.connect((_LOCAL, self._port))
@@ -157,26 +165,29 @@ class _ReviewClient:
         return self._call("integrate", expected)
 
 
-def connect(stack, client):
-    """Bind one trusted fixture identity until its controller's stack closes."""
-    if client.actor not in _ROLES:
-        raise PermissionError("expected rehearsal reviewer or integrator")
-
-    def granted(actor, action):
-        # Assurance also rechecks the fixture CI and both voters under the host lock.
-        allowed = (actor == "ci" and action == "check") or action in _ROLES.get(actor, ())
-        return allowed and client._authorize(actor, action) is True
-
-    host = Client(client.root, client.actor, authorize=granted)
-    server_tls, client_tls = _contexts()
+def _listen(stack, host, server_tls):
     server = stack.enter_context(TCPServer((_LOCAL, 0), _Handler, bind_and_activate=False))
     server.tls = server_tls
     server.client = host
     server.key = secrets.token_bytes(32)
     server.server_bind()
     server.server_activate()
+    return server
+
+
+def connect(stack, client):
+    """Bind one trusted fixture identity until its controller's stack closes."""
+    if client.actor not in _ROLES:
+        raise PermissionError("expected rehearsal reviewer or integrator")
+
+    def granted(actor, action):
+        return _granted(actor, action) and client._authorize(actor, action) is True
+
+    host = Client(client.root, client.actor, authorize=granted)
+    server_tls, client_tls = _contexts()
+    server = _listen(stack, host, server_tls)
     thread = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
     thread.start()
     stack.callback(thread.join)
     stack.callback(server.shutdown)
-    return _ReviewClient(host, server.server_address[1], server.key, client_tls)
+    return _ReviewClient(host.root, host.actor, server.server_address[1], server.key, client_tls)

@@ -202,6 +202,15 @@ async function run() {
         await select('Allow once');
         assert(JSON.stringify(state.view).includes('Checkpoint complete'));
         await select('Back');
+        await select('Start session');
+        await page.getByRole('textbox').fill('Total ledger');
+        await select('Submit draft'); await select('Confirm reviewed text');
+        await select('Allow once and checkpoint'); await audit();
+        await select('Restore checkpoint and continue'); await select('Confirm');
+        assert(JSON.stringify(state.view).includes('ledger.txt'));
+        await select('Allow once');
+        assert(JSON.stringify(state.view).includes('155'));
+        await select('Back');
       }
       if (name === 'Code') {
         await select('Search symbols');
@@ -260,6 +269,8 @@ async function run() {
         await select('Review loopback read'); await audit();
         await select('Confirm one loopback read');
         assert(state.view.rows.some(r => r.detail.includes('Held 0.6')));
+        await select('Back'); await select('Budget and recovery');
+        await select('Recover loopback read'); await audit();
         await select('Check endpoint receipt');
         assert(state.view.rows.some(r => r.detail.includes('Held 0 · actual 0.20')));
         await select('Back');

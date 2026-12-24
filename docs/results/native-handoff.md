@@ -1,6 +1,6 @@
 # U4/N2 · Connected client handoff · 24 December 2026
 
-**Three loopback tests passed. U4 remains blocked.** This extends the
+**Client process replacement exercised on loopback. U4 remains blocked.** This extends the
 [single-owner fencing drill](native-fencing.md) with separate spawned desktop,
 terminal and owner processes. The test checked four distinct PIDs including
 the coordinator. All decisions used the existing `native_fencing._owner` and
@@ -23,14 +23,43 @@ and give the owner handoff, rollback and fault instructions.
 | Dropped reply | After desktop confirmation returned committed, the owner closed the socket without replying and disarmed the writer. Desktop observed EOF and reauthenticated. Exact lookup returned the journal record ID; foreign and changed requests failed. A deliberate stale confirmation was fenced. One desktop decision, one cursor increment and zero attempts were observed. |
 | Rollback | Terminal received a new generation and reviewed the second gate. Rollback fenced that pending request. After restarting all three processes with fresh keys, both writer selections and confirmations of fresh reviews failed. The pending review remained unsubmitted and the receipt matched. Journal bytes stayed unchanged through recovery. |
 
+## Independent recovery
+
+In a separate run, the desktop process obtained its own review and saved the
+exact request before sending confirmation. The owner suppressed the committed
+reply. Desktop exited on EOF. The coordinator received only command names and
+the disconnect indication. After switching authority to terminal, a new desktop
+PID authenticated, loaded its checkpoint and sent **only `lookup`**. The
+operation ID mapped to the sole desktop decision, with one cursor increment
+and zero attempts. After rollback and owner replacement with fresh keys,
+another desktop process recovered the same receipt. Journal bytes matched the
+post-drop baseline throughout recovery.
+
+`native_handoff._run` reserves one checkpoint per client in the temporary
+fixture, outside the workspace and owner database. It syncs a mode-0600 file,
+publishes it with a non-overwriting hard link and syncs the directory before
+confirmation. No authentication key is stored. Even a successful lookup leaves
+the checkpoint in place until fixture cleanup. A separate pre-send interruption
+test observed `unsubmitted` and refused a second submission.
+
+The client checks the fixture, issuer, client, project, gate, intent and both
+registry revisions. Missing, truncated, foreign and wrong-gate checkpoints,
+revocation and regrant stopped recovery before lookup. The owner rejected a
+modified detail by exact request binding. Archiving and restoring the project
+during lookup suppressed the result and blocked subsequent recovery. Writer
+generation changes allow historical lookup and confer no write permission.
+
 ## Limits
 
 This is a trusted Linux host fixture. The challenge authenticates clients only;
 there is no TLS, server authentication, production identity provider or hostile
 peer testing. The serialized owner assumes one outstanding request per client.
 Pausing reads and suppressing a completed reply are controlled faults. No
-multi-host partition, crash during append, real GUI or client-side durable
-request recovery ran here. The coordinator retained requests across restarts.
+multi-host partition, crash during append, power failure or real GUI ran here.
+The replacement client reads local registry metadata and assumes trusted
+storage. Revision checks bracket the RPC; they do not lock both registries
+across the network call. The original reconnect exercise still retains its
+request in the coordinator.
 
 The advisory lock and generation cover cooperating drill owners only. Direct
 store writers remain outside this scheme. Rollback persists a local decision
@@ -41,8 +70,8 @@ retirement, packaged rollback and host qualification remain open.
 ## Reproduce from `ozagia/`
 
 ```sh
-.venv/bin/python -m pytest -q tests/test_native_handoff.py tests/test_native_fencing.py --tb=short
-.venv/bin/ruff check scripts/native_handoff.py tests/test_native_handoff.py
+.venv/bin/python -m pytest -q tests/test_native_handoff*.py tests/test_native_fencing.py --tb=short
+.venv/bin/ruff check src/ozagia/native_handoff.py tests/test_native_handoff*.py scripts/native_handoff.py
 ```
 
-Nine tests passed including six existing fencing tests. Ruff passed.
+Twelve tests passed including six existing fencing tests. Ruff passed.

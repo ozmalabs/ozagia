@@ -42,6 +42,11 @@ Path('key').unlink()
 helper.install(Path('bundle'), Path('signed'), Path('manifest'), public_key=Path('pub'), signature=Path('sig'), state=Path('floor'))
 ''')
     env['OZAGIA_NATIVE_DIR'] = str(tmp / 'signed')
+    env.update({f'OZAGIA_RUNTIME_{key}': str(tmp / name) for key, name in (
+        ('MANIFEST', 'manifest'), ('PUBLIC_KEY', 'pub'), ('SIGNATURE', 'sig'), ('STATE', 'floor'))})
+    signed_menu = json.loads(run(bin_dir / 'ozagia-verified-workspace', '--demo', '--json', capture=True))
+    if len(signed_menu['rows']) != 8:
+        raise RuntimeError('unexpected signed workspace menu')
     run(bin_dir / 'ozagia-workspace', '--runtime-manifest', 'manifest', '--runtime-public-key', 'pub',
         '--runtime-signature', 'sig', '--runtime-state', 'floor', '--demo', '--section', 'settings', '--json', capture=True)
     menu = json.loads(run(bin_dir / 'ozagia-workspace', '--demo', '--json', capture=True))
@@ -72,6 +77,17 @@ with ExitStack() as stack:
     choose('Fork session')
     run_native(shell, keys=iter(['submit:Check a second parser', 'space', 'render']))
     choose('Deny tool')
+    shell.browse('changes')
+    choose('Shared review rehearsal')
+    choose('Bea · Reviewer')
+    choose('Add harvest instructions · open')
+    choose('Approve')
+    choose('Confirm · Approve')
+    if '1/2 votes: bea' not in str(shell.current):
+        raise RuntimeError('missing review process vote')
+    shell.back()
+    shell.back()
+    print('installed review owner verified')
     shell.browse('delivery')
     for reviewer in ('Bea', 'Cy'):
         choose('Review as ' + reviewer)

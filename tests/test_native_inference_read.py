@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 
 import pytest
@@ -110,3 +113,82 @@ def test_drop_reopen_validate_receipt_without_replay(demo, monkeypatch):
     assert 'Held 0 · actual 0.40' in rows(reopened.open('lookup'))['cap']['detail']
     assert 'lookup' not in rows(reopened.open('lookup'))
     assert len(reopened._owner().recover()) == 2
+
+
+@pytest.mark.parametrize('revoke', [False, True])
+def test_replace_client_before_unknown_transition(demo, monkeypatch, revoke):
+    # The endpoint has closed without a response. Kill the client before
+    # assign() gets to convert the durable reservation to unknown.
+    client = '''
+import os, sys
+from pathlib import Path
+from http.client import RemoteDisconnected
+from ozagia import native_inference as ui, native_inference_read as read
+exchange = read._exchange
+def interrupted(*args):
+    try:
+        return exchange(*args)
+    except RemoteDisconnected:
+        os._exit(23)
+read._exchange = interrupted
+demo = ui._Demo(Path(sys.argv[1]))
+for action in ('read', 'reply', 'review', 'confirm'):
+    demo.open(action)
+'''
+    assert subprocess.run([sys.executable, '-c', client, str(demo.root)], timeout=15).returncode == 23
+    replacement = ui._Demo(demo.root)
+    owner = replacement._owner()
+    original, = owner.recover()
+    assert original['state'] == original['budget_state'] == 'reserved'
+    if revoke:
+        assert owner.revoke(original['id'])
+    monkeypatch.setattr(loopback, 'TCPServer', lambda *_: pytest.fail('replay'))
+    monkeypatch.setattr(ui.LocalAssignmentOwner, 'assign', lambda *a, **kw: pytest.fail('new reservation'))
+    assert 'resume-read' in rows(replacement.open('budget'))
+    pending = rows(replacement.open('resume-read'))
+    assert 'lookup' in pending and 'Held 0.6' in pending['cap']['detail']
+    assert not {'answer', 'confirm', 'review'} & pending.keys()
+    settled = rows(replacement.open('lookup'))
+    assert ('answer' in settled) is not revoke
+    assert ('revoked' in settled) is revoke
+    assert 'Held 0 · actual 0.20' in settled['cap']['detail']
+    (demo.root / 'loopback-receipt.json').unlink()
+    again = ui._Demo(demo.root)
+    assert 'resume-read' not in rows(again.open('budget'))
+    again.back()
+    assert rows(again.open('read'))['cap'] == settled['cap']
+    assert loopback.run(demo.root, demo.policy, ui._CATALOG, drop=False).status == 'blocked'
+    final, = owner.recover()
+    assert final['id'] == original['id'] and final['budget_amount'] == '0.20'
+
+
+def test_concurrent_confirmations_single_reservation(demo):
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: loopback.run(demo.root, demo.policy, ui._CATALOG, drop=False), range(2)))
+    assert sorted(r.status for r in results) == ['blocked', 'completed']
+    charge, = demo._owner().recover()
+    assert charge['budget_amount'] == '0.20'
+
+
+def test_concurrent_receipt_checks_settle_once(demo):
+    result = loopback.run(demo.root, demo.policy, ui._CATALOG, drop=True)
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda _: loopback.reconcile(demo.root, result.assignment_id), range(2)))
+    charge, = demo._owner().recover()
+    assert charge['id'] == result.assignment_id and charge['budget_state'] == 'completed'
+    assert charge['budget_amount'] == '0.20'
+    assert loopback.reconcile(demo.root, result.assignment_id).receipt == charge['receipt']
+    assert demo._owner().recover() == [charge]
+
+
+def test_ambiguous_or_truncated_readback_keeps_hold(demo):
+    result = loopback.run(demo.root, demo.policy, ui._CATALOG, drop=True)
+    path = demo.root / 'loopback-receipt.json'
+    valid = path.read_bytes()
+    for bad in (valid[:-1], b'{"read_only": false,' + valid[1:], valid.ljust(4097) + b'junk'):
+        path.write_bytes(bad)
+        assert loopback.reconcile(demo.root, result.assignment_id).status == 'unknown'
+        charge, = demo._owner().recover()
+        assert charge['budget_amount'] == '0.6' and charge['receipt'] is None
+    path.write_bytes(valid)
+    assert loopback.reconcile(demo.root, result.assignment_id).status == 'completed'

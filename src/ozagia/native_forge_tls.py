@@ -44,12 +44,24 @@ def _identity(directory, purpose, context, peer):
     peer.load_verify_locations(cafile=cert)
 
 
-def _contexts():
+def _server_context(directory):
+    server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.verify_mode = ssl.CERT_REQUIRED
+    server.load_cert_chain(directory / 'serverAuth.crt', directory / 'serverAuth.key')
+    server.load_verify_locations(cafile=directory / 'clientAuth.crt')
+    return server
+
+
+def _prepare(directory):
     # Bare contexts trust only the opposite fixture's self-signed leaf.
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.verify_mode = ssl.CERT_REQUIRED
     client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    with TemporaryDirectory(prefix="ozagia-review-") as tmp:
-        _identity(Path(tmp), "serverAuth", server, client)
-        _identity(Path(tmp), "clientAuth", client, server)
+    _identity(directory, "serverAuth", server, client)
+    _identity(directory, "clientAuth", client, server)
     return server, client
+
+
+def _contexts():
+    with TemporaryDirectory(prefix="ozagia-review-") as tmp:
+        return _prepare(Path(tmp))

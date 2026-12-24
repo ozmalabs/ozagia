@@ -1,3 +1,4 @@
+import os
 import socket
 import ssl
 import tempfile
@@ -7,8 +8,9 @@ from threading import Barrier
 
 import pytest
 
-from ozagia import native_forge_tls
+from ozagia import native_forge_process, native_forge_tls
 from ozagia.native_changes import forge_controller
+from ozagia.native_forge_process import connect_fixture
 from ozagia.native_forge_transport import connect
 from ozagia.native_review_workspace import ReviewWorkspace
 
@@ -77,9 +79,15 @@ def test_bad_frames_and_disconnect(rehearsal):
         bea.view()
 
 
-def test_mutual_tls(rehearsal):
-    bea = connect(rehearsal.stack, rehearsal._client("bea"))
-    again = connect(rehearsal.stack, rehearsal._client("bea"))
+@pytest.mark.parametrize('process', [False, True])
+def test_mutual_tls(rehearsal, process):
+    def open_bea():
+        if process:
+            return connect_fixture(rehearsal.stack, rehearsal.root, 'bea')
+        return connect(rehearsal.stack, rehearsal._client("bea"))
+
+    bea = open_bea()
+    again = open_bea()
     address = ("127.0.0.1", bea._port)
     with socket.create_connection(address, timeout=3) as plain:
         plain.sendall(b"plain")
@@ -148,8 +156,14 @@ def test_controller_discussion_and_reconnect(rehearsal):
     assert cy.view()["items"][0]["status"] == "rejected"
 
 
-def test_concurrent_votes_and_integration(rehearsal):
-    bea, cy, host = [connect(rehearsal.stack, rehearsal._client(a)) for a in ("bea", "cy", "host")]
+@pytest.mark.parametrize('process', [False, True])
+def test_concurrent_votes_and_integration(rehearsal, process):
+    actors = ('bea', 'cy', 'host')
+    if process:
+        bea, cy, host = [connect_fixture(rehearsal.stack, rehearsal.root, a) for a in actors]
+        assert len({c._owner.pid for c in (bea, cy, host)}) == 3
+    else:
+        bea, cy, host = [connect(rehearsal.stack, rehearsal._client(a)) for a in actors]
     state = host.view()
     item = state["items"][0]
     check = state["checks"][item["id"]]["point"]
@@ -173,3 +187,77 @@ def test_concurrent_votes_and_integration(rehearsal):
     receipt = host.integrate(decision)
     assert host.view()["receipts"][item["id"]] == receipt
     assert host.integrate(decision) == receipt
+
+
+def test_process_roles_and_cleanup(rehearsal, tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    with ExitStack() as stack:
+        for actor in ('ada', 'ci', 'unknown'):
+            with pytest.raises(PermissionError):
+                connect_fixture(stack, rehearsal.root, actor)
+        bea = connect_fixture(stack, rehearsal.root, 'bea')
+        host = connect_fixture(stack, rehearsal.root, 'host')
+        assert not list(tmp_path.iterdir())
+        assert bea._owner.pid != os.getpid()
+        point = bea.view()['items'][0]['point']
+        with pytest.raises(PermissionError):
+            bea.integrate(point)
+        with pytest.raises(PermissionError):
+            host.review(point, approve=False)
+        bea.actor = 'cy'
+        with pytest.raises(PermissionError):
+            bea.review(point, approve=False)
+    for remote in (bea, host):
+        assert remote._owner.returncode == 0
+        with pytest.raises(OSError):
+            socket.create_connection(('127.0.0.1', remote._port), timeout=1)
+
+
+def test_process_loss_and_explicit_reopen(rehearsal):
+    rehearsal.open('bea')
+    remote = rehearsal.client_view.client
+    item = remote.view()['items'][0]
+    rehearsal.open(item['id'])
+    remote._owner.kill()
+    remote._owner.wait(timeout=5)
+    with pytest.raises(ConnectionError):
+        remote.review(item['point'], approve=False)
+    assert 'Connection lost' in rehearsal.view()['title']
+    assert rehearsal.client_view is None
+    rehearsal.open('bea')
+    again = rehearsal.client_view.client
+    assert again._key != remote._key
+    assert again.view()['items'] == [item]
+    rehearsal.back()
+    assert again._owner.returncode == 0
+
+
+def test_process_startup_failure(rehearsal, tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    monkeypatch.setattr('ozagia.native_forge_process.sys.executable', '/missing/ozagia-python')
+    assert 'unavailable' in rehearsal.open('bea')['title']
+    assert rehearsal.client_view is None
+    assert not list(tmp_path.iterdir())
+
+
+def test_child_tls_failure_reaps_before_return(rehearsal, tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    owners = []
+
+    def missing_key(directory):
+        contexts = native_forge_tls._prepare(directory)
+        (directory / 'serverAuth.key').unlink()
+        return contexts
+
+    def reap(owner):
+        owners.append(owner)
+        original(owner)
+
+    original = native_forge_process._reap
+    monkeypatch.setattr(native_forge_process, '_prepare', missing_key)
+    monkeypatch.setattr(native_forge_process, '_reap', reap)
+    assert 'unavailable' in rehearsal.open('cy')['title']
+    assert rehearsal.client_view is None
+    owner, = owners
+    assert owner.returncode == 1
+    assert not list(tmp_path.iterdir())

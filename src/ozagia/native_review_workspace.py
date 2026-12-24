@@ -59,7 +59,7 @@ class ReviewWorkspace:
                         rows=[dict(id='resubmit', label='Propose revised instructions', detail=detail + '\nHarvest\n' + text)],
                         reviews={'resubmit': detail})
         page = dict(title='Choose a rehearsal identity', show_details=True, rows=[
-            dict(id=key, label=label, detail='Authenticated loopback · same temporary ledger · fixture identity')
+            dict(id=key, label=label, detail='Separate owner process · loopback mTLS · same temporary ledger')
             for key, label in [('bea', 'Bea · Reviewer'), ('cy', 'Cy · Reviewer'), ('host', 'Local integrator')]])
         if current['status'] == 'rejected':
             page['rows'].append(dict(id='revise', label='Revise as Ada',
@@ -97,10 +97,15 @@ class ReviewWorkspace:
                 return self.view()
             if key not in ('bea', 'cy', 'host'):
                 raise ValueError('unknown rehearsal identity')
-            self.client_stack = self.stack.enter_context(ExitStack())
-            from .native_forge_transport import connect
-            remote = connect(self.client_stack, self._client(key))
-            self.client_view = forge_controller(self.client_stack, remote)
+            from .native_forge_process import connect_fixture
+            with ExitStack() as pending:
+                try:
+                    remote = connect_fixture(pending, self.root, key)
+                    controller = forge_controller(pending, remote)
+                except OSError:
+                    return dict(self.view(), title='Review owner unavailable · reopen the review')
+                self.client_stack = self.stack.enter_context(pending.pop_all())
+                self.client_view = controller
             return self._connected(self.client_view.view)
         if key == 'clients' and self.rounds.at_root:
             if self.root is None:

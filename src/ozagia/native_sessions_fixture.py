@@ -2,7 +2,9 @@
 
 import json
 import os
+import re
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -31,9 +33,9 @@ class _DemoBridge(RunBridge):
         return gate_policy.Effective(project_id, gate_policy.DEFAULT_VERSION, gate_policy.Policy())
 
 
-def _activity(status, detail):
-    return {'worker:grammar': ['worker', ['grammar', 'Check grammar', status, detail]],
-            'worker_counts:grammar': ['worker_counts', ['grammar', 0, 0]]}
+def _activity(status, detail, worker='grammar', title='Check grammar'):
+    return {f'worker:{worker}': ['worker', [worker, title, status, detail]],
+            f'worker_counts:{worker}': ['worker_counts', [worker, int(status in ('Finished', 'Checkpointed')), 0]]}
 
 
 @dataclass
@@ -60,6 +62,65 @@ def _count(text, start, end, letters=0):
     return letters + sum(char.isalpha() for char in text[start:end])
 
 
+def _balance(entries, start, end, balance):
+    for entry in entries[start:end]:
+        if not re.fullmatch(r'[+-]?[0-9]{1,9}', entry):
+            raise ValueError('Invalid ledger entry')
+        balance += int(entry)
+    return balance
+
+
+@dataclass(frozen=True)
+class _Workflow:
+    key: str
+    title: str
+    unit: str
+    metric: str
+    split: Callable
+    advance: Callable
+
+    @property
+    def filename(self):
+        return self.key + '.txt'
+
+    def progress(self, cursor, total, value):
+        return f'{cursor}/{total} {self.unit} · {value} {self.metric}'
+
+    def review(self, saved):
+        progress = self.progress(saved['cursor'], saved['total'], saved[self.metric])
+        return (f"Restore {self.filename} checkpoint from turn {saved['turn']} · {progress} · "
+                'finish with fresh read consent')
+
+    def process(self, record, decision, text, identity, saved):
+        items = self.split(text)
+        total = len(items)
+        content = sha256(text.encode()).hexdigest()
+        start = value = 0
+        if decision.restoring:
+            if identity != saved['file'] or content != saved['content'] or total != saved['total']:
+                raise ValueError('Input changed')
+            start, value = saved['cursor'], saved[self.metric]
+        end = total // 2 if decision.checkpoint else total
+        if not end:
+            raise ValueError('Insufficient input')
+        value = self.advance(items, start, end, value)
+        progress = self.progress(end, total, value)
+        if decision.checkpoint:
+            record['checkpoint'] = dict(version=1, task=self.key, turn=decision.turn, cursor=end, total=total,
+                                        file=identity, content=content, **{self.metric: value})
+            return 'interrupted', 'Checkpointed', 'Checkpoint saved · ' + progress
+        source = saved['turn'] if decision.restoring else decision.turn
+        record[self.key + '_result'] = dict(source=source, cursor=end, **{self.metric: value})
+        return 'finished', 'Finished', ('Checkpoint complete · ' if decision.restoring else 'Complete · ') + progress
+
+
+_GRAMMAR = _Workflow('grammar', 'Check grammar', 'characters', 'letters', str,
+                     lambda *args: _count(*args))
+_LEDGER = _Workflow('ledger', 'Total ledger', 'entries', 'balance', str.splitlines,
+                    lambda *args: _balance(*args))
+_TASKS = {task.key: task for task in (_GRAMMAR, _LEDGER)}
+
+
 class _Service(AgentService):
     def __init__(self, root):
         super().__init__(root, None, [])
@@ -67,7 +128,6 @@ class _Service(AgentService):
         self.ready = Event()
         self.decision = None
         self.restore_turn = None
-        self.permission = permission_request(SimpleNamespace(raw_repo_root=root), 'read', {'path': 'grammar.txt'})
 
     def handle(self, request):
         # The single socket handler waits for the worker's first snapshot so
@@ -81,7 +141,9 @@ class _Service(AgentService):
                 if len(session) != 32 or any(c not in '0123456789abcdef' for c in session):
                     raise ValueError('Invalid checkpoint session')
                 record = read_record(self._record(session))
-                if not self.checkpoint(record) or record['seal'] != request['restore_digest']:
+                saved = self.checkpoint(record)
+                if (not saved or record.get('session') != session or record['seal'] != request['restore_digest']
+                        or request.get('request') != self.checkpoint_review(saved)):
                     raise ValueError('Checkpoint changed')
                 self.restore_turn = request['turn_id']
         result = super().handle(request)
@@ -96,26 +158,42 @@ class _Service(AgentService):
         if not record or record.get('state') != 'interrupted' or not record.get('checkpoint'):
             return None
         data = record['checkpoint']
-        if (record.get('seal') != _digest({k: v for k, v in record.items() if k != 'seal'})
+        if not isinstance(data, dict) or not isinstance(data.get('task'), str):
+            return None
+        task = _TASKS.get(data['task'])
+        if (not task or data.get('version') != 1
+                or set(data) != {'task', 'version', 'turn', 'cursor', 'total', 'file', 'content', task.metric}
+                or any(type(data[k]) is not int for k in ('version', 'cursor', 'total', task.metric))
+                or not 2 <= data['total'] <= 400 or data['cursor'] != data['total'] // 2
+                or record.get('seal') != _digest({k: v for k, v in record.items() if k != 'seal'})
                 or data['turn'] != record['turns'][-1]['turn_id']
-                or data['file'] != _identity((self.root / 'grammar.txt').lstat())):
+                or data['file'] != _identity((self.root / task.filename).lstat())):
             return None
         return data
+
+    def checkpoint_review(self, saved):
+        return _TASKS[saved['task']].review(saved)
 
     def _run(self, session, record, cancellation, request, timeout, requested_by=None):
         decision = _Consent(session, record['turns'][-1]['turn_id'], Event())
         saved = record.pop('checkpoint', None)
         record.pop('seal', None)
-        record.pop('grammar_result', None)
+        for workflow in _TASKS.values():
+            record.pop(workflow.key + '_result', None)
         decision.restoring = self.restore_turn == decision.turn
+        task = _TASKS[saved['task']] if decision.restoring else (
+            _LEDGER if request.casefold() == _LEDGER.title.casefold() else _GRAMMAR)
         cancellation.bind(decision.done.set)
         try:
             with self.lock:
-                detail = 'Checking grammar rules. Waiting for read consent.'
+                self.permission = permission_request(SimpleNamespace(raw_repo_root=self.root), 'read',
+                                                     {'path': task.filename})
+                detail = ('Checking grammar rules.' if task is _GRAMMAR else 'Summing signed ledger entries.')
+                detail += ' Waiting for read consent.'
                 if decision.restoring:
-                    detail = f"Restored {saved['cursor']}/{saved['total']} characters. Waiting for fresh read consent."
+                    detail = f"Restored {saved['cursor']}/{saved['total']} {task.unit}. Waiting for fresh read consent."
                     record['messages'].append(['Status', detail])
-                record['activity'] = _activity('Running', detail)
+                record['activity'] = _activity('Running', detail, task.key, task.title)
                 if record['turn_count'] == 1:
                     record['messages'].append(['Status', 'Tool denied: write access required.'])
                 save_record(self._record(session), record)
@@ -129,32 +207,18 @@ class _Service(AgentService):
                     try:
                         if decision.restoring and read_record(self._record(session)) != record:
                             raise OSError('Turn changed')
-                        message = self._read_grammar()
-                        state, status = 'finished', 'Finished'
-                        if decision.checkpoint:
-                            cursor = len(message) // 2
-                            if not cursor:
-                                raise OSError('Insufficient input')
-                            letters = _count(message, 0, cursor)
-                            record['checkpoint'] = dict(turn=decision.turn, cursor=cursor, total=len(message),
-                                                        letters=letters, file=self.read_identity,
-                                                        content=sha256(message.encode()).hexdigest())
-                            state, status = 'interrupted', 'Checkpointed'
-                            message = f'Checkpoint saved · {cursor}/{len(message)} characters · {letters} letters'
-                        elif decision.restoring:
-                            if self.read_identity != saved['file'] or sha256(message.encode()).hexdigest() != saved['content']:
-                                raise OSError('Input changed')
-                            letters = _count(message, saved['cursor'], saved['total'], saved['letters'])
-                            record['grammar_result'] = dict(source=saved['turn'], cursor=saved['total'], letters=letters)
-                            message = f"Checkpoint complete · {saved['total']}/{saved['total']} characters · {letters} letters"
-                    except (OSError, UnicodeError):
+                        text = self._read_grammar() if task is _GRAMMAR else self._read_input(task)
+                        if task is _GRAMMAR and not (decision.checkpoint or decision.restoring):
+                            state, status, message = 'finished', 'Finished', text
+                        else:
+                            state, status, message = task.process(record, decision, text, self.read_identity, saved)
+                    except (OSError, ValueError):
                         state, status, message = 'failed', 'Failed', 'Sandbox read unavailable.'
                 elif decision.allowed is False:
-                    state, status, message = 'finished', 'Denied', 'Tool denied: grammar.txt was not read.'
+                    state, status, message = 'finished', 'Denied', f'Tool denied: {task.filename} was not read.'
                 else:
                     state, status, message = 'interrupted', 'Expired', 'Consent timed out.'
-                record.update(state=state, activity=_activity(status, message))
-                record['activity']['worker_counts:grammar'][1][1] = int(status in ('Finished', 'Checkpointed'))
+                record.update(state=state, activity=_activity(status, message, task.key, task.title))
                 record['messages'] = (record['messages'] + [['Status', message]])[-50:]
                 if 'checkpoint' in record:
                     record['seal'] = _digest(record)
@@ -164,9 +228,14 @@ class _Service(AgentService):
                 self.active = self.decision = None
 
     def _read_grammar(self):
-        fd = os.open(self.root / 'grammar.txt', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        return self._read_input(_GRAMMAR)
+
+    def _read_input(self, task):
+        fd = os.open(self.root / task.filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, 'rb') as stream:
             self.read_identity = _identity(os.fstat(fd))
+            if task is _LEDGER and self.read_identity[2] > 400:
+                raise ValueError('Oversized ledger')
             text = stream.read(400).decode('utf-8')
             if self.read_identity != _identity(os.fstat(fd)):
                 raise OSError('Input changed')
@@ -210,6 +279,7 @@ def start_fixture(stack, runs):
     root = Path(stack.enter_context(TemporaryDirectory(prefix='sessions-'))).resolve()
     service = _Service(root)
     (root / 'grammar.txt').write_text('Grammar fixture: identifiers start with a letter.', encoding='utf-8')
+    (root / 'ledger.txt').write_text('125\n-40\n+15\n-30\n90\n-5\n', encoding='utf-8')
     for sid, title in reversed(runs):
         save_record(service._record(sid), dict(root=str(root), session=sid, state='finished', turns=[],
                     messages=[['You', title], ['Status', 'Tool denied: write access required.']],

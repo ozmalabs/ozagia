@@ -256,7 +256,7 @@ class _Rehearsal(_Navigation):
             if self.pending:
                 rows.insert(0, _row('recover', 'Acceptance unknown · do not retry', 'Look up original turn'))
             elif not self.archived_only and overview['can_start'] and not overview['service']['busy']:
-                rows.extend([_row('start', 'Start session', 'Compose a request or ask a standalone question'),
+                rows.extend([_row('start', 'Start session', 'Compose a request, enter “Total ledger” or ask a question'),
                              _row('disconnect', 'Start with lost reply', _REQUESTS['disconnect'])])
         else:
             page = super()._page()
@@ -266,7 +266,7 @@ class _Rehearsal(_Navigation):
     def _history_page(self, run):
         page = _history(run)
         rows = page['rows']
-        rows[0]['detail'] = 'Cancellation affects the whole turn · checkpoint support limited to grammar counting'
+        rows[0]['detail'] = 'Cancellation affects the whole turn · checkpoints for grammar counting and ledger totals'
         if run['controls']['cancel']:
             rows.append(_row('cancel', 'Cancel turn', self.session))
             service = self.bridge.server.service
@@ -279,7 +279,7 @@ class _Rehearsal(_Navigation):
                                  _row('deny:' + turn, 'Deny tool', detail)])
                     if not service.decision.restoring:
                         rows.append(_row('checkpoint:' + turn, 'Allow once and checkpoint',
-                                         detail + ' · count letters halfway and stop'))
+                                         detail + ' · process the first half and stop'))
         elif self.session in self._archive() and not self.pending:
             rows.append(_row('restore', 'Restore to inbox', 'Show this session in the recent list again'))
         elif run['controls']['continue'] and not self.pending:
@@ -314,8 +314,7 @@ class _Rehearsal(_Navigation):
         turn = entry['turns'][-1]
         if (turn.get('issuer'), turn.get('subject')) != (self.actor.issuer, self.actor.subject):
             return None
-        request = (f"Restore grammar.txt checkpoint from turn {saved['turn']} · {saved['cursor']}/{saved['total']} "
-                   f"characters counted · {saved['letters']} letters · finish counting with fresh read consent")
+        request = self.bridge.server.service.checkpoint_review(saved)
         return request, record['seal']
 
     def _handoff_path(self):
@@ -339,7 +338,7 @@ class _Rehearsal(_Navigation):
 
     def _input(self):
         action, value = self.draft
-        label = {'start': 'New Atlas request · prefix ? for standalone help (no project)',
+        label = {'start': 'New Atlas request · enter “Total ledger” for ledger.txt · prefix ? for standalone help (no project)',
                  'disconnect': 'New Atlas request · lose the reply after acceptance',
                  'fork': 'Fork into a new Atlas session · original unchanged',
                  'fork_disconnect': 'Fork into a new Atlas session · lose the reply after acceptance',

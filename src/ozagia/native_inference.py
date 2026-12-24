@@ -475,20 +475,27 @@ class _Demo(_Navigation):
         totals = _budget(charges)
         rows = [route, _row('cap', 'Atlas · revision 7 · cap 1',
                             'Held %s · actual %s · booked %s' % totals if totals else 'Accounting unavailable')]
-        charge = next((c for c in charges if c['task'] == loopback.TASK), None)
+        matches = [c for c in charges if c['task'] == loopback.TASK]
+        if len(matches) > 1:
+            self.read_review = None
+            return _page('Loopback read · conflicting assignments', *rows)
+        charge = matches[0] if matches else None
         eligible = (not charge and route['label'] == 'inference_candidate'
                     and route['detail'].startswith(loopback.MODEL + ' '))
         if not eligible or self.read_review != (totals, self.drop_reply):
             self.read_review = None
         if charge:
-            if charge['budget_state'] == 'completed':
+            if charge['budget_state'] == 'completed' and charge['state'] == 'revoked':
+                rows.append(_row('revoked', 'Access revoked', 'Charge settled · answer withheld'))
+            elif charge['budget_state'] == 'completed':
                 receipt = charge['receipt']
                 usage = receipt['usage']
                 rows.append(_row('answer', 'Synthetic answer · ' + receipt['outcome'],
                                  f"{usage['prompt_tokens']} input · {usage['completion_tokens']} output tokens · "
                                  f"actual {receipt['actual_spend']} · no replay"))
             else:
-                rows.append(_row('lookup', 'Check endpoint receipt', 'Reply uncertain · keep hold until verified · no retry'))
+                rows.append(_row('lookup', 'Check endpoint receipt',
+                                 f"{charge['state']} · keep hold until verified · no retry"))
         elif eligible:
             rows.append(_row('prompt', 'One synthetic question · edge/code', loopback.PROMPT))
             mode = 'Drop reply' if self.drop_reply else 'Return reply'
@@ -557,6 +564,8 @@ class _Demo(_Navigation):
                 if charge['task'] == 'sample' and charge['budget_state'] == 'unknown':
                     rows.extend([_row('missing', 'Check without a receipt', 'Keep uncertain spend held'),
                                  _row('recover', 'Reconcile fixture receipt', 'Validate identity and spend · no retry')])
+            if any(c['task'] == loopback.TASK and c['budget_state'] != 'completed' for c in charges):
+                rows.append(_row('resume-read', 'Recover loopback read', 'Inspect held assignment · no request'))
             if not charges and route['label'] == 'inference_candidate':
                 rows.append(_row('reserve', 'Run one local fixture read', 'Reserve 0.60 · simulate lost acknowledgement'))
             if self.notice:
@@ -606,7 +615,7 @@ class _Demo(_Navigation):
                                principal='operator', read_only=True, actual_spend='0.20')
                 self.receipt_path.write_text(json.dumps(receipt), encoding='utf-8')
         elif action in ('missing', 'recover'):
-            charge, = owner.recover()
+            charge, = [c for c in owner.recover() if c['task'] == 'sample']
             lookup = self._lookup if action == 'recover' else lambda _: None
             result = owner.reconcile(charge['id'], owner_lookup=lookup)
         else:
@@ -631,7 +640,10 @@ class _Demo(_Navigation):
             except (settings.SettingsError, OSError):
                 return _page('Settings unavailable · check revision and state directory')
         elif self.section == 'budget':
-            self._budget_action(row_id)
+            if row_id == 'resume-read':
+                self.section = 'read'
+            else:
+                self._budget_action(row_id)
         elif self.section == 'catalog':
             if row_id == 'automatic' or row_id.startswith('deployment:'):
                 self.pin = None if row_id == 'automatic' else row_id.removeprefix('deployment:')

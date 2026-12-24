@@ -1,21 +1,37 @@
 # Shared review rehearsal: loopback RPC
 
-`native_forge_transport.connect(stack, client)` takes a trusted local fixture
-`native_forge.Client`. Each controller gets a dedicated listener on an ephemeral
-`127.0.0.1` port and a fresh in-memory HMAC key. Closing its `ExitStack` stops the
-listener and joins the server thread. Reopening an identity reads the same
-temporary ledger through a new listener. Ada's proposals and CI checks stay local.
+The rehearsal UI calls `native_forge_process.connect_fixture(stack, root, actor)`
+for Bea, Cy and the integrator. Each controller starts a fresh Python child with
+`-I -m ozagia.native_forge_process` (requires an installed or editable package).
+The child creates its own `native_forge.Client`, binds an ephemeral `127.0.0.1`
+port and generates a fresh HMAC key. A private socket pair carries the trusted
+fixture root, actor and temporary TLS directory to the child and returns the
+port and key after the listener is ready. Startup has a five-second readiness
+deadline. No key is passed on the command line. Ada's proposals and CI checks
+stay local. Reopening an identity reads the same temporary ledger.
+
+Closing the controller's `ExitStack` closes the control socket. The child
+finishes any active request, sees EOF and exits, including on parent loss.
+Normal cleanup waits up to ten seconds before killing and reaping a stuck
+child. A lost owner causes a connection error; the UI discards the controller
+and returns to identity selection without replaying the action or switching to
+local writes. A lost reply can follow a committed action; check history before
+retrying. Forced termination can interrupt an operation.
 
 The host binds the actor before accepting requests. Bea and Cy can read, comment
-and review; the host can read and integrate. These grants also require the
-fixture's live authorization. The real Client checks the ledger, voters, CI,
+and review; the host can read and integrate. Only the disposable process path
+uses these fixed grants alone. `native_forge_transport.connect(stack, client)`
+keeps its in-process server thread and additionally requires the supplied
+Client's live authorization on every check, including after revocation.
+The real Client checks the ledger, voters, CI,
 Pack and receipts under its existing file lock. Concurrent votes on one point
 require the losing reviewer to refresh and decide again.
 
 Before binding, the fixture uses the system `openssl req` command (requires
 `-addext`) to create two one-day self-signed P-256 certificates in a private
-temporary directory. Python `ssl` loads the keys and certificates, then the
-directory is removed. Setup failure aborts the connection. Each side trusts
+temporary directory. Python `ssl` loads the keys and certificates. The parent
+removes the directory once the child has loaded the server identity and
+reported readiness, or on startup failure. Each side trusts
 only the other side's certificate for this listener. The client checks the
 server's `127.0.0.1` IP address, and the server requires the client certificate
 before sending a challenge. The server allows two seconds for the TLS handshake.
@@ -31,13 +47,13 @@ cases. No endpoint, path, grants or arbitrary callable comes from the wire.
 The controller opens read-only diffs under the locally supplied root using
 validated proposal IDs and verifies the expected generation.
 
-This is a same-process fixture with mutually authenticated TLS. Anyone using
+This is a same-user fixture with mutually authenticated TLS. Anyone using
 the rehearsal can choose any of its three identities. It provides no user login,
-OS isolation, remote service or production writer. A lost reply can follow a
-committed action; refresh before retrying. Large histories can exceed the view
+OS isolation, remote service or production writer. Large histories can exceed the view
 limit. Socket deadlines do not cancel ongoing ledger operations.
 
-Run `.venv/bin/python -m pytest -q tests/test_native_forge_transport.py` for
+Run `.venv/bin/python -m pytest -q tests/test_native_forge_transport.py tests/test_native_review_rounds.py` for
 plaintext rejection, missing and foreign certificates, key cleanup, setup
 failure, identity and HMAC key mismatch, malformed frames, role and method restrictions,
-unsafe diff IDs, controller discussion, reconnect, racing votes and integration.
+unsafe diff IDs, controller discussion, owner death, cooperative exit, dropped
+vote replies, reconnect, racing votes and integration across distinct processes.
