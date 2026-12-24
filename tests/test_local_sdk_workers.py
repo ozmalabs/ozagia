@@ -106,6 +106,29 @@ def test_os_event_exact_results(fault):
             sdk_os.completed(proc)
 
 
+@pytest.mark.parametrize('fault', ['none', 'wrong_count', 'missing', 'duplicate', 'wrong_filtered', 'legacy'])
+def test_handoff_inventory(fault):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma import sdk_os
+
+    names = sdk_os.TESTS + sdk_os.HANDOFF_TESTS
+    if fault == 'missing':
+        names.pop()
+    if fault == 'duplicate':
+        names[-1] = names[0]
+    text = 'running 18 tests\n' + ''.join(f'test {name} ... ok\n' for name in names)
+    text += 'test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 822 filtered out; finished in 0.40s\n'
+    if fault == 'wrong_count':
+        text = text.replace('running 18', 'running 14')
+    if fault == 'wrong_filtered':
+        text = text.replace('822 filtered', '826 filtered')
+    proc = SimpleNamespace(returncode=0, stdout=text.encode())
+    if fault == 'none':
+        assert sdk_os.completed(proc, handoff=True) == sorted(names)
+    else:
+        with pytest.raises(PermissionError):
+            sdk_os.completed(proc, handoff=fault != 'legacy')
+
 def test_os_event_unsupported_or_paused(tmp_path, monkeypatch):
     from ozagia.integrations.ozma import sdk_os
 

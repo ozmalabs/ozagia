@@ -34,7 +34,7 @@ TESTS = [
 ]
 
 
-def execute(tmp, *, selectors=None):
+def execute(tmp, *, selectors=None, scratch_cwd=False):
     cargo = Path(subprocess.check_output(['rustup', 'which', '--toolchain', 'stable', 'cargo'], text=True).strip())
     registry = Path.home() / '.cargo/registry'
     cmd = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr',
@@ -48,6 +48,13 @@ def execute(tmp, *, selectors=None):
     for name in ('cargo', 'target', 'tmp'):
         (tmp / name).mkdir(exist_ok=True)
         cmd.extend(['--bind', tmp / name, '/' + name])
+    if scratch_cwd:
+        # Cargo normally launches tests in the read-only crate root. The
+        # handoff tests store journals under cwd, so move only the test process.
+        host = subprocess.check_output([cargo.with_name('rustc'), '-vV'], text=True)
+        triple, = re.findall(r'^host: ([a-zA-Z0-9_-]+)$', host, re.M)
+        cmd.extend(['--setenv', 'CARGO_TARGET_' + triple.upper().replace('-', '_') + '_RUNNER',
+                    '/usr/bin/env --chdir=/tmp'])
     cmd.extend(['--ro-bind', registry / 'index', '/cargo/registry/index',
                 '--ro-bind', registry / 'cache', '/cargo/registry/cache', '--chdir', '/src',
                 'cargo', 'test', '--offline', '--locked', '-p', 'ozmad', '--lib', '--', '--exact',
