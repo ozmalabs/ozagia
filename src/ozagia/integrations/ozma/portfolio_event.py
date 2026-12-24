@@ -277,7 +277,7 @@ def status_snapshot(path,guard):
         return raw
 
 
-def await_publication(controls, reservation, runtime, *, timeout=3600):
+def await_publication(controls, reservation, runtime, *, timeout=3600, expected_revision=None):
     """Start once on a completed portfolio publication from a pinned live watcher."""
     import re
     from ozagia.core import bootstrap_review
@@ -286,6 +286,7 @@ def await_publication(controls, reservation, runtime, *, timeout=3600):
     from ozagia.core.work_generation import digest
 
     require(re.fullmatch('[a-f0-9]{40}',runtime))
+    require(expected_revision is None or re.fullmatch('[a-f0-9]{40}',expected_revision))
     paths=(controls,controls.parent,reservation)
     identities={p:p.lstat() for p in paths}
     status=controls/'event-status.json'
@@ -315,7 +316,9 @@ def await_publication(controls, reservation, runtime, *, timeout=3600):
                     current()
                     raw=status_snapshot(status,current)
                     row=json.loads(raw,object_pairs_hook=unique) if raw else {}
-                    if row.get('phase')=='idle' and row['evidence']['runtime']==runtime:
+                    if (row.get('phase')=='idle' and row['evidence']['runtime']==runtime
+                            and (expected_revision is None or
+                                 bootstrap_review.read_pair(controls)[0]['sdk_tip']['tracking']==expected_revision)):
                         proof=row['evidence']
                         pid,fd=row['pid'],row['owner_fd']
                         require(type(pid) is int and pid>0 and type(fd) is int and fd>=0)
@@ -324,6 +327,7 @@ def await_publication(controls, reservation, runtime, *, timeout=3600):
                         tip=observe(tracking(controls))
                         require(queue['pins']['runtime']==runtime and queue['snapshot']==proof['snapshot']
                                 and tip and tip!='invalid' and queue['sdk_tip']['tracking']==tip
+                                and (expected_revision is None or tip==expected_revision)
                                 and proof['dispatch_authorized'] is False and proof['approval'] is None)
                         current()
                         require(load(status)==raw and type(row['next_wake_us']) is int

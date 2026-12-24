@@ -163,7 +163,8 @@ if __name__ == '__main__':
     scope = args.folder.parent
     require(scope.name == 'delivery' and re.fullmatch('[a-f0-9]{40}', runtime))
     if not os.path.lexists(scope):
-        publication = await_publication(args.controls, scope.parent, runtime)
+        expected = parse(load(incoming / 'proposed.json'))['plan']['revision']
+        publication = await_publication(args.controls, scope.parent, runtime, expected_revision=expected)
         require(publication['revision'] == parse(load(incoming / 'proposed.json'))['plan']['revision'])
         initialize(args, objects, incoming)
         def guard():
