@@ -23,6 +23,7 @@ from .effects import (
     sha256_file,
 )
 from .errors import (
+    OutcomeConflictError,
     OutcomeNotFoundError,
     OutcomeStaleError,
     OutcomeTransitionError,
@@ -211,7 +212,12 @@ def gate_status(store: OutcomeStore, intent_id: str, gate_id: str, *,
         raise OutcomeValidationError("store must be an OutcomeStore")
     intent_value = R.identifier(intent_id, "intent_id")
     gate_value = R.identifier(gate_id, "gate_id")
-    state = store.materialize()
+    return _snapshot_gate_status(store, store.materialize(), intent_value, gate_value, now_ms=now_ms)
+
+
+def _snapshot_gate_status(store: OutcomeStore, state: OutcomeState, intent_value: str,
+                          gate_value: str, *, now_ms: int | None = None) -> GateStatus:
+    """Inspect a validated journal snapshot; never use a cached result to authorize an effect."""
     intent = state.intent(intent_value)
     gate = _gate(state, intent_value, gate_value)
     payload = gate.payload
@@ -433,8 +439,8 @@ def decide_gate(store: OutcomeStore, intent_id: str, gate_id: str,
                 precondition: Any = None) -> dict[str, Any]:
     """Record an exact approve/reject decision for a current gate.
 
-    ``precondition`` is passed to ``record_decision`` and runs under the
-    journal lock with the state the decision is appended to.
+    ``precondition`` runs alongside the pending-gate check under the journal
+    lock. A duplicate lookup may omit detail or key; supplied values must match.
     """
     if not isinstance(store, OutcomeStore):
         raise OutcomeValidationError("store must be an OutcomeStore")
@@ -490,6 +496,12 @@ def decide_gate(store: OutcomeStore, intent_id: str, gate_id: str,
         mismatch = _decision_mismatch(gate, existing)
         if mismatch is None and existing.payload.get("decision") == (
                 decision_value):
+            if idempotency_key is not None:
+                original = state.idempotency.get(R.idempotency_key(idempotency_key))
+                if original is None or original.record_id != existing.record_id:
+                    raise OutcomeConflictError("gate already decided under another key")
+            if detail is not None and R.detail_text(detail, "detail") != existing.payload.get("detail"):
+                raise OutcomeConflictError("decision detail differs from the recorded request")
             return {
                 "intent_id": intent_value,
                 "gate_id": gate_value,
@@ -510,6 +522,20 @@ def decide_gate(store: OutcomeStore, intent_id: str, gate_id: str,
     elif not refs and bool(gate.payload.get("required", True)):
         raise OutcomeTransitionError(
             "a required gate needs validation evidence references")
+
+    def pending_under_lock(locked: OutcomeState) -> None:
+        if precondition is not None:
+            precondition(locked)
+        # The store permits trusted superseding records. This gate operation
+        # only admits a first decision; exact keyed retries resolve before build.
+        if locked.intent(intent_value).revision_hash != current or (
+                _gate(locked, intent_value, gate_value).record_id != gate.record_id):
+            raise OutcomeStaleError("the gate or intent changed before commit")
+        if _latest_decision(locked, gate_value) is not None:
+            raise OutcomeConflictError("the gate was decided before commit")
+        if expires is not None and _moment(now_ms) >= expires:
+            raise OutcomeStaleError("the gate has expired")
+
     result = store.record_decision(
         intent_value, gate_value, decision_value,
         revision_hash=gate_revision,
@@ -517,7 +543,7 @@ def decide_gate(store: OutcomeStore, intent_id: str, gate_id: str,
         target=expected["target"], expected_base=expected["expected_base"],
         policy_version=expected["policy_version"], evidence_refs=refs,
         detail=detail, actor=actor, idempotency_key=idempotency_key,
-        now_ms=now_ms, precondition=precondition)
+        now_ms=now_ms, precondition=pending_under_lock)
     return {
         "intent_id": intent_value,
         "gate_id": gate_value,

@@ -1645,6 +1645,7 @@ class OutcomeStore:
             project_link_id: Any = None, context_refs: Any = (),
             details: Mapping[str, Any] | None = None,
             depends_on: Any = (), actor: Any = None,
+            precondition: Callable[[S.OutcomeState], None] | None = None,
             idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -1756,7 +1757,7 @@ class OutcomeStore:
 
         result = self._execute(
             build, idempotency_key=key, request_hash=fingerprint,
-            now_ms=now_ms)
+            precondition=precondition, now_ms=now_ms)
         item = result.state.work[work]
         return {
             "work_id": work,
@@ -3697,6 +3698,7 @@ class OutcomeStore:
             reason: Any = None, actor: Any = None,
             expected_state: str | None = None,
             expected_revision_hash: str | None = None,
+            precondition: Callable[[S.OutcomeState], None] | None = None,
             idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         """Move a work item on an explicit, non-stale transition.
@@ -3785,7 +3787,7 @@ class OutcomeStore:
 
         result = self._execute(
             build, idempotency_key=key, request_hash=fingerprint,
-            now_ms=moment)
+            precondition=precondition, now_ms=moment)
         item = result.state.work[work_value]
         return {
             "work_id": work_value,
@@ -4716,6 +4718,7 @@ class OutcomeStore:
             coverage: Any = None, freshness: str = "current",
             refs: Any = (), detail: Any = None, revision_hash: str | None = None,
             require_current_revision: bool = False,
+            precondition: Callable[[S.OutcomeState], None] | None = None,
             actor: Any = None, idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         """Append evidence supplied by a trusted internal integration.
@@ -4763,6 +4766,10 @@ class OutcomeStore:
         fingerprint = _request_key(R.EVIDENCE_RECORDED, intent_value, request)
 
         def ensure_current_revision(state: S.OutcomeState) -> None:
+            if precondition is not None:
+                precondition(state)
+            if not require_current:
+                return
             current = state.intent(intent_value).current_revision
             resolved = revision or current.revision_hash
             if resolved != current.revision_hash:
@@ -4788,7 +4795,7 @@ class OutcomeStore:
 
         result = self._execute(
             build, idempotency_key=key, request_hash=fingerprint,
-            precondition=(ensure_current_revision if require_current else None),
+            precondition=(ensure_current_revision if require_current or precondition is not None else None),
             now_ms=now_ms)
         record = result.records[0]
         return {

@@ -11,7 +11,9 @@ from typing import Any
 from ozagia.core import access
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.project_registry import active_registrations
-from ozagia.core.project_work_changes import change_project_work
+from ozagia.core.project_work_changes import (
+    PLANNING_CHANGES, change_project_work, require_blocker, validate_planning_value,
+)
 from ozagia.core import contracts
 
 
@@ -51,7 +53,7 @@ def preview_project_work_change(owner_root: str | Path, *, project_id: str,
         raise PermissionError("work item is outside the selected project scope")
     links = [link for link in state.project_links_for(intent_id)
              if link.payload.get("project_id") == project_id]
-    if not links:
+    if not any(link.payload["link_id"] == work.project_link_id for link in links):
         raise ValueError("intent has no active link to this project")
     if operation == "assign_person":
         if assignee is None:
@@ -62,6 +64,8 @@ def preview_project_work_change(owner_root: str | Path, *, project_id: str,
     elif assignee is not None:
         raise ValueError("assignee is only valid for assignment")
     _validate(operation, value)
+    if operation == "clear_blocker":
+        require_blocker(state, intent_id, work_id, intent.revision_hash)
     proposal = {"schema": "ozagia.project_work_change_preview.v1",
                 "project_id": project_id, "intent_id": intent_id,
                 "work_id": work_id, "revision_hash": intent.revision_hash,
@@ -87,6 +91,9 @@ def approve_project_work_change(owner_root: str | Path, *, project_id: str,
             or approval_token != contracts.content_hash(proposal)
             or preview.get("approval_token") != approval_token):
         raise PermissionError("approval does not exactly match this principal's preview")
+    if type(preview.get("journal_cursor")) is not int or preview["journal_cursor"] < 1:
+        raise ValueError("approval requires the preview journal cursor")
+    _validate(preview["operation"], preview["value"])
     if preview.get("operation") == "assign_person":
         assignee = preview.get("assignee")
         if (not isinstance(assignee, list) or len(assignee) != 2
@@ -102,7 +109,10 @@ def approve_project_work_change(owner_root: str | Path, *, project_id: str,
     if (state.intent(preview["intent_id"]).revision_hash != preview["revision_hash"]
             or work is None or work.intent_id != preview["intent_id"]
             or work.revision_hash != preview["revision_hash"]
-            or work.project_ref != project_id):
+            or work.project_ref != project_id
+            or not any(link.payload["project_id"] == project_id
+                       and link.payload["link_id"] == work.project_link_id
+                       for link in state.project_links_for(work.intent_id))):
         raise ValueError("preview is stale or outside project scope")
     return change_project_work(
         registration.root, intent_id=preview["intent_id"], work_id=preview["work_id"],
@@ -113,7 +123,9 @@ def approve_project_work_change(owner_root: str | Path, *, project_id: str,
 
 
 def _validate(operation: str, value: Any) -> None:
-    if operation == "assign_person":
+    if operation in PLANNING_CHANGES:
+        validate_planning_value(operation, value)
+    elif operation == "assign_person":
         if not isinstance(value, str) or not value.strip() or len(value) > 256:
             raise ValueError("assignee must be a non-empty identity")
     elif operation == "set_priority":

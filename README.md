@@ -9,6 +9,16 @@ Ozagia uses [OzmaDelta](docs/unattended_project_runner.md#native-ozmadelta) for
 outcome history, project dependencies and verified completion. The SDK binding
 ships with Ozagia and runs locally without network access or installation flags.
 
+### Experimental native workspace
+
+Explore projects, sessions, inference routing, code graphs and Pack reviews
+with the [native intent workspace](docs/results/native-workspace.md). Try
+`ozagia-workspace --demo --terminal` in an interactive terminal. For the Qt
+desktop, follow the [Linux build instructions](docs/results/native-host.md),
+then run `ozagia-workspace --demo --section delivery` to follow one issue
+through review and local Git publication. Demo changes disappear on exit.
+Local inspection is read-only and intended for trusted operators.
+
 ### Native graphs and document editing
 
 Discover the operations available for a file with `dev_file` (`path` and

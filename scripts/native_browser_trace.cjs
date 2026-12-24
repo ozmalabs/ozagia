@@ -1,0 +1,190 @@
+// Test-only independent DOM realization of local Ozma intent. No server or real project data.
+const { firefox } = require('../web/node_modules/playwright');
+const { spawn } = require('node:child_process');
+const readline = require('node:readline');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+function present({ application, intent, view }) {
+  if (application.app_id !== intent.application.id || application.revision !== intent.application.revision)
+    throw Error('stale application');
+  const main = document.querySelector('main');
+  main.replaceChildren();
+  const add = (parent, tag, text) => {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    parent.append(node);
+    return node;
+  };
+  let pending = false;
+  const emit = async (slot, value) => {
+    if (pending || !(slot in application.state)) return;
+    pending = true;
+    await window.localInput({schema:'org.ozma.interaction/1',app_id:application.app_id,
+      revision:application.revision,kind:'local',slot,value});
+  };
+  add(main, 'h1', view.title);
+  add(main, 'p', 'Disposable example · no production effects');
+  for (const slot of ['filter', 'draft']) {
+    if (!application.state[slot]) continue;
+    if (!intent.controls.some(c => c.target === slot && c.activation === 'absolute'))
+      throw Error('missing field binding');
+    const form = add(main, 'form');
+    const label = add(form, 'label', slot === 'draft' ? view.input.label : 'Filter');
+    const input = add(label, 'input');
+    input.value = slot === 'draft' ? view.input.value : view.search;
+    if (slot === 'draft') input.oninput = () => {
+      for (const button of list.querySelectorAll('button')) button.disabled = true;
+    };
+    input.maxLength = application.state[slot].value.maxLength;
+    add(form, 'button', slot === 'draft' ? 'Submit draft' : 'Apply filter');
+    form.onsubmit = event => {event.preventDefault(); emit(slot,input.value);};
+  }
+  const groups = new Map();
+  const list = add(main,'div');
+  list.className = view.layout === 'board' ? 'board' : '';
+  let initial;
+  for (const row of view.rows) {
+    if (!application.state.selection.value.enum.includes(row.id) ||
+        !intent.controls.some(c => c.target === row.id && c.activation === 'discrete'))
+      throw Error('missing control binding');
+    if (!groups.has(row.group)) {
+      const section = add(list,'section');
+      if (row.group) add(section,'h2',row.group);
+      groups.set(row.group, section);
+    }
+    const item = add(groups.get(row.group),'div');
+    const button = add(item,'button',row.label);
+    button.onclick = () => emit('selection', row.id);
+    if (!initial || view.focus === row.id) initial = button;
+    if (row.detail) {
+      const detail = add(item, ['code','diff'].includes(view.layout) ? 'pre' : 'p', row.detail);
+      detail.id = 'detail-' + row.id;
+      button.setAttribute('aria-describedby', detail.id);
+    }
+  }
+  add(main,'button','Back').onclick = () => emit('back',true);
+  initial?.focus();
+  document.body.dataset.revision = application.revision;
+}
+
+async function run() {
+  const browser = await firefox.launch({headless:true});
+  const child = spawn(process.env.PYTHON || path.resolve(__dirname, '../.venv/bin/python'),
+    [path.resolve(__dirname,'native_browser_trace.py')], {stdio:['pipe','pipe','inherit']});
+  const lines = readline.createInterface({input:child.stdout})[Symbol.asyncIterator]();
+  const next = async () => JSON.parse((await lines.next()).value);
+  let state, events = 0, checks = 0;
+  try {
+    const page = await browser.newPage({viewport:{width:1024,height:768}, offline:true});
+    page.setDefaultTimeout(5000);
+    await page.setContent(`<!doctype html><html lang="en"><head><title>Ozagia test</title>
+      <style>body{font:1rem sans-serif;color:#102433;overflow-wrap:anywhere}button,input{font:inherit;max-width:100%;box-sizing:border-box;min-height:36px}pre{white-space:pre-wrap}.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}section{min-width:0;padding:8px}button:focus{outline:3px solid #005847}</style></head><body><main></main></body></html>`);
+    await page.addScriptTag({path:require.resolve('../web/node_modules/axe-core/axe.min.js')});
+    const render = async () => {state = await next(); await page.evaluate(present,state);};
+    await page.exposeFunction('localInput', async event => {
+      child.stdin.write(JSON.stringify(event)+'\n');
+      await render();
+      events++;
+    });
+    const act = async fn => {
+      const old = state.application.revision;
+      await fn();
+      await page.waitForFunction(rev => document.body.dataset.revision !== rev,old);
+    };
+    const select = name => act(() => page.getByRole('button',{name,exact:true}).click());
+    const audit = async () => {
+      for (const width of [1024, 320]) {
+        await page.setViewportSize({width,height:720});
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const violations = await page.evaluate(async () => (await axe.run(document, {
+          runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}
+        })).violations.map(v => v.id));
+        assert.deepEqual(violations,[]);
+        checks++;
+      }
+    };
+    await render(); await audit();
+    await select('Needs you');
+    assert.deepEqual(state.effects,{decisions:0,attempts:0});
+    const stale = {schema:'org.ozma.interaction/1',app_id:state.application.app_id,
+      revision:state.application.revision,kind:'local',slot:'selection',value:state.view.rows[1].id};
+    await act(() => page.getByRole('button',{name:/check-tests/}).press('Enter'));
+    await select('Review rejection'); await audit();
+    assert.deepEqual(state.effects,{decisions:0,attempts:0});
+    await select('Confirm rejection');
+    assert.deepEqual(state.effects,{decisions:1,attempts:0});
+    child.stdin.write(JSON.stringify(stale)+'\n');
+    assert.deepEqual(await next(),{rejected:true});
+    assert.deepEqual(await next(),state);
+    await select('Return to queue');
+    assert.match(state.view.rows[0].label,/review-source/);
+    await select('Back'); await select('Projects'); await audit();
+    await page.getByRole('textbox').fill('installation');
+    await select('Apply filter');
+    assert.equal(state.view.rows.length,1);
+    await select('Review installation instructions');
+    await select('Custom: Milestone…');
+    await page.getByRole('textbox').fill('Draft 2');
+    await select('Submit draft');
+    assert(!JSON.stringify(state.intent).includes('Draft 2'));
+    await select('Approve set_milestone: Draft 2');
+    await select('Custom: Task comment…');
+    await page.getByRole('textbox').fill('Check on Linux');
+    await select('Submit draft'); await audit();
+    await select('Approve add_comment: Check on Linux');
+    await select('Human change history');
+    assert(state.view.rows[0].detail.endsWith('Check on Linux'));
+    await select('Back');
+    await select('Back');
+    assert(state.view.rows.some(row => row.detail.includes('Draft 2')));
+    await select('Back');
+    for (const name of ['Sessions','Code','Changes','Inference','Settings','Linked delivery']) {
+      await select(name);
+      assert(!state.view.title.includes('unavailable'));
+      await audit();
+      if (name === 'Code') {
+        await select('Search symbols');
+        await page.getByRole('textbox').fill('price');
+        await select('Submit draft'); await audit();
+        await select('tests/test_calc.py::test_price'); await select('Back');
+        assert.equal(state.view.input.value,'price');
+        await select('Back');
+      }
+      if (name === 'Inference') {
+        await select('Compare routing scenarios'); await audit();
+        await select('Pin · cloud/fast');
+        assert(state.view.rows.some(r => r.group === 'Scenario B' && r.label === 'blocked'));
+        await select('Back');
+      }
+      if (name === 'Linked delivery') {
+        await select('Inspect linked session');
+        assert(JSON.stringify(state.view).includes('Investigate identifier rules for issue 42'));
+        await select('Back');
+        await select('Explore parser impact');
+        assert(JSON.stringify(state.view).includes('test_parser.py::test_name'));
+        await select('Back');
+        for (const actor of ['Bea', 'Cy']) {
+          await select('Review as '+actor);
+          await select('Approve'); await select('Confirm · Approve'); await select('Back');
+        }
+        await select('Inspect integration'); await select('Create new local Pack');
+        await select('Confirm · Create new local Pack'); await select('Back');
+        await select('Verify integration receipt'); await select('Record on issue 42');
+        await audit(); await select('Confirm recording');
+        assert(state.view.rows.some(r => r.label === 'Recorded on issue 42'));
+        await select('Back');
+        await select('Inspect Git publication'); await select('Publish to disposable main');
+        await audit(); await select('Confirm · Publish to disposable main');
+        assert(state.view.rows[0].detail.includes('Published commit:'));
+        await select('Back');
+      }
+      await select('Back');
+    }
+    console.log(JSON.stringify({firefox:browser.version(),events,checks,effects:state.effects,stale:'refused'}));
+  } finally {
+    child.stdin.end();
+    await browser.close();
+  }
+}
+run().catch(e => { console.error(e); process.exitCode=1; });

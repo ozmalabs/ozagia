@@ -12,7 +12,7 @@ from .outcomes import OutcomeStore
 from .project_work_changes import current_project_work_fields
 
 SCHEMA = "ozagia.project_backlog.v1"
-_GROUPS = {"state", "kind", "assignee", "priority", "blocked"}
+_GROUPS = {"state", "kind", "assignee", "priority", "blocked", "due_date", "milestone"}
 
 
 def project_backlog(
@@ -75,6 +75,7 @@ def project_backlog(
                        "description": item["description"]}
                 row.update(human_fields.get(item["work_id"], {
                     "assignee": None, "priority": None, "blocker": None,
+                    "due_date": None, "milestone": None, "resolution": None,
                     "evidence_refs": []}))
                 row["blocked"] = bool(row["blocker"] or row["blocked_by"])
                 if blocked is not None and row["blocked"] != blocked:
@@ -96,8 +97,8 @@ def project_backlog(
             key = item[group_by]
             if group_by == "blocked":
                 key = "blocked" if key else "no recorded blocker"
-            elif group_by == "assignee":
-                # Empty identities are rejected by the owner; reserve the empty key for no assignee.
+            elif group_by in {"assignee", "milestone"}:
+                # Empty identities and milestone names are reserved for unset fields.
                 groups.setdefault(key or "", []).append(item)
                 continue
             groups.setdefault(key or "unspecified", []).append(item)

@@ -1,0 +1,108 @@
+# N5 · Interactive sessions
+
+24 December 2026 · [Workspace plan](../plans/2026-12-24_native_intent_workspace.md)
+
+`ozagia.native_sessions` retains `demo_view()` and `session_view(...)`.
+Call `view()`, `open(row_id)` and `back()`; `None` from Back
+exits the inbox. Back from a detail restores focus when its row still exists.
+History, worker status and message rows are snapshots. Display text as untrusted
+plain text; path filtering cannot guarantee removal of secrets.
+
+## Disposable rehearsal
+
+On a finished or interrupted session, **Archive session** hides the entry from the sandbox inbox. **Archived sessions → Restore to inbox** brings it back. This private preference survives sandbox service replacement. It leaves the transcript, owner record and handoff intact and offers no execution controls while archived. Both lists operate on the service's recent window. Active turns remain visible. There is no production archive RPC.
+
+Keep a `contextlib.ExitStack` open for the lifetime of `demo_controller(stack)`.
+The controller owns a temporary Unix socket, an `AgentService` subclass and
+a private ownership map. The service handles status, list, history, bound
+submission, attribution, duplicate detection, persisted turns and cancellation.
+Its `_run` replaces `AgentWorkflow` with one deterministic worker. A small
+socket handler can withhold the acknowledgement after acceptance. The fixture
+supplies the default policy in memory and sets explicit storage paths to
+isolate the rehearsal from host state overrides. Closing the stack cancels any
+active worker, joins the threads and removes the directory. No model runs.
+
+1. Open one of 20 seeded histories. Inspect the held grammar worker or denied
+   tool message, then go back. The interactive seeds are finished sessions;
+   queued and held session states in the older static demo are illustrative.
+2. Choose **Start with lost reply**, inspect or edit the request, target, timeout
+   and policy, then confirm the reviewed text. The service accepts a turn and closes the socket
+   without acknowledging it. **Acceptance unknown** looks up the original
+   payload with `RunBridge.lookup`. A missing receipt keeps recovery available.
+   A matching turn opens history. Lookup never resubmits.
+3. Inspect the running worker. Confirm **Cancel turn** to interrupt the parent
+   turn and observe the cancelled worker. Confirm **Continue with a new turn**
+   to append work to that session. **Start session** exercises normal acceptance.
+4. **Allow once** permits one bounded read of `grammar.txt` in the sandbox.
+   **Deny tool** finishes the turn without reading. The resource comes from
+   `intent.permission_request`; a fixture-only decision checks the active
+   session and turn ID under the service lock. A new turn needs fresh consent.
+   The earlier denied write in the transcript is illustrative. The service
+   protocol has no generic tool approval RPC.
+5. On a stopped turn choose **Prepare human handoff**, submit a note and
+   confirm. The controller rechecks the state and turn list, then stores the
+   latest note per session. **Read last handoff note** retrieves it after a
+   restart. Share it manually; nobody is notified or assigned ownership.
+
+### Composer and standalone questions
+
+Only composer pages expose `input = {label: str, value: str}`. Call
+`submit(value)` to replace the review. A supplied example can still be
+confirmed directly. Editing requires submitting the field first; confirmation
+uses exactly the text shown in the review. Any submission invalidates the
+previous confirmation, even on validation failure. Use 1–1024 printable
+characters on one line. Leading and trailing spaces are stripped. Slash
+commands and text filtered by the bridge's browser projection are rejected.
+Back discards the draft. Avoid secrets: the journal and records store plaintext.
+
+`question_controller()` is independent of all projects, sockets and storage.
+It answers questions from a small offline help list (cancel, recover, tool,
+handoff) and explains the limit for other questions. The **Start session**
+composer also accepts `? How do I recover?` to call that same local help
+without sending a request. General-purpose inference is unavailable.
+
+### Recovery boundary
+
+Before dispatch the controller atomically saves the exact payload and key
+in `pending.json` (0600). A known refusal or acknowledgement clears the file.
+`controller.reopen()` replaces the controller and bridge in the same sandbox;
+keep the returned controller. `reopen(restart=True)` also stops any worker and
+recreates the service from disk. The accepted turn then appears interrupted.
+Recovery only looks up the recorded turn. A crash before acceptance or before
+the bridge persisted its map, or expiry of its ten-minute lookup window, can
+leave the receipt unknown. Starts stay blocked; inspect the history. There is
+no automatic retry or recovery across disposal of the sandbox.
+
+A named fixture owner exercises `RunBridge` role, policy, preview, assurance
+digest, ownership, rate and active-session checks. Each confirmation row is
+single-use. This covers direct `confirm` policy only. Child-only cancellation,
+delegated approval, session fork, pause and execution resume are unavailable.
+
+## Trusted local reads
+
+`local_controller(root, project_id, socket, query='', session=None)` expects
+the registry root and trusted operator-selected local agent socket. It pins the
+unique active project root and checks registration again on navigation.
+The operator has machine-wide privileges. This API is unsuitable for delegated
+or remote users. Query filters recent authorized summaries by title, ID or
+state. A session ID opens history directly. There are no mutation actions.
+
+The service's `session` RPC can persist an interruption for stale running turns.
+To avoid that write, the controller uses `RunBridge.view` with its record fetch
+overridden to use the bridge's bounded, root- and ID-checked local file reader.
+It requires readable records beside the socket. Service status, protocol and
+root checks still apply. The controller depends on private bridge methods;
+recheck this boundary when upgrading the service. The original snapshot API
+continues to use the supplied bridge's own fetch behavior.
+
+## Checks
+
+`.venv/bin/python -m pytest -q tests/test_native_sessions*.py tests/test_native_journeys.py::test_session_search_and_recovery tests/test_native_workspace.py::test_local_service_scope`
+passed 16 tests. The local test runs a real `AgentService` over a temporary Unix
+socket with a seeded stale record, allows only status/list operations, verifies
+unchanged bytes and checks wrong-root and archived-project rejection. Rehearsal
+tests exercise lost acknowledgement, unknown and positive lookup, stale policy,
+single-use confirmation, cancellation, continuation, workspace draft routing,
+client and service replacement, tool decisions, symlink rejection, local
+handoff readback, standalone questions and cleanup. Scoped Ruff
+checks passed. No production socket, model or graphical session was used.

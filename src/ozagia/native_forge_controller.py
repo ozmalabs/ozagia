@@ -1,0 +1,166 @@
+"""Review pages for a single host-bound local identity."""
+
+from functools import partial
+
+from .integrations.ozma.pack import Package
+from .native_changes import Browser, _Controller
+
+
+class ForgeController(_Controller):
+    def __init__(self, stack, client):
+        super().__init__(stack)
+        self.client = client
+        self._page = self._inbox
+
+    def view(self):
+        self.state = self.client.view()
+        result = super().view()
+        result["reviews"] = {
+            key: self._rows[0]["detail"]
+            for key in ("approve", "request", "integrate")
+            if key in self._actions
+        }
+        return result
+
+    def _can(self, action):
+        try:
+            self.client.require(action)
+        except PermissionError:
+            return False
+        return True
+
+    def _summary(self, item):
+        d = item["value"]["desired"]
+        check = self.state["checks"].get(item["id"])
+        assurance = "pending"
+        if check:
+            status = (
+                "invalidated" if check["invalidated"] else "passed" if check["passed"] else "failed"
+            )
+            assurance = f"{status} · {check['actor']} · {check['evidence']} · {check['point']}"
+        return (
+            f"{item['status']} · {len(item['votes'])}/2 votes: {', '.join(item['votes']) or '—'}\n"
+            f"{d['author']} · {d['issue']} · {d['session']}\n{d['base']} → {d['generation']}\n"
+            f"Delta: {item['point']}\nCheck: {assurance}\n{d['description']}"
+        )
+
+    def _inbox(self):
+        for item in reversed(self.state["items"]):
+            self._row(
+                item["id"],
+                f"{item['value']['title']} · {item['status']}",
+                self._summary(item),
+                partial(self._review, item["id"]),
+            )
+        return f"Local review · {self.client.actor}", None
+
+    def _item(self, key):
+        return next(i for i in self.state["items"] if i["id"] == key)
+
+    def _review(self, key):
+        item = self._item(key)
+        d = item["value"]["desired"]
+        if key not in self._packs:
+            pack = self.stack.enter_context(Package.open(self.client.root / (key + ".ozma")))
+            pack.verify(expected=d["generation"])
+            self._packs[key] = Browser.pin(pack)
+        repo = self._packs[key]
+        self._row(
+            "compare",
+            "Review changes",
+            self._summary(item),
+            partial(self._compare, repo, d["base"]),
+        )
+        for thread in self.state["threads"]:
+            if thread["proposal"] == key:
+                resource, tid = thread["key"], thread["id"]
+                self._row(
+                    f"thread:{tid}:{resource}",
+                    resource + (" · outdated" if thread["outdated"] else ""),
+                    thread["quote"],
+                    partial(self._thread, key, resource, tid),
+                )
+        point = item["point"]
+        if item["status"] == "open":
+            if self._can("comment"):
+                for revision in d["revisions"]:
+                    resource = revision["resource_id"]
+                    preview = repo.view(resource)
+                    if preview["state"] == "text" and not preview["truncated"]:
+                        text = preview["text"]
+                        self._row(
+                            "comment:" + resource,
+                            "Comment on " + resource,
+                            text,
+                            partial(self._compose, key, resource, text),
+                        )
+            actor = self.client.actor
+            if (
+                actor in self.state["reviewers"]
+                and actor not in item["votes"] + item["authors"]
+                and self._can("review")
+            ):
+                self._row(
+                    "request",
+                    "Request changes",
+                    "Close this round.",
+                    action=partial(self.client.review, point, approve=False),
+                )
+                check = self.state["checks"].get(key)
+                if check and check["passed"] and not check["invalidated"]:
+                    self._row(
+                        "approve",
+                        "Approve",
+                        "Record one independent Delta vote.",
+                        action=partial(
+                            self.client.review, point, approve=True, check=check["point"]
+                        ),
+                    )
+        if key in self.state["receipts"]:
+            receipt = self.state["receipts"][key]
+            self._row("receipt", "Verified local Pack", f"{receipt['output']}\n{receipt['point']}")
+        elif item["status"] == "accepted" and self._can("integrate"):
+            self._row(
+                "integrate",
+                "Create new local Pack",
+                "Verify approval and record integration.",
+                action=partial(self.client.integrate, point),
+            )
+        return item["value"]["title"], None
+
+    def _compose(self, key, resource, text):
+        item = self._item(key)
+        self._row("anchor", resource, text)
+        if item["status"] == "open" and self._can("comment"):
+            self._input = (
+                "Comment on this revision",
+                partial(self._post, item["point"], key, resource, len(text)),
+            )
+        return "Discussion · " + item["status"], None
+
+    def _post(self, point, key, resource, end, body):
+        thread = self.client.comment(point, resource, 0, end, body)
+        self._page = partial(self._thread, key, resource, thread["id"])
+
+    def _thread(self, key, resource, tid):
+        item = self._item(key)
+        thread = next(
+            t
+            for t in self.state["threads"]
+            if (t["proposal"], t["key"], t["id"]) == (key, resource, tid)
+        )
+        self._row("anchor", resource, f"{thread['quote']}\n{thread['revision']}")
+        for index, msg in enumerate(thread["messages"]):
+            self._row(f"message:{index}", msg["author"], msg["body"])
+        if item["status"] == "open" and self._can("comment"):
+            args = (item["point"], resource, tid)
+            if not thread["resolved"]:
+                self._input = ("Reply", partial(self.client.reply, *args))
+            verb = "reopen" if thread["resolved"] else "resolve"
+            self._row(
+                verb,
+                verb.title(),
+                thread["quote"],
+                action=partial(self.client.resolve, *args, not thread["resolved"]),
+            )
+        return "Discussion · " + item["status"], None

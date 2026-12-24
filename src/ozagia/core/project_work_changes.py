@@ -6,6 +6,8 @@ This module is not an authorization or presentation-specific layer.
 """
 from __future__ import annotations
 
+import unicodedata
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,31 @@ from .outcomes import OutcomeStore
 from .outcomes.errors import OutcomeStaleError
 
 _PRIORITIES = {"low", "normal", "high", "urgent"}
+PLANNING_CHANGES = {
+    "clear_blocker": ("project_work.blocker_cleared", "resolution"),
+    "set_due_date": ("project_work.due_date_set", "due_date"),
+    "set_milestone": ("project_work.milestone_set", "milestone"),
+}
+
+
+def validate_planning_value(operation: str, value: Any) -> None:
+    """Require canonical, displayable scalar values at preview, append and replay."""
+    if operation == "set_due_date":
+        if not isinstance(value, str) or len(value) != 10 or date.fromisoformat(value).isoformat() != value:
+            raise ValueError("due date must be a calendar date in YYYY-MM-DD form")
+        return
+    field = PLANNING_CHANGES[operation][1]
+    limit = 2000 if operation == "clear_blocker" else 128
+    if (not isinstance(value, str) or not value or value != value.strip() or len(value) > limit
+            or any(unicodedata.category(c) in {"Cc", "Cf", "Cs", "Zl", "Zp"} for c in value)):
+        raise ValueError(f"{field} requires non-empty single-line text up to {limit} characters")
+
+
+def require_blocker(state: Any, intent_id: str, work_id: str, revision_hash: str) -> None:
+    fields = current_project_work_fields(state.records, intent_id=intent_id,
+                                         revision_hash=revision_hash, work_ids={work_id})
+    if not fields.get(work_id, {}).get("blocker"):
+        raise OutcomeStaleError("no active recorded blocker to resolve")
 
 
 def change_project_work(
@@ -36,7 +63,13 @@ def change_project_work(
     work = state.work.get(work_id)
     if work is None or work.intent_id != intent_id or work.revision_hash != intent.revision_hash:
         raise OutcomeStaleError("work item is not current in the selected intent")
-    if operation == "assign_person":
+    if operation in PLANNING_CHANGES:
+        validate_planning_value(operation, value)
+        if operation == "clear_blocker" and expected_cursor is None:
+            expected_cursor = state.cursor
+        event_type, field = PLANNING_CHANGES[operation]
+        payload = {"work_id": work_id, field: value}
+    elif operation == "assign_person":
         if not isinstance(value, str) or not value.strip() or len(value) > 256:
             raise ValueError("assignee must be a non-empty human identity")
         event_type, payload = "project_work.person_assigned", {
@@ -72,6 +105,8 @@ def change_project_work(
             raise OutcomeStaleError("work change is based on a stale intent revision")
         if current_work is None or current_work.intent_id != intent_id or current_work.revision_hash != expected_revision_hash:
             raise OutcomeStaleError("work item is not current in the selected intent")
+        if operation == "clear_blocker":
+            require_blocker(current, intent_id, work_id, expected_revision_hash)
     return store.append_event(
         intent_id, event_type, payload, actor=actor,
         expected_revision_hash=expected_revision_hash,
@@ -115,6 +150,7 @@ def current_project_work_fields(records: list[Any], *, intent_id: str,
             continue
         work_id = data["work_id"]
         fields = result.setdefault(work_id, {"assignee": None, "priority": None,
+                                             "due_date": None, "milestone": None, "resolution": None,
                                              "blocker": None, "evidence_refs": []})
         if kind == "project_work.person_assigned":
             fields["assignee"] = data["person_ref"]
@@ -122,6 +158,17 @@ def current_project_work_fields(records: list[Any], *, intent_id: str,
             fields["priority"] = data["priority"]
         elif kind == "project_work.blocker_recorded":
             fields["blocker"] = data["reason"]
+            fields["resolution"] = None
+        elif kind == "project_work.blocker_cleared":
+            validate_planning_value("clear_blocker", data.get("resolution"))
+            if not fields["blocker"]:
+                raise ValueError("blocker resolution without a recorded blocker")
+            fields["blocker"] = None
+            fields["resolution"] = data["resolution"]
+        elif kind in {"project_work.due_date_set", "project_work.milestone_set"}:
+            field = "due_date" if kind == "project_work.due_date_set" else "milestone"
+            validate_planning_value(f"set_{field}", data.get(field))
+            fields[field] = data[field]
         elif kind == "project_work.evidence_attached":
             ref = data["evidence_ref"]
             if ref not in fields["evidence_refs"]:

@@ -2658,6 +2658,10 @@ def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller
             store, intent_id, gate_id, decision,
             revision_hash=revision, detail=detail.strip(), actor=operator,
             idempotency_key=key)
+        # The journal fingerprint excludes actor. A different signed-in
+        # approver cannot claim the original operator's receipt, even in a race.
+        if signed and result["duplicate"] and result["record"]["actor"] != operator:
+            raise OutcomeConflictError("decision belongs to another operator")
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_project_decision", str(exc)) from None
     except OutcomeConflictError as exc:
