@@ -144,4 +144,3 @@ def compare(sdk, scratch, exchange, guard):
                     node.kill()
         return dict(sdk=JSON_MERGED,requests=6,frames=2,model='simulated',approval=None,acceptance=None,
                     dispatch_authorized=False,live_handover=False)
-

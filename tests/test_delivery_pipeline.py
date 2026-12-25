@@ -3,7 +3,7 @@ import pytest
 from ozagia.integrations.ozma import delivery_pipeline as flow
 
 
-@pytest.mark.parametrize('fault',['none','stale','stop','hold','drift','wrong','grant','private','lost','alias'])
+@pytest.mark.parametrize('fault',['none','stale','stop','hold','drift','wrong','grant','private','lost','alias','whitespace'])
 def test_join_only_matching_private_and_hosted_work(tmp_path, monkeypatch, fault):
     args = {k:tmp_path/k for k in ('objects','incoming','journal','output','hosted')}
     controls, prior, notices = (tmp_path/n for n in ('controls','prior','notices'))
@@ -60,6 +60,14 @@ def test_join_only_matching_private_and_hosted_work(tmp_path, monkeypatch, fault
 
     monkeypatch.setattr(flow.delivery_launch,'launch',launch)
     monkeypatch.setattr(flow.delivery_chain,'chain',chain)
+    def git(source,*cmd):
+        if cmd[0]=='rev-parse':
+            return args['revision'].encode()
+        if cmd[0]=='merge-base':
+            return args['base'].encode()
+        assert cmd==('diff','--check',args['base'],args['revision'])
+        return b'new blank line at EOF' if fault=='whitespace' else b''
+    monkeypatch.setattr(flow,'original',git)
     if fault=='none':
         result = flow.pipeline(**args)
         snap = lambda: {p:p.stat().st_ctime_ns for p in tmp_path.rglob('*')}
@@ -68,7 +76,7 @@ def test_join_only_matching_private_and_hosted_work(tmp_path, monkeypatch, fault
     else:
         with pytest.raises(PermissionError):
             flow.pipeline(**args)
-        if fault in ('alias','stale','hold'):
+        if fault in ('alias','stale','hold','whitespace'):
             assert not calls
         if fault in ('stop','grant'):
             assert calls==['launch']

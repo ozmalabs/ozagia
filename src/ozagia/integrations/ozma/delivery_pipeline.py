@@ -5,9 +5,19 @@ import os
 from pathlib import Path
 
 from ozagia.core.consumer_intake import load, parse, stamp
+from ozagia.core.migration_delivery import original
 from ozagia.core.work_generation import digest
 from . import delivery_chain, delivery_launch, delivery_selection, sdk_events
 from .local_authority import require
+
+
+def preflight(base, revision):
+    import re
+    require(all(re.fullmatch('[0-9a-f]{40}',v) for v in (base,revision)))
+    source = Path(__file__).resolve().parents[4]
+    require(original(source,'rev-parse','HEAD').decode().strip()==revision)
+    require(original(source,'merge-base',base,revision).decode().strip()==base)
+    require(not original(source,'diff','--check',base,revision))
 
 
 def pipeline(*, ci_template, ci_pin, notice, hosted, wire_output=None, **inputs):
@@ -46,6 +56,8 @@ def pipeline(*, ci_template, ci_pin, notice, hosted, wire_output=None, **inputs)
         guard()
         if not os.path.lexists(folder):
             require(not os.path.lexists(notice) and not any(hosted.iterdir()) and not any(private.iterdir()))
+            preflight(inputs['base'],inputs['revision'])
+            guard()
         launched = delivery_launch.launch(**inputs)
         for p in (private/'launch.json',private/'comparison.json',folder/'submission.json'):
             fixed[p] = stamp(p)

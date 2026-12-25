@@ -22,7 +22,7 @@ PROFILE = {
     'tests/test_console_wire.py':'1384bf93f94076cfef0db5feee39a04f1485a590',
     'tests/agent_harness.py':'a981278cdd807347a8b71b207986db03f09c86d2',
     'tests/test_console_runs.py':'f69b3559fcd28eef7a13d0ba62ad2e81604aea50',
-    'src/ozagia/integrations/ozma/console_wire.py':'14dfe40508cb2a4a605eca730bf5ca1b0f422973',
+    'src/ozagia/integrations/ozma/console_wire.py':'77653a7b6cc13297030990e3be7615e16500c45d',
 }
 
 
