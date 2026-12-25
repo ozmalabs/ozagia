@@ -104,7 +104,7 @@ def run(controller, scratch, controls, patch, report, names, guard):
                     publication='awaiting_contributor',publication_authorized=False,**media.LIMITS)
 
 
-def check(template, pin, operation, output, products):
+def check(template, pin, operation, output, products, *, checkpoint=None):
     request = parse(load(template))
     require(digest(request)==pin)
     controls, lock, controller, packet = (Path(request[k]) for k in ('controls','lock','controller','gateway_packet'))
@@ -113,6 +113,8 @@ def check(template, pin, operation, output, products):
     fixed = {p:stamp(p) for p in (*paths,template,lock)}
 
     def guard():
+        if checkpoint is not None:
+            checkpoint()
         for d,info in dirs.items():
             require(d.resolve(strict=True)==d and d.is_dir() and os.path.samestat(d.lstat(),info))
             require(not any(os.path.lexists(x/n) for x in (d,d/'.ozagia') for n in ('STOP','PAUSE')))
