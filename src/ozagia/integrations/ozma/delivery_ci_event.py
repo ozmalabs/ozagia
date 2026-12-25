@@ -29,7 +29,8 @@ def failure(plan, result, run, page):
 
 
 def consume(scope, controls, lock, folder, plan, plan_pin, review_pin):
-    dirs = {d: d.lstat() for d in (scope, controls, controls.parent, folder, folder.parent, plan.parent)}
+    dirs = {d: d.lstat() for d in (scope, scope.parent, scope / 'operation', controls, controls.parent,
+            folder, folder.parent, folder / 'output', folder / 'comparison', plan.parent)}
     fixed = {p: stamp(p) for p in (plan, scope / 'first.json')}
 
     def guard():
@@ -42,12 +43,17 @@ def consume(scope, controls, lock, folder, plan, plan_pin, review_pin):
     guard()
     metadata = parse(load(plan))
     require(digest(metadata) == plan_pin)
-    packet = parse(load(scope / 'first.json'))['review_packet']
+    first = parse(load(scope / 'first.json'))
+    require(first['review_pin'] == review_pin)
+    packet = first['review_packet']
     delivery_observer.bind(packet, metadata, review_pin)
     path = folder / 'ci-hold.json'
     with owner(folder), capacity_slot(lock, folder, controls, True):
         guard()
         if os.path.lexists(path):
+            require(not os.path.lexists(folder / 'comparison/comparison.json'))
+            fixed[path] = stamp(path)
+            guard()
             saved = parse(load(path))
             result = saved['comparison']
             require(result['passed'] is False and saved['review'] == review_pin)

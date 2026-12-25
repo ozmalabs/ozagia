@@ -66,6 +66,74 @@ def test_failed_delivery_summary_binds_original_attempt(fault):
             failure(plan, result, run, page)
 
 
+@pytest.mark.parametrize('mode', ['held', 'pass', 'pause', 'changed', 'overlap', 'replaced'])
+def test_ci_completion_routes_once(tmp_path, monkeypatch, mode):
+    from ozagia.integrations.ozma import delivery_ci_event as event
+    plan, run, page = captures()
+    folder, controls, scope = (tmp_path / k for k in ('ci', 'controls', 'scope'))
+    for d in (folder, controls, scope, scope/'operation', folder/'comparison', folder/'output'):
+        d.mkdir(mode=0o700)
+    lock = tmp_path/'heavy.lock'
+    lock.touch()
+    source = tmp_path/'plan.json'
+    source.write_text(json.dumps(plan))
+    packet = dict(status='review_required', head=plan['revision'], base=plan['base_revision'],
+                  claim=dict(scope='s', prior=1, successor=2, overlap_denied=True, stale_denied=True),
+                  ownership_return=dict(scope='s', returned_to=1, released_by=2, successor_excluded=True),
+                  publication_authorized=False, dispatch_authorized=False, live_handover=False,
+                  approval=None, acceptance=None, request_pin='q', result_pin='r', suite_pin='s', products_pin='p')
+    pin = event.digest(packet)
+    (scope/'first.json').write_text(json.dumps(dict(review_packet=packet, review_pin=pin)))
+    calls = []
+
+    def hosted(path, checksum, *, save, checkpoint):
+        assert save and path == source and checksum == event.digest(plan)
+        calls.append('capture')
+        if mode == 'pause':
+            (folder/'output'/'PAUSE').touch()
+        if mode == 'replaced':
+            source.rename(tmp_path/'old')
+            source.write_text(json.dumps(plan))
+        checkpoint()
+        if mode == 'pass':
+            return dict(passed=True, ready_for_review=True)
+        job = page['jobs'][0]
+        run['conclusion'] = job['conclusion'] = job['steps'][0]['conclusion'] = 'failure'
+        result = dict(reconcile(plan, run, page), ready_for_review=False)
+        for name, value in [('run', run), ('jobs', page)]:
+            dest = tmp_path / ('held-' + result['capture_digest'] + '-' + name + '.json')
+            dest.write_text(json.dumps(value))
+            result[name + '_file'] = dest.name
+        return result
+
+    monkeypatch.setattr(event.supervised_ci, 'hosted', hosted)
+    monkeypatch.setattr(event.delivery_observer, 'observe', lambda *a: calls.append('observe'))
+    args = scope, controls, lock, folder, source, event.digest(plan), pin
+    if mode == 'overlap':
+        from ozagia.integrations.ozma.sdk_events import ScopeBusy
+        with event.owner(folder), pytest.raises(ScopeBusy):
+            event.consume(*args)
+        assert not calls
+    elif mode in ('pause', 'replaced'):
+        with pytest.raises(PermissionError):
+            event.consume(*args)
+        assert calls == ['capture'] and not (folder/'ci-hold.json').exists()
+    elif mode == 'pass':
+        event.consume(*args)
+        assert calls == ['capture', 'observe']
+    else:
+        held = event.consume(*args)
+        receipt = folder/'ci-hold.json'
+        before = receipt.stat().st_mtime_ns
+        if mode == 'changed':
+            next(tmp_path.glob('held-*-jobs.json')).write_text('{}')
+            with pytest.raises((ValueError, PermissionError, KeyError)):
+                event.consume(*args)
+        else:
+            assert event.consume(*args) == held and held['status'] == 'held'
+        assert calls == ['capture'] and receipt.stat().st_mtime_ns == before
+
+
 @pytest.mark.parametrize('fault', ['partial', 'repeat', 'step', 'incomplete', 'fork', 'rerun', 'revision'])
 def test_invalid_captures(fault):
     plan, run, page = captures()
