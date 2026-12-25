@@ -13,6 +13,7 @@ from ozagia.core.migration_delivery import original
 from ozagia.core.work_generation import digest
 from . import delivery_selection, sdk_events
 from .catalog_follow import once
+from .delivery_follow import returned_scope
 from .local_authority import require
 from .sdk_premerge import capacity_slot
 from .stream_ci import JSON_MERGED, JSON_TREE
@@ -67,7 +68,7 @@ def compare(folder, private, output, controls, lock, submission_pin):
         require(all(s and p.resolve(strict=True)==p and stamp(p)==s for p,s in fixed.items()))
 
     guard()
-    with sdk_events.owner(output), capacity_slot(lock,output,controls,True):
+    with returned_scope(output,guard,120), capacity_slot(lock,output,controls,True):
         guard()
         launch = parse(load(private/'launch.json'))
         proof = parse(load(private/'comparison.json'))

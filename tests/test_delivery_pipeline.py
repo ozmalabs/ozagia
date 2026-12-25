@@ -3,6 +3,42 @@ import pytest
 from ozagia.integrations.ozma import delivery_pipeline as flow
 
 
+@pytest.mark.parametrize('fault',['none','other','multiple','not_diff','exit','no_scope','denied'])
+def test_repair_stops_for_review_before_admission(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import delivery_eof
+    base,rev='a'*40,'b'*40
+    path='src/ozagia/integrations/ozma/new.py'
+    output = None if fault=='no_scope' else tmp_path
+    cmd=['git','diff','--check',base,rev]
+    if fault=='not_diff':
+        cmd[1]='show'
+    raw=(path+':3: new blank line at EOF.\n').encode()
+    if fault=='multiple':
+        raw*=2
+    if fault=='other':
+        raw=raw.replace(b'blank',b'other')
+    calls=[]
+
+    def failed(*args):
+        raise flow.subprocess.CalledProcessError(1 if fault=='exit' else 2,cmd,output=raw)
+
+    def repair(root,*args):
+        calls.append(args)
+        return dict(vacant=fault!='denied',rollback='restored',approval=None,acceptance=None,
+                    dispatch_authorized=False,publication_authorized=False)
+
+    monkeypatch.setattr(flow,'preflight',failed)
+    monkeypatch.setattr(delivery_eof,'repair',repair)
+    args=base,rev,'controls','lock',output,lambda:None
+    if fault=='none':
+        assert flow.checked_source(*args)['status']=='repair_review_required'
+        assert calls==[(base,rev,path,output,'controls','lock')]
+    else:
+        with pytest.raises(PermissionError if fault=='denied' else flow.subprocess.CalledProcessError):
+            flow.checked_source(*args)
+        assert len(calls)==int(fault=='denied')
+
+
 @pytest.mark.parametrize('fault',['none','stale','stop','hold','drift','wrong','grant','private','lost','alias','whitespace'])
 def test_join_only_matching_private_and_hosted_work(tmp_path, monkeypatch, fault):
     args = {k:tmp_path/k for k in ('objects','incoming','journal','output','hosted')}

@@ -133,7 +133,9 @@ def intake(folder,output,controls,lock):
     def read(path):
         fixed.setdefault(path,stamp(path))
         guard()
-        return load(path)
+        raw = load(path)
+        guard()
+        return raw
 
     guard()
     require(not any(output.is_relative_to(d) or d.is_relative_to(output) for d in (controls,folder)))
@@ -153,8 +155,12 @@ def intake(folder,output,controls,lock):
         request = delivery_intake.validate(queue,status,ranked,MERGED,record)
         ci = hosted(folder,read)
         binding = [request,ci,CAPTURE,digest([queue,report]),digest(Path(__file__).read_text())]
-        with (controls/'stream-events.jsonl').open('rb') as lines:
+        journal = controls/'stream-events.jsonl'
+        current()
+        with os.fdopen(os.open(journal,os.O_RDONLY|os.O_NOFOLLOW),'rb') as lines:
+            require(os.path.samestat(os.fstat(lines.fileno()),journal.lstat()))
             event = selection(lines,queue['snapshot'],key,time.time_ns())
+        current()
         path,pin = once(output,'span',binding,lambda:readers(sdk,output,event,current),current)
         saved = parse(read(path))
         require(saved['observation']==dict(event,observed_ns=saved['observation']['observed_ns'])
