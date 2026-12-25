@@ -45,6 +45,10 @@ def test_one_cycle_per_scope(tmp_path, monkeypatch, fault):
 
     monkeypatch.setattr(selection.delivery_cycle, 'cycle', run)
     folder = journal / selection.identity(plan['revision'], 'c'*40)
+    if fault == 'none':
+        with pytest.raises(PermissionError):
+            selection.select(*args,replay_only=True)
+        assert not any(journal.iterdir()) and not calls
     if fault in ('unreadable', 'stopped_wait'):
         def failed(state, waiting, runtime, *, checkpoint, extra_dirs, expected_revision):
             assert not folder.exists() and not list(waiting.iterdir())
@@ -116,7 +120,11 @@ def test_one_cycle_per_scope(tmp_path, monkeypatch, fault):
             assert calls == [False] and not (folder/'result.json').exists()
         return
     if fault == 'none':
-        assert selection.select(*args) == row and calls == [False, True]
+        with pytest.raises(PermissionError):
+            selection.select(*args,replay_only=True)
+        cycle = {k:v for k,v in row.items() if k != 'admission'}
+        (folder/'work/delivery/cycle.json').write_text(json.dumps(cycle))
+        assert selection.select(*args,replay_only=True) == row and calls == [False, True]
         return
     if fault == 'pause':
         (controls / 'PAUSE').touch()

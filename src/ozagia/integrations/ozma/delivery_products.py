@@ -6,7 +6,8 @@ from pathlib import Path
 from ozagia.core.consumer_intake import load, parse
 from ozagia.core.work_generation import digest
 from . import sdk_media, sdk_os
-from .catalog_follow import once
+from .catalog_follow import encode, once
+from .portfolio_handoff import retain
 from .local_authority import require
 from .sdk_premerge import capacity_slot
 
@@ -24,6 +25,32 @@ def inspect(media, gateway, sdk, controller):
     for result in (check, gateway):
         require(result['approval'] is result['acceptance'] is None and result['integrated'] is False
                 and result['dispatch_authorized'] is result['live_handover'] is False)
+
+
+def provider_check(args, sdk, guard):
+    """Preserve bounded evidence before propagating an incomplete provider result."""
+    folder = args.folder
+    guard()
+    require(not os.path.lexists(folder/'provider-failure.json'))
+    start = load(folder/'provider.start')
+    require(start and parse(start)[1:4] == [sdk,str(args.system),sdk_os.HANDOFF_REVISION])
+    proc = sdk_os.provider_check(args.system, args.sdk, sdk, folder, guard)
+    guard()
+    require(load(folder/'provider.start') == start)
+    try:
+        return sdk_os.provider_result(proc,sdk)
+    except (PermissionError, UnicodeDecodeError):
+        import re
+        outcomes = re.findall(rb'^test (\S+) \.\.\. (ok|FAILED|ignored)\s*$',proc.stdout,re.M)
+        known = {name.encode():name for name in sdk_os.PROVIDER_TESTS}
+        evidence = dict(status='held', sdk=sdk, revision=sdk_os.HANDOFF_REVISION,
+                        start=sha256(start).hexdigest(), exit_code=proc.returncode,
+                        output_sha256=sha256(proc.stdout).hexdigest(), outcomes=len(outcomes),
+                        counts={name:{state.decode():outcomes.count((key,state)) for state in (b'ok',b'FAILED',b'ignored')}
+                                for key,name in known.items()}, unexpected=sum(key not in known for key,_ in outcomes),
+                        retry_authorized=False, approval=None, acceptance=None, dispatch_authorized=False)
+        retain(folder,'provider-failure.json',encode(evidence),guard)
+        raise
 
 
 def follow(args, audit, local, checkpoint):
@@ -62,10 +89,11 @@ def follow(args, audit, local, checkpoint):
                     sdk_os.HANDOFF_REVISION)
 
         def provider():
-            return sdk_os.provider_result(sdk_os.provider_check(args.system, args.sdk, sdk, folder, os_guard), sdk)
+            return provider_check(args,sdk,os_guard)
 
         provider_path, provider_pin = once(folder, 'provider', [digest(audit), sdk, str(args.system),
                 sdk_os.HANDOFF_REVISION, digest(Path(sdk_os.__file__).read_text())], provider, os_guard)
+        require(not os.path.lexists(folder/'provider-failure.json'))
         observed = parse(load(provider_path))
         require(observed['sdk_revision'] == sdk and observed['revision'] == sdk_os.HANDOFF_REVISION
                 and observed['status'] == 'passed' and observed['tests'] == sdk_os.PROVIDER_TESTS

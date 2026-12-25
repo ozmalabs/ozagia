@@ -106,6 +106,9 @@ all seventeen reviewed heads, the #76 merge and its TypeScript captures.
 The snapshot version check is skipped on both non-tag builds.
 For #77, preserve all five #76 inputs including the original capture path,
 add `stream_query` with the same five fields, and supply all eighteen heads.
+For #78, preserve `stream_query` and add `json_response` with the same
+five fields. Use all nineteen heads, including the reviewed pre-squash
+head. Each capture directory must have a distinct plan digest.
 Before admission, the listener owns an empty `.waiting-<key>` directory.
 If a read fails there, restart with the same journal and arguments. The
 selector creates the delivery reservation only after a matching publication.
@@ -161,6 +164,59 @@ An uncertain write needs inspection; never resend it just to obtain a receipt.
 The reader can restart with `--follow` and the saved response. It performs
 no remote writes. Inspect `comparison/readback.json` and `lanes.json` for
 the hosted result and the independent local reconciliation respectively.
+
+## Separate local reader
+
+For a new private workload, `delivery_launch` accepts the `delivery_selection`
+arguments, requires `--proposal-branch`, and adds `--output` for a separate
+private reader directory. It starts one admission, then runs the reader and
+completed replay in separate processes with an empty credential environment.
+The admission still needs access to the reviewed SDK workflow runs. Keep
+the same journal and output paths on restart. A completed launch rechecks
+all receipts; a partial admission remains held for inspection. A successful
+`launch.json` is a request for review and cannot authorize publication.
+
+Start `delivery_follow` in a separate process with a private empty output
+directory and no GitHub credentials. It waits for a single scope's submission,
+reopens the returned ownership and repair records, checks the staged tree,
+and saves `comparison.json` outside the writer's journal. It holds no heavy
+capacity while waiting. Reopening compares the existing receipt.
+For an additional `delivery_selection` check, use `--replay-only` with the
+original arguments. Both readers wait up to 120 seconds for exclusive use
+of the completed admission before taking capacity. Missing receipts stop
+replay. Normal admission still refuses a concurrent owner immediately.
+
+```sh
+python -IB -m ozagia.integrations.ozma.delivery_follow \
+  --journal "$JOURNAL" --controls "$CONTROLS" --lock "$LOCK" --output "$PRIVATE" \
+  --sdk "$SDK_REVISION" --revision "$SOURCE_REVISION" --base "$INTEGRATION_BASE" --branch "$BRANCH"
+```
+
+Once the CI plan is independently pinned and the observer directories exist,
+the same reader can wait for `lanes.json` and `comparison/readback.json`.
+Use the scoped admission folder under `$JOURNAL` for `$FOLDER`.
+
+```sh
+python -IB -m ozagia.integrations.ozma.delivery_close \
+  --folder "$FOLDER" --private "$PRIVATE" --observer "$OBSERVER" --controls "$CONTROLS" \
+  --lock "$LOCK" --submission-pin "$SUBMISSION_PIN" --plan-pin "$PLAN_PIN"
+```
+
+The reader verifies the saved test report and joins the two integration
+identities, product comparisons and ownership return in `reconciled.json`.
+It reads local evidence only. The hosted reader remains responsible for
+checking GitHub. Partial, changed or conflicting receipts require inspection.
+
+On Linux, `delivery_watch` takes the same arguments as `delivery_close`
+and starts all three readers. Use it in place of separate launches of
+`delivery_ci_event --await-completion --diagnose`, `delivery_readback --follow`
+and `delivery_close`. Keep `plan.json` and `discovery.json` in the observer's
+parent directory. Supply a workflow completion event and, after separate
+review, the actual merge response as described above. Only the two hosted
+readers inherit the GitHub environment by default. With `--watch-run` a
+third GitHub reader watches only the specified run for up to 55 minutes,
+checks the resulting run identity and publishes a minimal completion hint.
+Use this option when a webhook is unavailable. The group performs no remote writes.
 
 ## Read-only outcome preview for D5 and D6
 
