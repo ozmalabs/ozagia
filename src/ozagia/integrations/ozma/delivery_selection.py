@@ -50,10 +50,26 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
             require(all(p.resolve(strict=True) == p and stamp(p) == identity for p, identity in fixed.items()))
 
     guard()
+    # Wait in scratch space. A failed read before admission must not leave
+    # a durable reservation indistinguishable from interrupted work.
+    waiting = journal / ('.waiting-' + key)
+    with sdk_events.owner(journal):
+        guard()
+        if not os.path.lexists(folder):
+            waiting.mkdir(mode=0o700, exist_ok=True)
+            dirs[waiting] = waiting.lstat()
+            require(waiting.resolve(strict=True) == waiting and waiting.is_dir()
+                    and waiting.stat().st_uid == os.geteuid() and not waiting.stat().st_mode & 0o077)
+    publication = None
+    if waiting in dirs:
+        guard()
+        publication = portfolio_event.await_publication(controls, waiting, runtime, expected_revision=sdk,
+                                                        checkpoint=guard, extra_dirs=(journal, journal.parent))
     with sdk_events.owner(journal):
         guard()
         fresh = not os.path.lexists(folder)
         if fresh:
+            require(publication is not None and not any(waiting.iterdir()))
             folder.mkdir(mode=0o700)
         require(folder.resolve(strict=True) == folder and folder.is_dir() and not folder.stat().st_mode & 0o077
                 and folder.stat().st_uid == os.geteuid())
@@ -81,7 +97,6 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
                 recovering = True
         else:
             reservation.mkdir(mode=0o700)
-            publication = portfolio_event.await_publication(controls, reservation, runtime, expected_revision=sdk)
             with capacity_slot(lock, folder, controls, True):
                 guard()
                 status_raw = load(controls / 'event-status.json')

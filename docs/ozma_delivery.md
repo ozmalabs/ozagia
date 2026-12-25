@@ -1,7 +1,8 @@
 # Running the reviewed SDK delivery locally
 
 This Linux workflow is scoped to the SDK storage series through #72, the
-interaction replay in #73, and the console subject comparison in #74.
+interaction replay in #73, console subjects in #74–75 and TypeScript
+stream argument snapshots in #76–77. The first example uses #74.
 It requires a current portfolio publication, a pinned source checkout and
 separately reviewed CI inputs. It can build a private integration and check
 the result. A coordinator still handles remote publication.
@@ -103,6 +104,11 @@ a local submission. The SDK #76 request adds `stream_subject` to the #75
 groups and retains the #75 capture directory in `decoded_snapshot`. Supply
 all seventeen reviewed heads, the #76 merge and its TypeScript captures.
 The snapshot version check is skipped on both non-tag builds.
+For #77, preserve all five #76 inputs including the original capture path,
+add `stream_query` with the same five fields, and supply all eighteen heads.
+Before admission, the listener owns an empty `.waiting-<key>` directory.
+If a read fails there, restart with the same journal and arguments. The
+selector creates the delivery reservation only after a matching publication.
 
 The selector records the ranked task and watcher publication in `start.json`
 before checkout. The SDK and source revisions determine the journal key.
@@ -120,3 +126,38 @@ Replay compares the retained run and jobs without another hosted read. A
 passing comparison proceeds to the separate observer. Neither outcome grants
 repair or publication authority. Preserve the failure before pushing any
 repair because GitHub can update the PR association on an earlier run.
+`--diagnose` optionally compares the failed test identities when both Python
+versions fail the Test step. This Linux reader limits each job log to 16 MiB
+and retains only the digest, test names and monitor startup indicator. A
+missing or inconsistent log leaves the original hold in place. The report
+cannot authorize a retry.
+
+## Supervised integration
+
+After a separate coordinator has submitted the reviewed head, run
+`delivery_plan --folder "$JOURNAL/$KEY" --submission-pin "$SUBMISSION_PIN"`
+with `--controls`, `--lock`, the earlier reviewed workflow `--template`
+and `--template-pin`, `--number` for the new pull request and `--output`
+for a private plan directory. Inspect `discovery.json` and `plan.json`.
+Reopening a saved plan checks its binding without rediscovering a different
+workflow. The plan does not attest to current hosted outcomes.
+
+Run `delivery_ci_event` and a separate `delivery_readback --follow` process
+with the same `--folder`, `--scope`, `--controls`, `--lock`, `--plan`,
+`--plan-pin` and `--review-pin`. Here `--folder` is the private observer
+directory with `observer`, `comparison`, `output` and `output/suite` children.
+The `--scope` is the completed `work/delivery` directory. To start the CI
+reader before completion, add `--await-completion` to `delivery_ci_event`.
+The reader waits for an atomic `workflow-run.json` in the observer directory
+and checks the repository, attempt, workflow, branch and revision. The event
+is a wakeup only. Hosted reads supply the evidence. No webhook is installed.
+
+The readback process separately fetches the checks and retains the comparison
+in `comparison/review.json`. A coordinator can inspect that file before
+issuing the supervised merge. Publish the actual successful GitHub response
+atomically as `comparison/response.json`. The reader verifies the hosted
+merge, exact parents, tree and CI capture before notifying the observer.
+An uncertain write needs inspection; never resend it just to obtain a receipt.
+The reader can restart with `--follow` and the saved response. It performs
+no remote writes. Inspect `comparison/readback.json` and `lanes.json` for
+the hosted result and the independent local reconciliation respectively.
