@@ -55,7 +55,13 @@ def brief(result, claim):
                 approval=None, acceptance=None, dispatch_authorized=False)
 
 
-def transfer(args, argv, *, successor=False):
+def transfer(args, argv, *, successor=False, scene=False):
+    run = delivery_run.run
+    module = 'ozagia.integrations.ozma.delivery_owner'
+    if scene:
+        from . import scene_cycle
+        run = scene_cycle.worker
+        module = scene_cycle.__name__
     scope = args.folder.parent
     dirs = {d: d.lstat() for d in (scope, args.folder, args.controls, args.controls.parent, args.sdk)}
     key = digest([str(scope), argv])
@@ -99,7 +105,7 @@ def transfer(args, argv, *, successor=False):
             check()
             guard()
 
-        result = delivery_run.run(args, argv, claimed=claim, before_release=reconcile)
+        result = run(args, argv, claimed=claim, before_release=reconcile)
         if result['status'] == 'held':
             print(json.dumps(dict(held=True, scope=key)), flush=True)
             return result
@@ -122,7 +128,7 @@ def transfer(args, argv, *, successor=False):
         record = parse(load(scope / 'handoff-brief.json'))
         require(saved == dict(brief=digest(record), scope=key, returned_to=receipt['prior'],
                               released_by=receipt['successor'], successor_excluded=True))
-        result = delivery_run.run(args, argv)
+        result = run(args, argv)
         require(result['reused'] and result['private_merge']['reused'])
         require(brief(result, receipt) == record)
         return dict(result, ownership_return=saved)
@@ -132,9 +138,9 @@ def transfer(args, argv, *, successor=False):
             guard()
             require(not os.path.lexists(finish) and not any(args.folder.iterdir()))
             retain(scope, start.name, catalog_follow.encode(dict(scope=key, prior=os.getpid())), guard)
-            child = subprocess.Popen([sys.executable, '-IB', '-m', 'ozagia.integrations.ozma.delivery_owner',
+            child = subprocess.Popen([sys.executable, '-IB', '-m', module,
                                       '--successor', *argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     bufsize=0, env=delivery_run.environment(reader=True))
+                                      bufsize=0, env=delivery_run.environment(reader=not scene))
             require(line(child.stdout) == dict(excluded=True, pid=child.pid, scope=key))
             guard()
         child.stdin.write(catalog_follow.encode(dict(released=True, scope=key)) + b'\n')

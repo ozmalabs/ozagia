@@ -71,71 +71,77 @@ def follow(source, revision, base, sdk, manifest, report, pin, folder, controls,
                 row = dict(row, dependents=checks, report=report_pin)
             snapshot = digest([pin, revision, base, str(source), str(sdk), str(route),
                                digest(Path(__file__).read_text()), row])
-            journal = state / 'stream-events.jsonl'
-            if not os.path.lexists(folder / 'request'):
-                require(all(not any(d.iterdir()) for d in (state, bundle, stage, suite)))
-                retain(folder, 'request', snapshot.encode(), current)
-                journal.touch(exist_ok=False)
-            require(load(folder / 'request') == snapshot.encode() and journal.resolve(strict=True) == journal)
+            return maintain(source,revision,base,merged,row,pin,folder,controls,route,current,snapshot)
 
-            def allocate(tasks, done):
-                current()
-                require(len(tasks) <= 1 and load(folder / 'request') == snapshot.encode())
-                selection = dict(snapshot=snapshot, selected=[t['id'] for t in tasks],
-                                 dispatch_authorized=False, next_ms=None, deferred={})
-                if tasks:
-                    with journal.open('a') as out:
-                        print(json.dumps(selection), file=out)
-                        out.flush()
-                        os.fsync(out.fileno())
-                return selection
 
-            work = Worklist(state, snapshot, allocate, require_journal=True, check_owner=current)
-            parent = work.add('ozma-sdk', 'reconciled-catalog', [pin, digest(row)], lambda: row)
-            previous = load(state / 'result.json')
-            if parent not in work.results:
-                require(previous is None)
-                work.execute()
-            require(work.results[parent] == row)
-            local = sdk_self_check.follow(work, parent, merged, current, (source, revision, base),
-                                          bundle_dir=bundle, replay_only=previous is not None)
-            require(local['counts']['failed'] == local['counts']['error'] == 0)
-            if local['overview']['status'] == 'current':
-                require(local['status'] == 'passed' and not local['skipped'])
-                return dict(status='current', local=local, dispatch_authorized=False, approval=None)
-            require(local['overview_bundle']['status'] == 'review_required')
-            saved = parse(previous) if previous is not None else None
-            if saved is not None:
-                require(local['reused'] and local == dict(saved['ozagia'], reused=True,
-                        overview_bundle=dict(saved['ozagia']['overview_bundle'], reused=True)))
-                local_input = saved['ozagia']
-            else:
-                local_input = local
-            event = dict(ozagia=local_input, delivery=row)
-            event['overview_integration'] = overview_integration.follow(
-                source, event, bundle, current, route_manifest=route)
-            proof = event['overview_integration']
-            require(proof['status'] == 'matched')
-            if saved is not None:
-                require(proof['reused'] and proof == dict(saved['overview_integration'], reused=True))
-                event['overview_integration'] = saved['overview_integration']
-            transfer = overview_transfer.follow(source, bundle, event, controls, current)
-            if previous is None:
-                event['overview_transfer'] = transfer
-                data = json.dumps(event, sort_keys=True).encode()
-                result_pin = retain(state, 'result.json', data, current)
-            else:
-                from hashlib import sha256
-                require(transfer['reused'] and transfer == dict(saved['overview_transfer'], reused=True))
-                event['overview_transfer'] = saved['overview_transfer']
-                require(saved == event)
-                result_pin = sha256(previous).hexdigest()
-            staged = overview_transfer.stage_review(source, bundle, state / 'result.json', result_pin,
-                                                     controls, current, stage)
-            record = {k: v for k, v in staged.items() if k not in ('path', 'reused')}
-            tests = merge_tests.staged_suite(stage / 'ozagia', record, bundle / proof['report_file'],
-                                              proof['report_sha256'], suite, current, route_manifest=route)
-            current()
-            return dict(status='review_required', result=result_pin, stage=staged, suite=tests,
-                        delivery=merged, reused=local['reused'], approval=None, acceptance=None,
-                        dispatch_authorized=False, live_handover=False)
+def maintain(source,revision,base,merged,row,pin,folder,controls,route,current,snapshot):
+    """Run under the caller's exclusive maintenance and capacity locks."""
+    state,bundle,stage,suite = [folder/name for name in ('jobs','bundle','stage','suite')]
+    journal = state / 'stream-events.jsonl'
+    if not os.path.lexists(folder / 'request'):
+        require(all(not any(d.iterdir()) for d in (state, bundle, stage, suite)))
+        retain(folder, 'request', snapshot.encode(), current)
+        journal.touch(exist_ok=False)
+    require(load(folder / 'request') == snapshot.encode() and journal.resolve(strict=True) == journal)
+
+    def allocate(tasks, done):
+        current()
+        require(len(tasks) <= 1 and load(folder / 'request') == snapshot.encode())
+        selection = dict(snapshot=snapshot, selected=[t['id'] for t in tasks],
+                         dispatch_authorized=False, next_ms=None, deferred={})
+        if tasks:
+            with journal.open('a') as out:
+                print(json.dumps(selection), file=out)
+                out.flush()
+                os.fsync(out.fileno())
+        return selection
+
+    work = Worklist(state, snapshot, allocate, require_journal=True, check_owner=current)
+    parent = work.add('ozma-sdk', 'reconciled-catalog', [pin, digest(row)], lambda: row)
+    previous = load(state / 'result.json')
+    if parent not in work.results:
+        require(previous is None)
+        work.execute()
+    require(work.results[parent] == row)
+    local = sdk_self_check.follow(work, parent, merged, current, (source, revision, base),
+                                  bundle_dir=bundle, replay_only=previous is not None)
+    require(local['counts']['failed'] == local['counts']['error'] == 0)
+    if local['overview']['status'] == 'current':
+        require(local['status'] == 'passed' and not local['skipped'])
+        return dict(status='current', local=local, dispatch_authorized=False, approval=None)
+    require(local['overview_bundle']['status'] == 'review_required')
+    saved = parse(previous) if previous is not None else None
+    if saved is not None:
+        require(local['reused'] and local == dict(saved['ozagia'], reused=True,
+                overview_bundle=dict(saved['ozagia']['overview_bundle'], reused=True)))
+        local_input = saved['ozagia']
+    else:
+        local_input = local
+    event = dict(ozagia=local_input, delivery=row)
+    event['overview_integration'] = overview_integration.follow(
+        source, event, bundle, current, route_manifest=route)
+    proof = event['overview_integration']
+    require(proof['status'] == 'matched')
+    if saved is not None:
+        require(proof['reused'] and proof == dict(saved['overview_integration'], reused=True))
+        event['overview_integration'] = saved['overview_integration']
+    transfer = overview_transfer.follow(source, bundle, event, controls, current)
+    if previous is None:
+        event['overview_transfer'] = transfer
+        data = json.dumps(event, sort_keys=True).encode()
+        result_pin = retain(state, 'result.json', data, current)
+    else:
+        from hashlib import sha256
+        require(transfer['reused'] and transfer == dict(saved['overview_transfer'], reused=True))
+        event['overview_transfer'] = saved['overview_transfer']
+        require(saved == event)
+        result_pin = sha256(previous).hexdigest()
+    staged = overview_transfer.stage_review(source, bundle, state / 'result.json', result_pin,
+                                             controls, current, stage)
+    record = {k: v for k, v in staged.items() if k not in ('path', 'reused')}
+    tests = merge_tests.staged_suite(stage / 'ozagia', record, bundle / proof['report_file'],
+                                      proof['report_sha256'], suite, current, route_manifest=route)
+    current()
+    return dict(status='review_required', result=result_pin, stage=staged, suite=tests,
+                delivery=merged, reused=local['reused'], approval=None, acceptance=None,
+                dispatch_authorized=False, live_handover=False)

@@ -16,20 +16,22 @@ from .local_authority import require
 from .sdk_premerge import capacity_slot
 
 
-def combined(media_run, gateway, report):
+def combined(media_run, gateway, report, sdk=span_revision.MERGED):
+    from . import scene_revision
+    require(sdk in (span_revision.MERGED,scene_revision.TIP))
     require(gateway['restored']==[inventory_repair.TABLE,'controller/state.py','controller/stream.py',
                                  'controller/api.py',sdk_media.GATEWAY_TEST])
     require(set(media.TARGETS.values()).isdisjoint(gateway['restored']))
     require(gateway['ownership']==report['ownership'] and gateway['callback']==report['callback'])
     require(gateway['ownership']['paths_with_one_owner']==963 and gateway['callback']['pass'] is True)
     require(media_run['handoff']['tree']==media.REVIEW_TREE and media_run['handoff']['patch']==media_run['patch'])
-    delivery_products.inspect(media_run,gateway,span_revision.MERGED,media.BASE)
+    delivery_products.inspect(media_run,gateway,sdk,media.BASE)
 
 
-def run(controller, scratch, controls, patch, report, names, guard):
+def run(controller, scratch, controls, patch, report, names, guard, sdk=span_revision.MERGED):
     queue, review = bootstrap_review.read_pair(controls)
     snapshot = queue['snapshot']
-    require(queue['sdk_tip']['tracking']==span_revision.MERGED and snapshot in media.REVIEWED_SNAPSHOTS)
+    require(queue['sdk_tip']['tracking']==sdk and snapshot in media.REVIEWED_SNAPSHOTS)
 
     def current():
         guard()
@@ -104,7 +106,7 @@ def run(controller, scratch, controls, patch, report, names, guard):
                     publication='awaiting_contributor',publication_authorized=False,**media.LIMITS)
 
 
-def check(template, pin, operation, output, products, *, checkpoint=None):
+def check(template, pin, operation, output, products, *, checkpoint=None, sdk=span_revision.MERGED):
     request = parse(load(template))
     require(digest(request)==pin)
     controls, lock, controller, packet = (Path(request[k]) for k in ('controls','lock','controller','gateway_packet'))
@@ -132,9 +134,9 @@ def check(template, pin, operation, output, products, *, checkpoint=None):
         hashes = [sha256(b).hexdigest() for b in raw]
         require(hashes==[products['media'],products['gateway'],sdk_media.GATEWAY_PATCH,sdk_media.GATEWAY_REPORT])
         first,second,report = (parse(raw[i]) for i in (0,1,3))
-        combined(first,second,report)
-        binding = [pin,hashes,media.BASE,digest(Path(__file__).read_text())]
-        path,receipt = once(output,'joint',binding,lambda:run(controller,output,controls,raw[2],report,second['restored'],current),current)
+        combined(first,second,report,sdk)
+        binding = [pin,hashes,media.BASE,digest(Path(__file__).read_text()),sdk]
+        path,receipt = once(output,'joint',binding,lambda:run(controller,output,controls,raw[2],report,second['restored'],current,sdk),current)
         row = parse(load(path))
         require(row['base']==media.BASE and len(set(row['restored']))==10 and row['controller']==20
                 and row['media']['passed']==148 and row['publication']=='awaiting_contributor'
