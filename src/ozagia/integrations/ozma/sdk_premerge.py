@@ -30,6 +30,10 @@ def github(*args):
 
 
 def reviewed_paths(base, head, tree, interaction):
+    if interaction == 'json-response':
+        from . import stream_ci
+        require((base, head, tree) == (stream_ci.QUERY_MERGED, stream_ci.JSON_HEAD, stream_ci.JSON_TREE))
+        return b'typescript/src/web-service.ts\0typescript/test/web-service.test.ts\0'
     if interaction == 'stream-query':
         from . import stream_ci
         require((base, head, tree) == (stream_ci.MERGED, stream_ci.QUERY_HEAD, stream_ci.QUERY_TREE))
@@ -91,10 +95,11 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
 
     first = pr()
     guard()
-    stream = interaction in ('stream-subject', 'stream-query')
+    stream = interaction in ('stream-subject', 'stream-query', 'json-response')
     if stream:
         from . import stream_ci
-        pair = (77, stream_ci.QUERY_BRANCH) if interaction == 'stream-query' else (76, stream_ci.BRANCH)
+        pair = {'stream-query': (77, stream_ci.QUERY_BRANCH), 'stream-subject': (76, stream_ci.BRANCH),
+                'json-response': (78, stream_ci.JSON_BRANCH)}[interaction]
         require((number, first['headRefName']) == pair)
     def discover():
         if not stream:
@@ -227,6 +232,7 @@ if __name__=='__main__':
     parser.add_argument('--wait-capacity',action='store_true',help='wait at most five minutes while monitoring controls')
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument('--interaction',action='store_true',help='require the exact reviewed Rust interaction replay change')
+    profile.add_argument('--json-response',dest='interaction',action='store_const',const='json-response')
     profile.add_argument('--stream-query',dest='interaction',action='store_const',const='stream-query',
                          help='require the reviewed TypeScript query snapshot fix')
     profile.add_argument('--stream-subject',dest='interaction',action='store_const',const='stream-subject',

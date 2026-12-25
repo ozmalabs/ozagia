@@ -35,7 +35,7 @@ def confirm(args):
         def compare():
             return interaction_delivery.compare(args.sdk, args.candidate, folder, args.evidence_pin,
                                                 args.branch_pin, args.plan_pin, guard, web=True, snapshot=args.snapshot_reader,
-                                                stream=args.stream_reader, query=args.query_reader)
+                                                stream=args.stream_reader, query=args.query_reader, response=args.response_reader)
 
         row = compare()
         require(original(args.sdk, 'rev-parse', 'HEAD').decode().strip() == row['merged'])
@@ -69,7 +69,7 @@ def validate(queue, status, ranked, revision, record):
 def prepare(args, guard):
     state, sdk = args.controls, args.sdk
     manifest, pin, proposed, review_pin, branch = args.extend_history
-    candidate, captures, evidence, branch_pin, plan_pin = args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
+    candidate, captures, evidence, branch_pin, plan_pin = args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
     incoming = Path(captures)
     ready = incoming / 'verified.json'
     parent = args.history.parent.parent
@@ -103,7 +103,7 @@ def prepare(args, guard):
         receipt = validate(queue, status, ranking, revision, record)
         verified = interaction_delivery.compare(sdk, Path(candidate), incoming, evidence, branch_pin,
                                                 plan_pin, stable, web=True, snapshot=bool(args.decoded_snapshot),
-                                                stream=bool(args.stream_subject), query=bool(args.stream_query))
+                                                stream=bool(args.stream_subject), query=bool(args.stream_query), response=bool(args.json_response))
         require(verified['merged'] == revision and parse(load(ready)) == verified)
         receipt.update(comparison=digest(verified), history=args.history_pin)
         path = args.folder / 'intake.json'
@@ -125,6 +125,7 @@ def prepare(args, guard):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--response-reader', action='store_true')
     parser.add_argument('--query-reader', action='store_true')
     parser.add_argument('--stream-reader', action='store_true')
     parser.add_argument('--snapshot-reader', action='store_true', help='verify the supplied candidate as SDK #75')

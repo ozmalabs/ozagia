@@ -162,7 +162,8 @@ def provider_archive(sdk,revision):
     row=git(sdk,'show','-s','--format=%H %P %T',revision).decode().split()
     from . import stream_ci
     if row in ([stream_ci.MERGED, stream_ci.BASE, stream_ci.TREE],
-               [stream_ci.QUERY_MERGED, stream_ci.MERGED, stream_ci.QUERY_TREE]):
+               [stream_ci.QUERY_MERGED, stream_ci.MERGED, stream_ci.QUERY_TREE],
+               [stream_ci.JSON_MERGED, stream_ci.QUERY_MERGED, stream_ci.JSON_TREE]):
         require(revision == row[0] and git(sdk,'diff','--no-renames','--name-only','-z',row[1],revision)==
                 b'typescript/src/web-service.ts\0typescript/test/web-service.test.ts\0')
         return CURSOR_ARCHIVE

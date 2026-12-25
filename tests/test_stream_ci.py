@@ -3,7 +3,8 @@ from ozagia.integrations.ozma import stream_ci as ci
 
 
 @pytest.mark.parametrize('fault', ['none', 'base', 'task', 'duplicate', 'wrong_profile', 'no_snapshot'])
-def test_query_requires_all_distinct_predecessors(fault):
+@pytest.mark.parametrize('response', [False, True])
+def test_query_requires_all_distinct_predecessors(fault, response):
     from ozagia.integrations.ozma.interaction_delivery import successor
     prior = None
     for i, task in enumerate(('C2', 'web-subject', 'decoded-snapshot', 'stream-subject')):
@@ -13,8 +14,12 @@ def test_query_requires_all_distinct_predecessors(fault):
                   head=ci.QUERY_HEAD, branch=dict(revision=ci.QUERY_HEAD, runs=[21]),
                   main=dict(revision=ci.QUERY_MERGED, verified=True, runs=[22]),
                   approval=None, acceptance=None, live_handover=False, dispatch_authorized=False)
+    if response:
+        prior = successor(prior, result, web=True, snapshot=True, stream=True, query=True)
+        result = dict(result, task='json-response', base=ci.QUERY_MERGED, head=ci.JSON_HEAD, merged=ci.JSON_MERGED,
+                      main=dict(revision=ci.JSON_MERGED, verified=True, runs=[24]), branch=dict(revision=ci.JSON_HEAD, runs=[23]))
     if fault == 'none':
-        assert successor(prior, result, web=True, snapshot=True, stream=True, query=True)['predecessor'] == prior
+        assert successor(prior, result, web=True, snapshot=True, stream=True, query=True, response=response)['predecessor'] == prior
         return
     if fault == 'base':
         result['base'] = ci.BASE
@@ -23,7 +28,7 @@ def test_query_requires_all_distinct_predecessors(fault):
     if fault == 'duplicate':
         result['main']['runs'] = [10]
     with pytest.raises(PermissionError):
-        successor(prior, result, web=True, snapshot=fault != 'no_snapshot', stream=True, query=fault != 'wrong_profile')
+        successor(prior, result, web=True, snapshot=fault != 'no_snapshot', stream=True, query=fault != 'wrong_profile', response=response)
 
 
 @pytest.mark.parametrize('fault', ['none', 'workflow', 'run', 'job', 'skip', 'extra', 'wrong', 'missing', 'failed'])
@@ -51,6 +56,14 @@ def test_stream_ci_exact_workflows_and_tag_skip(monkeypatch, main, fault):
             for row in rows:
                 row.update(headSha=ci.QUERY_HEAD, headBranch=ci.QUERY_BRANCH)
             assert ci.inventory(rows, ci.QUERY_HEAD, ci.QUERY_BRANCH)['steps'] == 27
+            from ozagia.integrations.ozma.sdk_premerge import reviewed_paths
+            with pytest.raises(PermissionError):
+                ci.inventory(rows, ci.JSON_HEAD, ci.JSON_BRANCH)
+            with pytest.raises(PermissionError):
+                reviewed_paths(ci.MERGED, ci.JSON_HEAD, ci.JSON_TREE, 'json-response')
+            assert reviewed_paths(ci.QUERY_MERGED, ci.JSON_HEAD, ci.JSON_TREE, 'json-response').count(b'\0') == 2
+            newer = [dict(r, headSha=ci.JSON_HEAD, headBranch=ci.JSON_BRANCH) for r in rows]
+            assert ci.inventory(newer, ci.JSON_HEAD, ci.JSON_BRANCH)['steps'] == 27
             with pytest.raises(PermissionError):
                 ci.inventory(rows, ci.HEAD, ci.QUERY_BRANCH)
             with pytest.raises(PermissionError):
