@@ -1,5 +1,7 @@
 # Dev Manager outcomes pilot adapter contract
 
+**Historical integration target.** Dev Manager is discontinued. Preserve the adapter and its fixtures for compatibility checks. Use [Ozagia outcomes](outcomes.md) and the [project runner](unattended_project_runner.md) for current work. This pilot does not authorize a live dispatch.
+
 Status: Stage 1 read adapter plus concrete host-grant HTTP client. This
 contract imports a selected Dev Manager binding into Ozagia's local outcomes
 journal. The Ozagia code now has a separate exact-action effect path; it cannot

@@ -10,7 +10,7 @@ decides what a symbol means — it asks the language server that already knows.
 The tree-sitter repo map (`src/ozagia/core/repo_map.py`) is fast and broad, but
 its edges are syntactic: same-named symbols, shadowing, imports and dynamic
 dispatch produce false or missing references. The P0 gap in
-[`GRAPH_CODING_LANDSCAPE.md`](GRAPH_CODING_LANDSCAPE.md) is compiler-accurate
+[`research/landscape.md`](research/landscape.md) is compiler-accurate
 navigation and diagnostics. `src/ozagia/lsp.py` is that layer:
 
 - definitions and references resolved by pyright, rust-analyzer, clangd,

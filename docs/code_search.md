@@ -1,15 +1,15 @@
 # Lexical hybrid code search
 
 **Status:** landed 2026-11-14 as Workstream F of
-[`ADVANCED_CODING_AGENT_PLAN.md`](ADVANCED_CODING_AGENT_PLAN.md).
+[`plans/2026-11-14_advanced_coding_agent.md`](plans/2026-11-14_advanced_coding_agent.md).
 **Files:** `src/ozagia/core/search.py`,
-`tests/test_code_search_migrated.py`, this document.
+`tests/test_search.py`, this document.
 
-`ocelot_code_search` is the lexical half of hybrid code retrieval: BM25 over
+The `dev_code_search` MCP tool is the lexical half of hybrid code retrieval: BM25 over
 the repo-map tag cache and source files, fused with repo-map PageRank by
 Reciprocal Rank Fusion. It uses **no embeddings, no model, no network, and no
 new dependencies**. Semantic/embedding retrieval remains deferred; see
-[`GRAPH_CODING_LANDSCAPE.md`](GRAPH_CODING_LANDSCAPE.md) P2.
+[`research/landscape.md`](research/landscape.md) P2.
 
 ## API
 
@@ -223,7 +223,7 @@ function.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest tests/test_code_search_migrated.py -q
+.venv/bin/python -m pytest tests/test_search.py -q
 ```
 
 The migrated test file covers:

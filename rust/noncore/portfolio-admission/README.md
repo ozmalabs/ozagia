@@ -101,8 +101,20 @@ Input is bounded at 20 MiB.
 
 ## Offline checks
 
+Run from the repository root with the locked dependencies cached.
+
 ```sh
 cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
 cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
-TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
+
+The separate `ozagia-claim-check` integration harness is outside this
+repository. Its manifest selects other worktrees by relative path. Before
+reproducing that historical result, confirm both the queue and journal
+revisions and set `CLAIM_CHECK_DIR` to the reviewed harness directory.
+Skip this step when those inputs are unavailable. A harness pass applies to
+its selected worktrees only.
+
+```sh
+cargo test --offline --locked --manifest-path "${CLAIM_CHECK_DIR:?set the reviewed harness directory}/Cargo.toml"
 ```

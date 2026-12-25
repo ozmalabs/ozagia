@@ -1,5 +1,7 @@
 # Unattended project pilot
 
+**Operator guide.** Inspect the project, approved work and remaining window before interpreting a record. A journal can outlive its runner. Pause stops new admissions and requests cancellation; verification may continue to its limit. Resume reopens admission and needs a new supervised run. Inspect the candidate and verification evidence separately. A successful task leaves local changes; publication is a separate decision. See [console](console.md) and [release status](roadmap.md).
+
 ## Native OzmaDelta
 
 Every outcome journal append also projects the validated event into the bundled

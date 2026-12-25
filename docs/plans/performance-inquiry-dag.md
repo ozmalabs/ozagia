@@ -1,5 +1,7 @@
 # Why is my computer slow? — performance inquiry DAG
 
+[Local inquiry results](../results/performance-inquiry.md) cover the example and [comparison logic](../../src/ozagia/core/performance_inquiry.py). An example can explain the interface. A diagnosis needs authorized observations from the affected operation and comparable runs. Missing attribution stays unknown.
+
 This is a read-only inquiry over an authorized, bounded set of observations. An operation may belong to a human, service, device or agent. The explanation must name the affected intent, comparison, observed waits, candidate changes, uncertainty and the next useful measurement. An agent can consume the same answer as the native UI.
 
 ```mermaid

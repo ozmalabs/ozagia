@@ -1,15 +1,23 @@
 # Ozagia release roadmap
 
-Status: canonical release sequencing; plan-state audit refreshed 2026-12-04.
-The dated files under `docs/plans/` remain the detailed designs; this page
-records which of them are actually done, what each release is for, and the
-evidence required to ship it.
+This is the release sequence. The plan-state audit below is a **4 December
+snapshot**. Check [release evidence](release.md) and [host verification](integrations.md)
+before claiming availability. The latest release tag in the reviewed repository
+is `v0.1.4`; `pyproject.toml` identifies development version `0.1.5.dev0`.
+Use [installation](install.md) for release setup and [testing](testing.md) for a source tree.
 
-Current release: **0.1.4** (2026-11-24). `main` is on **0.1.5.dev0**. The
-project is alpha: the library, MCP server, OpenCode plugin and harnesses work,
-but several integrations are implemented and not yet verified against a live
-host. `pyproject.toml` remains `0.1.5.dev0`; the Nov 30 commits are
-development/pilot work and do not constitute a release.
+## Choose the right work record
+
+- [Bootstrap](plans/2026-12-17_ozma_bootstrap.md) sets the initial engineering order.
+  [Project runner](unattended_project_runner.md) describes the operating boundary.
+  Use the project journal for attempts and outcomes. A plan is not a live queue.
+- [Console](console.md) covers use. [Interface studies](ui/README.md) contain
+  design states and proposed changes. [Web acceptance](plans/2026-12-10_web_console_redesign.md#finish-r7-with-representative-decisions)
+  distinguishes automated checks from human acceptance.
+- Dated workstream plans retain their original scope. The completed project split
+  and v2/v3 plans are historical. Keep their evidence; start new work from a
+  current gap and the release gates below.
+- [Native workspace](plans/native-remaining.md) has independent delivery gates. The [span plan](plans/ozmaspan-dag.md) separates observation from execution.
 
 ## December 17 execution priority: Ozagia runs Ozma
 

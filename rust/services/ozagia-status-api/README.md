@@ -95,9 +95,21 @@ The target is declared Rust 1.89 to match the available Axum 0.8 service
 scaffold; no Rust 1.70 compatibility is claimed for this optional service
 crate.
 
+## Reproduction gate
+
+**Locked build blocked at this snapshot.** The service `Cargo.lock` entry for
+`ozagia-report` omits `ozagia-fs` and `ozagia-outcome-journal`, both required
+by the [report manifest](../../crates/ozagia-report/Cargo.toml). Cargo needs a
+lockfile update before it can run the locked test command below. The counts
+above describe earlier runs. Preserve `--locked`; ask the crate owner to
+reconcile and review the dependency set before repeating the checks. Check
+the transitive path dependencies separately before packaging.
+
+After reconciliation, run from the repository root with cached dependencies. Use Cargo's
+default target directory or set `CARGO_TARGET_DIR` to a private writable
+build directory. Follow the host's temporary-space policy.
+
 ```sh
-TMPDIR=/tmp \
-CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
 CARGO_BUILD_JOBS=2 \
 cargo test --offline --locked --manifest-path rust/services/ozagia-status-api/Cargo.toml
 ```
@@ -111,8 +123,7 @@ included route tests.
 
 ```sh
 repo_root="$(git rev-parse --show-toplevel)"
-TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
-  CARGO_BUILD_JOBS=2 cargo package --offline --locked --allow-dirty \
+CARGO_BUILD_JOBS=2 cargo package --offline --locked --allow-dirty \
   --manifest-path rust/services/ozagia-status-api/Cargo.toml \
   --config "patch.crates-io.ozagia-config.path=\"$repo_root/rust/crates/ozagia-config\"" \
   --config "patch.crates-io.ozagia-fs.path=\"$repo_root/rust/crates/ozagia-fs\"" \

@@ -1,11 +1,18 @@
 # Repo-map retrieval evaluation
 
+**Reproduction boundary.** This is a historical evaluation. The original
+`evaluation/repo_map/` dataset and migrated test names below are absent here.
+For the current offline implementation run `python -m pytest tests/test_eval_retrieval.py -q`
+from the repository root in the [development environment](testing.md).
+This checks the implementation; it cannot reproduce the recorded study without
+its original tasks, repository and snapshot.
+
 **Status:** landed 2026-11-14 (Workstream B of
-[`ADVANCED_CODING_AGENT_PLAN.md`](ADVANCED_CODING_AGENT_PLAN.md)).
+[`plans/2026-11-14_advanced_coding_agent.md`](plans/2026-11-14_advanced_coding_agent.md)).
 **Files:** `src/ozagia/eval/retrieval.py`,
 `tests/test_repo_map_eval_migrated.py`,
 `evaluation/repo_map/tasks.json`, this document, and the generated
-[`evaluation/repo_map/RESULTS.md`](../../evaluation/repo_map/RESULTS.md).
+`evaluation/repo_map/RESULTS.md` (original study artifact).
 
 This is a **deterministic, offline retrieval instrument** for the repo map. It
 answers a narrow question: for a fixed task and token budget, which files do
@@ -387,7 +394,7 @@ Reading the result:
   the shared cache warming up; they are not unique-file counts.
 
 Full per-task numbers are in
-[`evaluation/repo_map/RESULTS.md`](../../evaluation/repo_map/RESULTS.md).
+`evaluation/repo_map/RESULTS.md` (original study artifact).
 
 ## Integration notes
 
