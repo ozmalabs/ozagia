@@ -3,6 +3,17 @@ import json
 from hashlib import sha256
 from ozagia.integrations.ozma import delivery_cycle as cycle
 
+@pytest.mark.parametrize('code,body', [(1, 'private'), (0, ''), (2, ''), (2, '{"status":"held"}')])
+def test_child_exit_precedes_json_decoding(code, body):
+    import sys
+    cmd = [sys.executable, '-IB', '-c', f'print({body!r});raise SystemExit({code})']
+    if code == 2 and body:
+        assert cycle.execute(cmd, False)[1:] == (2, body.encode()+b'\n')
+    else:
+        with pytest.raises(RuntimeError, match=f'exited {code} without a usable result') as error:
+            cycle.execute(cmd, False)
+        assert 'private' not in str(error.value)
+
 
 @pytest.mark.parametrize('fault', ['none', 'binding', 'changed', 'replaced', 'approval', 'missing', 'held'])
 def test_completed_readback_is_bound_to_original_cycle(tmp_path, fault):

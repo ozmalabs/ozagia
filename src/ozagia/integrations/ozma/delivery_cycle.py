@@ -94,6 +94,8 @@ def execute(cmd, initial):
                 except ProcessLookupError:
                     proc.wait(timeout=15)
             raise
+        if proc.returncode not in (0, 2) or not data.strip():
+            raise RuntimeError(f'delivery child {proc.pid} exited {proc.returncode} without a usable result; inspect reservation')
         return proc.pid, proc.returncode, data
 
 
