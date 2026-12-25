@@ -57,14 +57,57 @@ def test_branches():
     assert answer['current']['ambiguous'] and not answer['candidates']
 
 
-def test_inspector():
+def test_measured_baseline():
     request = why.demo()
-    view = why.InquiryView(dict(inquire(request), origin='demo'), request)
-    assert 'Visit 1' in view.open('path:lock')['title']
-    view.back()
-    assert view.back()['focus'] == 'path:lock'
+    intervals = request['history'][1]['intervals']
+    intervals[1]['end_ns'] = intervals[2]['start_ns'] = 75000000
+    assert inquire(request)['baseline_by_kind'] == dict(lock=40000000, io=35000000, presentation=25000000)
+
+
+@pytest.mark.parametrize('leave', ['back', 'return'])
+def test_inspector(leave):
+    view = why.demo_controller()
+    main = view.view()
+    finding = 'Waiting for a lock took 400 ms longer on the critical path.'
+    uncertainty = 'The cause is unverified.'
+    inquiry = why.presentation(view)
+    assert inquiry == dict(kind='investigation', title='Opening a document', current_ns=500000000,
+                           baseline_ns=100000000, target_ns=200000000,
+                           phases=[dict(kind='lock', current_ns=440000000, baseline_ns=40000000),
+                                   dict(kind='io', current_ns=40000000, baseline_ns=40000000),
+                                   dict(kind='presentation', current_ns=20000000, baseline_ns=20000000)],
+                           finding=finding, uncertainty=uncertainty, estimate_ns=280000000,
+                           change='editor r1 → r2', inspect='path:lock', trace='walk')
+    detail = view.open(inquiry['inspect'])
+    assert 'identity' in {row['id'] for row in detail['rows']}
+    assert why.presentation(view) == dict(kind='observation', title='Acquire lock', current_ns=440000000,
+                                          baseline_ns=40000000, finding=finding, uncertainty=uncertainty)
+    returned = view.back() if leave == 'back' else view.open('return')
+    assert returned == dict(main, focus='path:lock')
+    assert why.presentation(view) == inquiry
     with pytest.raises(ValueError):
         view.open('path:gpu')
+    trace = view.open(inquiry['trace'])
+    assert why.presentation(view) is None
+    assert view.open('visit:0') == detail
+    assert why.presentation(view) is None
+    returned = view.back() if leave == 'back' else view.open('return')
+    assert returned == dict(trace, focus='visit:0')
+    assert view.back() == dict(main, focus='walk')
+    assert view.back() is None
+
+
+def test_direct_candidate_predecessor():
+    request = why.demo()
+    intervals = request['current']['intervals']
+    intervals[0]['end_ns'] = intervals[1]['start_ns'] = 40000000
+    view = why.InquiryView(dict(inquire(request), origin='local capture'), request)
+    main = view.view()
+    assert why.presentation(view) is None
+    detail = view.open('path:io')
+    view.open('visit:0')
+    assert view.back() == dict(detail, focus='visit:0')
+    assert view.back() == dict(main, focus='path:io')
 
 
 def test_delta_history(tmp_path):
