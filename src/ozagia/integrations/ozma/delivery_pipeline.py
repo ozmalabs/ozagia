@@ -12,20 +12,26 @@ from . import delivery_chain, delivery_launch, delivery_selection, sdk_events
 from .local_authority import require
 
 
-def preflight(base, revision):
+def preflight(base, revision, *, source=None):
     import re
     require(all(re.fullmatch('[0-9a-f]{40}',v) for v in (base,revision)))
-    source = Path(__file__).resolve().parents[4]
+    source = Path(__file__).resolve().parents[4] if source is None else source
     require(original(source,'rev-parse','HEAD').decode().strip()==revision)
     require(original(source,'merge-base',base,revision).decode().strip()==base)
     require(not original(source,'diff','--check',base,revision))
 
 
-def checked_source(base,revision,controls,lock,repair_output,guard):
+def checked_source(base,revision,controls,lock,repair_output,guard,*,source=None):
     """Only the exact single-file EOF diagnostic can produce a private review candidate."""
     from . import delivery_eof
     try:
-        preflight(base,revision)
+        if source is None:
+            preflight(base,revision)
+        else:
+            require(repair_output is not None and source.resolve(strict=True)==source and source.name=='ozagia')
+            require(not original(source,'--no-optional-locks','status','--porcelain'))
+            guard()
+            preflight(base,revision,source=source)
     except subprocess.CalledProcessError as exc:
         if repair_output is None or exc.returncode!=2 or exc.cmd[-4:]!=['diff','--check',base,revision]:
             raise
@@ -35,12 +41,13 @@ def checked_source(base,revision,controls,lock,repair_output,guard):
             raise
         guard()
         path = match[1].decode()
-        result = delivery_eof.repair(Path(__file__).resolve().parents[4],base,revision,path,repair_output,controls,lock)
+        root = Path(__file__).resolve().parents[4] if source is None else source
+        result = delivery_eof.repair(root,base,revision,path,repair_output,controls,lock)
         guard()
         require(result['vacant'] is True and result['rollback']=='restored' and result['approval'] is result['acceptance'] is None
                 and result['dispatch_authorized'] is result['publication_authorized'] is False)
         return dict(result,status='repair_review_required',source=revision,base=base,path=path,live_handover=False)
-    require(repair_output is None or not any(repair_output.iterdir()))
+    require(source is None and (repair_output is None or not any(repair_output.iterdir())))
 
 
 def pipeline(*, ci_template, ci_pin, notice, hosted, wire_output=None, repair_output=None, **inputs):
