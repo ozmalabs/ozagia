@@ -77,7 +77,11 @@ def follow(event, state, inputs, *, timeout=3600):
             guard()
             require(parse(load(end))==dict(event=digest(expected),result=parse(load(inputs['output']/'reconciled.json'))))
         guard()
-        result = delivery_pipeline.pipeline(**inputs)
+        if end in fixed:
+            from .delivery_replay import reopen
+            result = reopen(inputs,expected['key'],guard)
+        else:
+            result = delivery_pipeline.pipeline(**inputs)
         guard()
         require(result['status']=='matched' and result['sdk']==expected['sdk']
                 and result['submission']==digest(parse(load(folder/'submission.json')))

@@ -60,7 +60,7 @@ def test_only_observed_top_ranked_work(fault):
     record = dict(scope=dict(project='ozma-sdk', kind='sdk-tracking-observation-v1'), result=tip.copy())
     queue = dict(snapshot='snapshot', sdk_tip=dict(tip, record='key'))
     status = dict(phase='idle', next_wake_us=10**18, evidence=dict(snapshot='snapshot'))
-    rank = dict(snapshot='snapshot', ranked=[dict(task='sdk:C2')])
+    rank = ranking()
     if fault == 'rank':
         rank['ranked'] = []
     if fault == 'snapshot':
@@ -83,3 +83,40 @@ def test_only_observed_top_ranked_work(fault):
     else:
         with pytest.raises(PermissionError):
             validate(queue, status, rank, 'revision', record)
+
+
+def ranking():
+    from ozagia.integrations.ozma import sdk_portfolio_readers as readers
+    tasks = [readers.PREFIX+n for n in ('C2','C0','C1','C3','Q1','D0.1')] + [readers.G08]
+    return dict(snapshot='snapshot',ranked=[dict(task=k,affected=10-i) for i,k in enumerate(tasks)],
+                approval=None,acceptance=None,dispatch_authorized=False,scope='offline SDK evidence only')
+
+
+@pytest.mark.parametrize('fault',['new_top','tie','foreign','missing','duplicate','order','negative','bool','grant'])
+def test_prioritize_by_impact_inside_existing_scope(fault):
+    from ozagia.integrations.ozma.delivery_intake import priority
+    plan = ranking()
+    rows = plan['ranked']
+    if fault=='new_top':
+        rows[-1]['affected']=40
+        rows.insert(0,rows.pop())
+        assert priority(plan)['task'].endswith(':G08')
+        return
+    if fault=='tie':
+        rows[1]['affected']=rows[0]['affected']
+    if fault=='foreign':
+        rows[0]['task']='other:C2'
+    if fault=='missing':
+        rows.pop()
+    if fault=='duplicate':
+        rows[-1]['task']=rows[0]['task']
+    if fault=='order':
+        rows.reverse()
+    if fault=='negative':
+        rows[-1]['affected']=-1
+    if fault=='bool':
+        rows[-1]['affected']=True
+    if fault=='grant':
+        plan['dispatch_authorized']=True
+    with pytest.raises(PermissionError):
+        priority(plan)
