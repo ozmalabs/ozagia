@@ -33,6 +33,8 @@ def test_launch_once_then_offline_only(tmp_path, monkeypatch, fault):
         assert ('GH_TOKEN' in env)==initial and timeout>0
         if initial:
             assert not folder.exists()
+            with pytest.raises(launch.sdk_events.ScopeBusy):
+                launch.launch(*args)
             scope.mkdir(parents=True)
             if fault=='failed':
                 return subprocess.CompletedProcess(cmd,1,b'')

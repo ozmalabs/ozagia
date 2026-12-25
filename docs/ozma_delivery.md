@@ -167,6 +167,15 @@ the hosted result and the independent local reconciliation respectively.
 
 ## Separate local reader
 
+For a new private workload, `delivery_launch` accepts the `delivery_selection`
+arguments, requires `--proposal-branch`, and adds `--output` for a separate
+private reader directory. It starts one admission, then runs the reader and
+completed replay in separate processes with an empty credential environment.
+The admission still needs access to the reviewed SDK workflow runs. Keep
+the same journal and output paths on restart. A completed launch rechecks
+all receipts; a partial admission remains held for inspection. A successful
+`launch.json` is a request for review and cannot authorize publication.
+
 Start `delivery_follow` in a separate process with a private empty output
 directory and no GitHub credentials. It waits for a single scope's submission,
 reopens the returned ownership and repair records, checks the staged tree,
