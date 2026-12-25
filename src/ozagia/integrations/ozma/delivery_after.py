@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ozagia.core.consumer_intake import load, parse, stamp
 from ozagia.core.work_generation import digest
-from . import delivery_event, delivery_joint, delivery_span, sdk_events, span_revision
+from . import delivery_event, delivery_joint, delivery_os, delivery_span, sdk_events, span_revision
 from .capture_check import wait_capture
 from .local_authority import require
 from .portfolio_handoff import retain
@@ -25,7 +25,7 @@ def products(result, lanes):
     return dict(media=media['report'],gateway=gateway['report'])
 
 
-def follow(inputs, event, state, output):
+def follow(inputs, event, state, output, *, os_check=False):
     expected = delivery_event.subject(inputs)
     controls = Path(parse(load(inputs['template']))['controls'])
     observer = inputs['hosted']/'observer-run'
@@ -67,14 +67,19 @@ def follow(inputs, event, state, output):
         previous = os.path.lexists(target)
         if previous:
             fixed[target] = stamp(target)
-        for name in ('span','joint'):
+        tasks = {'span':'delivery','joint':'joint'}
+        if os_check:
+            tasks['os']='dispatch'
+        if previous:
+            require(('dispatch_inventory' in parse(load(target)))==os_check)
+        for name,stem in tasks.items():
             d = output/name
             if not previous:
                 d.mkdir(mode=0o700,exist_ok=True)
             dirs[d] = d.lstat()
             if previous:
                 for suffix in ('start','json','complete'):
-                    path = d/(('delivery' if name=='span' else name)+'.'+suffix)
+                    path = d/(stem+'.'+suffix)
                     fixed[path] = stamp(path)
         guard()
         capture = delivery_span.capture(inputs,output/'span',result['integration'])
@@ -87,6 +92,19 @@ def follow(inputs, event, state, output):
                    media=joint['media']['passed'],controller=joint['controller'],restored=joint['restored'],
                    publication=joint['publication'],approval=None,acceptance=None,dispatch_authorized=False,
                    publication_authorized=False,live_handover=False)
+        if os_check:
+            request = parse(load(inputs['template']))
+            require(digest(request)==inputs['pin'])
+            for path in (output/'joint/joint.json',output/'span/delivery.json'):
+                fixed[path] = stamp(path)
+            guard()
+            from hashlib import sha256
+            require(sha256(load(output/'joint/joint.json')).hexdigest()==joint['receipt'] and
+                    sha256(load(output/'span/delivery.json')).hexdigest()==capture['receipt'])
+            checked = delivery_os.check(Path(request['system']),output/'os',controls,Path(request['lock']),digest(row),guard)
+            guard()
+            require(checked['host_lease'] is None and checked['parent']==digest(row))
+            row = dict(row,dispatch_inventory=checked['receipt'],os_tests=len(checked['tests']),host_lease=None)
         raw = json.dumps(row,sort_keys=True).encode()
         if not previous:
             retain(output,target.name,raw,guard)
@@ -100,6 +118,9 @@ if __name__=='__main__':
     require(len(sys.argv)>2 and sys.argv[1]=='--after')
     after = Path(sys.argv[2]).absolute()
     del sys.argv[1:3]
+    os_check = sys.argv[1:2]==['--os-check']
+    if os_check:
+        sys.argv.pop(1)
     args = delivery_event.arguments()
     event,state = args.pop('event'),args.pop('state')
-    print(json.dumps(follow(args,event,state,after),sort_keys=True))
+    print(json.dumps(follow(args,event,state,after,os_check=os_check),sort_keys=True))
