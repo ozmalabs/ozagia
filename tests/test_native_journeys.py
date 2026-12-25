@@ -261,6 +261,8 @@ def test_admitted_search_and_board(shell):
     shell.browse('projects')
     output = run_native(shell, keys=iter(['search:installation', 'render']))
     assert output['surface'] == 'qt'
-    assert len(shell.current['rows']) == 1 and shell.current['search'] == 'installation'
+    records = [r for r in shell.current['rows'] if r.get('group') != 'View']
+    assert len(records) == 1 and shell.current['search'] == 'installation'
+    assert 'New task' in {r['label'] for r in shell.current['rows']}
     run_native(shell, keys=iter(['search:', 'render-board']))
     assert len(shell.current['rows']) >= 3

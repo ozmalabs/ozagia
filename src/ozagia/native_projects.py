@@ -471,6 +471,8 @@ class _Board:
                 **board,
                 "title": board["title"],
                 "layout": "board",
+                # The workspace may append more tools after this snapshot.
+                "filter_ids": list(cards),
                 "searchable": True,
                 "show_details": True,
                 **({"focus": self._focus} if self._focus in cards else {}),
@@ -906,6 +908,7 @@ class _Board:
     def back(self) -> dict | None:
         if self._page == "board":
             return None
+        previous = self._page
         self._preview = None
         if self._page == 'journey':
             if self._node is not None:
@@ -924,7 +927,15 @@ class _Board:
             self._page = self._origin
         else:
             self._page = "board" if self._page in ("group", "timeline", 'summary', 'iterations', 'create', 'create-review') else "card"
-        return self.view()
+        page = self.view()
+        if self._page == 'board' and previous != 'card':
+            if previous in ('create', 'create-review'):
+                page['focus'] = '/create'
+            elif previous in ('views', 'bulk'):
+                page['focus'] = '/views'
+            else:
+                page['focus'] = '/group'
+        return page
 
 
 def local_controller(root, project_id, group_by="state", query="", blocked=None):

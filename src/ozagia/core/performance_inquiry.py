@@ -139,7 +139,8 @@ def inquire(request):
                       key=lambda w: (w[0]['at_ns'], w[0]['events'][0]['occurrence']))
     slow = elapsed * 100 > baseline * (100 + tolerance)
     answer.update(status='regressed' if slow else 'within-tolerance', baseline_ns=baseline,
-                  baseline_occurrence=prior['events'][0]['occurrence'], delta_ns=elapsed - baseline,
+                  baseline_occurrence=prior['events'][0]['occurrence'], baseline_by_kind=then['by_kind'],
+                  delta_ns=elapsed - baseline,
                   tolerance_pct=tolerance, gap_delta_ns=now['gap_ns'] - then['gap_ns'])
     for component in sorted(current['pins'].keys() | prior['pins'].keys()):
         before, after = prior['pins'].get(component), current['pins'].get(component)

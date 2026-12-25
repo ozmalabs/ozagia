@@ -79,6 +79,7 @@ class Workspace:
         self.instance = token_hex(8)
         self.generation = 0
         self.actions = {}
+        self._guarded = False
         self.pending = None
         self.home()
 
@@ -92,21 +93,38 @@ class Workspace:
     def _render(self, data, *, search=True):
         self.generation += 1
         self.actions.clear()
+        self.row_keys = {}
         rows = data['rows']
         ids = [r['id'] for r in rows]
         if not all(isinstance(i, str) and i.strip() for i in ids) or len(set(ids)) != len(ids):
             raise ValueError('ambiguous identity')
+        # Decisions returns a collection directly from inspection, review or receipt.
+        # All its intermediate screens are detail views, regardless of click count.
+        queue = self.section == 'decisions' and search and not data.get('show_details') and 'input' not in data
+        if queue:
+            self.depth = 0
         # A review must remain intact; filtering only applies to browse screens.
-        searchable = search and 'input' not in data and (data.get('searchable') is True or
-                                 (not data.get('show_details') and not self.depth))
+        guarded = ('input' in data or self.pending is not None or
+                   (self.demo and data.get('show_details') and 'cancel' in ids
+                    and any(key in ids for key in ('confirm', 'approve', 'create'))))
+        searchable = search and not guarded and (
+            data.get('searchable') is True or (not data.get('show_details') and not self.depth))
+        commands = []
+        if 'filter_ids' in data and searchable:
+            records = set(data['filter_ids'])
+            commands = [r for r in rows if r['id'] not in records]
+            rows = [r for r in rows if r['id'] in records]
         if searchable and self.query:
             rows = [r for r in rows if self.query.casefold() in r['label'].casefold()]
         # Keep the resolver's subject set bounded, including on large registries.
         # The host can subpage, but explicit reviews must never be split.
         size = MAX_FRAME_ROWS if self.section is None or data.get('layout') == 'board' or data.get('show_details') else PAGE
-        if len(rows) > size and ('input' in data or self.pending is not None):
+        size -= len(commands)
+        if size <= 0 or (len(rows) > size and guarded):
             raise ValueError('review exceeds host capacity')
         focus = data.get('focus')
+        if queue and focus and rows and not any(r['id'] == focus for r in rows):
+            focus = rows[0]['id']
         if focus and not self.paging:
             for index, row in enumerate(rows):
                 if row['id'] == focus:
@@ -144,6 +162,8 @@ class Workspace:
         def add(row, action, key):
             handle = f'{self.instance}v{self.generation}r{len(view["rows"])}'
             self.actions[handle] = action, key
+            if 'id' in row:
+                self.row_keys[handle] = row['id']
             projected = dict(id=handle, label=row['label'], detail=row.get('detail', ''))
             if 'group' in row:
                 projected['group'] = row['group']
@@ -151,7 +171,7 @@ class Workspace:
                 view['focus'] = handle
             view['rows'].append(projected)
 
-        visible = rows[self.page * size:(self.page + 1) * size]
+        visible = rows[self.page * size:(self.page + 1) * size] + commands
         handles = {row['id']: f'{self.instance}v{self.generation}r{i}' for i, row in enumerate(visible)}
         for row in visible:
             if row['id'] in data.get('reviews', {}):
@@ -166,10 +186,16 @@ class Workspace:
             add(dict(label='Previous page'), 'page', -1)
         if self.page < last:
             add(dict(label='Next page'), 'page', 1)
-        if not rows:
-            view.pop('layout', None)
-            add(dict(label='Clear filter' if self.query and searchable else 'No items · Return'),
-                'clear' if self.query and searchable else 'back', None)
+        if not rows and (not commands or self.query):
+            if not commands:
+                view.pop('layout', None)
+            empty = dict(label='Clear filter' if self.query and searchable else 'No items · Return')
+            if commands:
+                empty['group'] = 'View'
+            add(empty, 'clear' if self.query and searchable else 'back', None)
+            if queue and focus:
+                view['focus'] = view['rows'][-1]['id']
+        self._guarded = guarded
         self.current = view
         # Keep entity references stable across local filtering and reorder. Never
         # put an owner ID, project name or query in the generic intent document.
@@ -183,6 +209,8 @@ class Workspace:
         return view
 
     def home(self):
+        if self._guarded:
+            raise ValueError('finish or cancel the active draft or review')
         self.pending = None
         previous, self.section = self.section, None
         self.depth = self.page = 0
@@ -209,6 +237,8 @@ class Workspace:
             search=False)
 
     def browse(self, section):
+        if self._guarded:
+            raise ValueError('finish or cancel the active draft or review')
         if section not in self.sources:
             raise ValueError('unavailable section')
         self.section, self.pending = section, None
@@ -327,6 +357,8 @@ class Workspace:
                 return self._render(dict(self.controllers[self.section].view(), focus=expected['id']))
             data = self.controllers[self.section].back()
             if data is None:
+                # The active controller accepted an explicit Back from its root.
+                self._guarded = False
                 return self.home()
             self.depth = max(0, self.depth - 1)
             self.page = 0

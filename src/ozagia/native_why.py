@@ -108,6 +108,8 @@ class InquiryView:
 
     def open(self, key):
         if self.child:
+            if key == 'return' and self.child.history:
+                return self.back()
             return self.child.open(key)
         if key not in {row['id'] for row in self.view()['rows']}:
             raise ValueError('Unknown inquiry action')
@@ -123,11 +125,40 @@ class InquiryView:
 
     def back(self):
         if self.child:
-            page = self.child.back()
-            if page is not None:
-                return page
+            # Direct inspection skips the trace list, even after visiting predecessors.
+            entry_depth = 0 if self.focus == 'walk' else 1
+            if len(self.child.history) > entry_depth:
+                return self.child.back()
             self.child = None
             return dict(self.view(), focus=self.focus)
+
+
+def demo_controller() -> InquiryView:
+    request = demo()
+    return InquiryView(dict(inquire(request), origin='synthetic example'), request)
+
+
+def presentation(controller) -> dict | None:
+    if not isinstance(controller, InquiryView) or controller.answer.get('origin') != 'synthetic example':
+        return None
+    if controller.child and (controller.focus != 'path:lock' or len(controller.child.history) != 1):
+        return None
+    answer = controller.answer
+    now, baseline = answer['current']['by_kind'], answer['baseline_by_kind']
+    increase = answer['candidates'][0]['increase_ns']
+    finding = f'Waiting for a lock took {increase / 1e6:.4g} ms longer on the critical path.'
+    uncertainty = 'The cause is unverified.'
+    if controller.child:
+        return dict(kind='observation', title='Acquire lock', current_ns=now['lock'],
+                    baseline_ns=baseline['lock'], finding=finding, uncertainty=uncertainty)
+    change = answer['changes'][0]
+    return dict(kind='investigation', title='Opening a document', current_ns=answer['current']['elapsed_ns'],
+                baseline_ns=answer['baseline_ns'], target_ns=answer['target_ns'],
+                phases=[dict(kind=k, current_ns=now[k], baseline_ns=baseline[k])
+                        for k in ('lock', 'io', 'presentation')],
+                finding=finding, uncertainty=uncertainty, estimate_ns=answer['estimate']['predicted_ns'],
+                change=f"{change['component']} {change['before']} → {change['after']}",
+                inspect='path:lock', trace='walk')
 
 
 def main(argv=None):
