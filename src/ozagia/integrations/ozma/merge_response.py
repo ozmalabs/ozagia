@@ -13,7 +13,7 @@ from .merge_capture import retained
 from .supervised_ci import hosted
 
 
-def publish(path, pin, controls, raw):
+def publish(path, pin, controls, raw, *, checkpoint=None, expected_tree=None, expected_capture=None):
     path = Path(path).absolute()
     folder = path.parent
     controls = Path(controls).absolute()
@@ -27,6 +27,8 @@ def publish(path, pin, controls, raw):
     dest = folder / (pin + '-merge.json')
 
     def guard():
+        if checkpoint is not None:
+            checkpoint()
         for d, info in identities.items():
             require(d.resolve(strict=True) == d and d.is_dir() and os.path.samestat(info,d.lstat())
                     and not any(os.path.lexists(d/n) for n in ('STOP','PAUSE')))
@@ -36,6 +38,10 @@ def publish(path, pin, controls, raw):
     require(capture is not None)
     result = hosted(path, pin, merged=capture, checkpoint=guard)
     require(result['integration']=='matched' and result['passed'] is True and result['merge']==response['sha'])
+    if expected_tree is not None:
+        require(result['tree'] == expected_tree)
+    if expected_capture is not None:
+        require(result['capture_digest'] == expected_capture)
     require(retained(plan, pin, folder, guard) == capture)
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         pending = Path(tmp) / 'response'

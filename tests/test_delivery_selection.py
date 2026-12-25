@@ -5,7 +5,8 @@ from ozagia.integrations.ozma import delivery_selection as selection
 
 
 @pytest.mark.parametrize('fault', ['none', 'pause', 'changed', 'overlap', 'interrupted', 'publication', 'held',
-                                  'proposal', 'invalid', 'lost', 'tampered', 'missing_result', 'conflict', 'partial'])
+                                  'proposal', 'invalid', 'lost', 'tampered', 'missing_result', 'conflict', 'partial',
+                                  'unreadable', 'stopped_wait'])
 def test_one_cycle_per_scope(tmp_path, monkeypatch, fault):
     journal, controls, incoming = [tmp_path / k for k in ('journal', 'controls', 'incoming')]
     for path in (journal, controls, incoming):
@@ -44,6 +45,23 @@ def test_one_cycle_per_scope(tmp_path, monkeypatch, fault):
 
     monkeypatch.setattr(selection.delivery_cycle, 'cycle', run)
     folder = journal / selection.identity(plan['revision'], 'c'*40)
+    if fault in ('unreadable', 'stopped_wait'):
+        def failed(state, waiting, runtime, *, checkpoint, extra_dirs, expected_revision):
+            assert not folder.exists() and not list(waiting.iterdir())
+            assert journal in extra_dirs and expected_revision == plan['revision']
+            if fault == 'stopped_wait':
+                (journal/'PAUSE').touch()
+            checkpoint()
+            raise ValueError('invalid input file')
+        monkeypatch.setattr(selection.portfolio_event, 'await_publication', failed)
+        with pytest.raises(PermissionError if fault == 'stopped_wait' else ValueError):
+            selection.select(*args)
+        assert not folder.exists() and not calls
+        if fault == 'stopped_wait':
+            return
+        monkeypatch.setattr(selection.portfolio_event, 'await_publication', lambda *a, **kw: pub)
+        assert selection.select(*args)['status'] == 'review_required' and calls == [False]
+        return
     if fault in ('proposal', 'invalid', 'lost', 'tampered'):
         from ozagia.integrations.ozma import delivery_submission
         def prepare(scope, controls, lock, pin, branch):

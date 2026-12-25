@@ -277,7 +277,8 @@ def status_snapshot(path,guard):
         return raw
 
 
-def await_publication(controls, reservation, runtime, *, timeout=3600, expected_revision=None):
+def await_publication(controls, reservation, runtime, *, timeout=3600, expected_revision=None,
+                      checkpoint=None, extra_dirs=()):
     """Start once on a completed portfolio publication from a pinned live watcher."""
     import re
     from ozagia.core import bootstrap_review
@@ -287,11 +288,13 @@ def await_publication(controls, reservation, runtime, *, timeout=3600, expected_
 
     require(re.fullmatch('[a-f0-9]{40}',runtime))
     require(expected_revision is None or re.fullmatch('[a-f0-9]{40}',expected_revision))
-    paths=(controls,controls.parent,reservation)
+    paths=(controls,controls.parent,reservation,*extra_dirs)
     identities={p:p.lstat() for p in paths}
     status=controls/'event-status.json'
     deadline=time.monotonic()+timeout
     def current():
+        if checkpoint is not None:
+            checkpoint()
         for path,identity in identities.items():
             require(path.resolve(strict=True)==path and os.path.samestat(path.lstat(),identity))
             require(not any(os.path.lexists(path/k) for k in ('STOP','PAUSE')))
