@@ -58,6 +58,8 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
         if not os.path.lexists(folder):
             waiting.mkdir(mode=0o700, exist_ok=True)
             dirs[waiting] = waiting.lstat()
+            require(waiting.resolve(strict=True) == waiting and waiting.is_dir()
+                    and waiting.stat().st_uid == os.geteuid() and not waiting.stat().st_mode & 0o077)
     publication = None
     if waiting in dirs:
         guard()
@@ -67,8 +69,7 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
         guard()
         fresh = not os.path.lexists(folder)
         if fresh:
-            guard()
-            require(publication is not None)
+            require(publication is not None and not any(waiting.iterdir()))
             folder.mkdir(mode=0o700)
         require(folder.resolve(strict=True) == folder and folder.is_dir() and not folder.stat().st_mode & 0o077
                 and folder.stat().st_uid == os.geteuid())
