@@ -25,6 +25,8 @@ def _listener_sources():
     from ozagia.edit import txn
     from . import (
         catalog_cursor,
+        span_revision,
+        span_delivery,
         sdk_integration,
         sdk_storage_verifier,
         storage_isolation,
@@ -53,6 +55,8 @@ def _listener_sources():
             sdk_history_check,
             sdk_premerge,
             stream_ci,
+            span_revision,
+            span_delivery,
             case,
             workers.retention,
             sdk_consumer,

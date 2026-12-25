@@ -89,8 +89,10 @@ def rollback(root, revision, current, storage):
     require(revision == current() == storage['revision'] and storage['status'] == 'passed')
     require(storage['tests'][:2] == RECEIPTS and storage['controls']['32'] == RECEIPTS)
     binding = original(root, 'show', '-s', '--format=%P %T', revision).decode().split()
-    from . import stream_ci
-    if [revision, *binding] in ([stream_ci.MERGED, stream_ci.BASE, stream_ci.TREE],
+    from . import stream_ci, span_revision
+    if revision==span_revision.MERGED:
+        span_revision.verify(original,root,[revision,*binding])
+    elif [revision, *binding] in ([stream_ci.MERGED, stream_ci.BASE, stream_ci.TREE],
                                 [stream_ci.QUERY_MERGED, stream_ci.MERGED, stream_ci.QUERY_TREE],
                [stream_ci.JSON_MERGED, stream_ci.QUERY_MERGED, stream_ci.JSON_TREE]):
         require(original(root, 'diff', '--name-only', '--no-renames', '-z', binding[0], revision) ==

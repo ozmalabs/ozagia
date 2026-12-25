@@ -33,6 +33,10 @@ def confirm(args):
     guard()
     with owner(folder), capacity_slot(args.lock, folder, args.controls, True):
         def compare():
+            if getattr(args,'span_reader',False):
+                from . import span_delivery
+                require(args.response_reader and args.query_reader and args.stream_reader and args.snapshot_reader)
+                return span_delivery.compare(args.sdk,args.candidate,folder,args.evidence_pin,args.branch_pin,args.plan_pin,guard)
             return interaction_delivery.compare(args.sdk, args.candidate, folder, args.evidence_pin,
                                                 args.branch_pin, args.plan_pin, guard, web=True, snapshot=args.snapshot_reader,
                                                 stream=args.stream_reader, query=args.query_reader, response=args.response_reader)
@@ -69,7 +73,7 @@ def validate(queue, status, ranked, revision, record):
 def prepare(args, guard):
     state, sdk = args.controls, args.sdk
     manifest, pin, proposed, review_pin, branch = args.extend_history
-    candidate, captures, evidence, branch_pin, plan_pin = args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
+    candidate, captures, evidence, branch_pin, plan_pin = getattr(args,'span',None) or args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
     incoming = Path(captures)
     ready = incoming / 'verified.json'
     parent = args.history.parent.parent
@@ -101,7 +105,11 @@ def prepare(args, guard):
         revision = original(sdk, 'rev-parse', 'HEAD').decode().strip()
         ranking = sdk_portfolio_readers.select(state.parent, stable)
         receipt = validate(queue, status, ranking, revision, record)
-        verified = interaction_delivery.compare(sdk, Path(candidate), incoming, evidence, branch_pin,
+        if getattr(args,'span',None):
+            from . import span_delivery
+            verified = span_delivery.compare(sdk,Path(candidate),incoming,evidence,branch_pin,plan_pin,stable)
+        else:
+            verified = interaction_delivery.compare(sdk, Path(candidate), incoming, evidence, branch_pin,
                                                 plan_pin, stable, web=True, snapshot=bool(args.decoded_snapshot),
                                                 stream=bool(args.stream_subject), query=bool(args.stream_query), response=bool(args.json_response))
         require(verified['merged'] == revision and parse(load(ready)) == verified)
@@ -126,6 +134,7 @@ if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--response-reader', action='store_true')
+    parser.add_argument('--span-reader', action='store_true')
     parser.add_argument('--query-reader', action='store_true')
     parser.add_argument('--stream-reader', action='store_true')
     parser.add_argument('--snapshot-reader', action='store_true', help='verify the supplied candidate as SDK #75')

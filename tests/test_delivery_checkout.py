@@ -1,11 +1,11 @@
 import pytest
 from ozagia.integrations.ozma.delivery_checkout import references
 
-@pytest.mark.parametrize('last', range(74, 79))
+@pytest.mark.parametrize('last', range(74, 80))
 def test_capture_pairs_preserve_each_predecessor(tmp_path, last):
     from types import SimpleNamespace
     from ozagia.integrations.ozma.delivery_checkout import proposal_pairs
-    names = ('interaction', 'web_subject', 'decoded_snapshot', 'stream_subject', 'stream_query', 'json_response')
+    names = ('interaction', 'web_subject', 'decoded_snapshot', 'stream_subject', 'stream_query', 'json_response','span')
     args = SimpleNamespace(extend_history=['', '', tmp_path/'72/proposed.json', '72', ''])
     for i, name in enumerate(names, 73):
         setattr(args, name, ['', tmp_path/str(i), '', '', str(i)] if i <= last else None)

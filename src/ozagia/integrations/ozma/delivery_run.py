@@ -27,7 +27,7 @@ def environment(*, reader=False):
 
 def run(args, argv, *, claimed=None, before_release=None):
     require(args.private_merge and args.web_subject and args.interaction and args.extend_history)
-    candidate, captures, evidence, branch, plan = args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
+    candidate, captures, evidence, branch, plan = getattr(args,'span',None) or args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
     request = args.folder / 'request.json'
     dirs = {d: d.lstat() for d in (args.controls, args.controls.parent, args.folder, args.folder.parent,
                                   args.source, args.sdk, Path(captures), Path(candidate))}
@@ -76,6 +76,11 @@ def run(args, argv, *, claimed=None, before_release=None):
             reader.append('--response-reader')
         else:
             expected.pop('json_response')
+        if getattr(args,'span',None):
+            expected['span'] = list(args.span)
+            reader.append('--span-reader')
+        else:
+            expected.pop('span',None)
         expected['profile'] = digest(Path(catalog_follow.__file__).read_text())
         if os.path.lexists(request):
             require(parse(load(request)) == expected)

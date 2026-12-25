@@ -160,7 +160,9 @@ def provider_archive(sdk,revision):
     require(re.fullmatch('[a-f0-9]{40}',revision))
     git=leases.delivery.original
     row=git(sdk,'show','-s','--format=%H %P %T',revision).decode().split()
-    from . import stream_ci
+    from . import stream_ci, span_revision
+    if revision==span_revision.MERGED:
+        return span_revision.verify(git,sdk,row)
     if row in ([stream_ci.MERGED, stream_ci.BASE, stream_ci.TREE],
                [stream_ci.QUERY_MERGED, stream_ci.MERGED, stream_ci.QUERY_TREE],
                [stream_ci.JSON_MERGED, stream_ci.QUERY_MERGED, stream_ci.JSON_TREE]):
@@ -224,13 +226,15 @@ PROVIDER_TESTS=['tests::rejects_untrusted_or_unreadable_header','session_bound_r
 
 
 def provider_result(proc,revision=PROVIDER_SDK):
+    from . import span_revision
     text=proc.stdout.decode()
     require(proc.returncode==0 and re.findall(r'^test (\S+) \.\.\. ok$',text,re.M)==PROVIDER_TESTS)
     require(re.findall(r'^running (\d+) tests?$',text,re.M)==['1','1'])
     require(re.findall(r'^test result: (.*?); finished in ',text,re.M)==[
         'ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out']*2)
     return dict(status='passed',tests=PROVIDER_TESTS,revision=HANDOFF_REVISION,sdk_revision=revision,
-                sdk_archive=PROVIDER_ARCHIVE if revision==PROVIDER_SDK else CURSOR_ARCHIVE,os_archive=ARCHIVES[HANDOFF_REVISION],host_lease=None,
+                sdk_archive=span_revision.ARCHIVE if revision==span_revision.MERGED else (
+                    PROVIDER_ARCHIVE if revision==PROVIDER_SDK else CURSOR_ARCHIVE),os_archive=ARCHIVES[HANDOFF_REVISION],host_lease=None,
                 approval=None,acceptance=None,dispatch_authorized=False,live_handover=False)
 
 

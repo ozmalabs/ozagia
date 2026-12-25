@@ -128,7 +128,23 @@ def observe(scope, controls, lock, folder, plan, plan_pin, review_pin):
                 and replay['local_tests']['after'] == hosted['tested'] and inventory() == before)
         reopen()
         queue, _ = bootstrap_review.read_pair(controls)
-        lanes = delivery_evidence.compare(packet, hosted, queue)
+        if queue['sdk_tip']['tracking']==packet['sdk']:
+            lanes = delivery_evidence.compare(packet, hosted, queue)
+        else:
+            admission = scope.parent.parent
+            for path in (admission/'start.json',admission/'result.json',admission/'submission.json',scope/'cycle.json'):
+                fixed[path] = stamp(path)
+            guard()
+            start = parse(load(admission/'start.json'))
+            cycle = parse(load(scope/'cycle.json'))
+            require(parse(load(admission/'result.json'))==dict(cycle,admission=digest(start))
+                    and cycle['first']==sha256(load(scope/'first.json')).hexdigest()
+                    and cycle['review_pin']==review_pin and parse(load(admission/'submission.json'))['cycle']==digest(cycle))
+            generated = controls/('generated-'+queue['snapshot'])
+            records = [bootstrap_review.read_record(generated,key,queue['snapshot'])
+                       for key in (start['intake']['observation'],queue['sdk_tip']['record'])]
+            lanes = delivery_evidence.historical(packet,hosted,queue,start,first,*records)
+            guard()
         require(bootstrap_review.read_pair(controls)[0] == queue and inventory() == before)
         guard()
         summary = dict(lanes, integration=digest(hosted), replay_files=len(before))

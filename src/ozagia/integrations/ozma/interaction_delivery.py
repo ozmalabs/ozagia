@@ -58,7 +58,14 @@ def append_stream(sdk, prior, inputs, guard, *, query=False, response=False):
     return successor(prior, row, web=True, snapshot=True, stream=True, query=query, response=response)
 
 
-def reopen(sdk, comparison, inputs, guard, web_inputs=None, snapshot_inputs=None, stream_inputs=None, query_inputs=None, response_inputs=None):
+def reopen(sdk, comparison, inputs, guard, web_inputs=None, snapshot_inputs=None, stream_inputs=None, query_inputs=None, response_inputs=None,span_inputs=None):
+    if span_inputs:
+        from . import span_delivery
+        require(response_inputs)
+        prior = comparison['predecessor']
+        storage = reopen(sdk,prior,inputs,guard,web_inputs,snapshot_inputs,stream_inputs,query_inputs,response_inputs)
+        require(span_delivery.append(sdk,prior,span_inputs,guard)==comparison)
+        return storage
     if response_inputs:
         require(query_inputs)
         prior = comparison['predecessor']
