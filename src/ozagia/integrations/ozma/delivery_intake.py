@@ -110,7 +110,8 @@ def prepare(args, guard):
         def stable():
             current()
             require(all(stamp(f) == identity for f, identity in stamps.items()))
-            require(status['next_wake_us'] > time.time_ns() // 1000)
+            require(status.get('phase')=='idle' and type(status.get('next_wake_us')) is int
+                    and status['next_wake_us'] > time.time_ns() // 1000)
             round_owner.check_lock(state / 'event.lock', status['owner_fd'], pid=status['pid'])
 
         stable()

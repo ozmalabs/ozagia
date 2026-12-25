@@ -14,7 +14,7 @@ def test_private_completion_without_remote_effects(tmp_path,monkeypatch,fault):
         d.mkdir(mode=0o700)
     lock=tmp_path/'lock'
     lock.touch()
-    inputs.update(template=tmp_path/'template',ci_template=tmp_path/'ci',notice=tmp_path/'notice')
+    inputs.update(template=tmp_path/'template',ci_template=previous/'ci',notice=previous/'notice')
     inputs['template'].write_text(json.dumps(dict(controls=str(controls),lock=str(lock),system='os')))
     for path in (inputs['ci_template'],inputs['incoming']/'proposed.json',previous/'reconciled.json'):
         path.write_text('{}')
