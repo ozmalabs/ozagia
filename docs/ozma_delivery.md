@@ -202,6 +202,34 @@ skipped test or partial start cannot satisfy this comparison. A completed
 replay reopens the receipt without submitting another disposable run.
 The comparison is supplementary; it cannot grant acceptance or authority.
 
+### Triggering a successor
+
+`delivery_event` accepts the required pipeline arguments and two additional
+paths: `--state` for the wakeup journal and `--event` for an absent
+`wake.json` in a separate private directory. A second process runs
+`delivery_trigger` with the same arguments plus `--previous` (the prior
+comparison directory) and `--previous-submission` (its independently
+checked digest). Both commands use the successor checkout. Its source
+must already contain the verified predecessor merge. The trigger checks
+the ordered parents, tree, SDK and predecessor receipts. It cannot select
+another checkout, change the configured scope or grant permission.
+
+An interrupted start without a complete private submission requires
+inspection. Completed runs compare the retained result and reopen the
+readers. Neither command pushes a branch, opens a PR or performs a merge.
+`delivery_ready` separately reports the private or hosted comparison to
+the supervising coordinator. For the hosted check, supply both the
+`--notice` and `--hosted` paths. The reader waits for the observer before
+watching its comparison directory.
+
+For a source preflight failure, `delivery_pipeline --repair-output` accepts
+only a single extra final newline on one new Python integration module.
+It uses an empty private directory, separate local producer and checker
+leases, three observable edits (apply, roll back, restore), and a syntax
+tree comparison. It stops at `repair_review_required`. The source checkout
+and remote refs remain unchanged. A corrected revision requires a new
+reviewed input. Other diagnostics remain held.
+
 For a new private workload, `delivery_launch` accepts the `delivery_selection`
 arguments, requires `--proposal-branch`, and adds `--output` for a separate
 private reader directory. It starts one admission, then runs the reader and

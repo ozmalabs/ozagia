@@ -38,7 +38,7 @@ def test_private_repair_returns_roles_and_replays_without_another_edit(tmp_path,
     if not shutil.which('inotifywait'):
         capacity = eof.capacity_slot
         monkeypatch.setattr(eof,'capacity_slot',lambda lock,folder,controls,wait:capacity(lock,folder,controls,False))
-    root,folder,controls,lock = (tmp_path/n for n in ('source','repair','controls','capacity'))
+    root,folder,controls,lock = (tmp_path/n for n in ('ozagia','repair','controls','capacity'))
     for d in (root,folder,controls):
         d.mkdir(mode=0o700)
     lock.touch()
@@ -65,6 +65,10 @@ def test_private_repair_returns_roles_and_replays_without_another_edit(tmp_path,
         eof.repair(*args)
     result = eof.repair(*args)
     assert result['vacant'] and result['rollback']=='restored'
+    from ozagia.integrations.ozma.delivery_pipeline import checked_source
+    replay = checked_source(base,source,controls,lock,folder,lambda:None,source=root)
+    assert replay['status']=='repair_review_required' and replay['receipt']==result['receipt']
+    assert replay['path']==path and replay['source']==source and not replay['publication_authorized']
     assert (folder/'checkout'/path).read_bytes()==b'value = 3\n' and (root/path).read_bytes()==b'value = 3\n\n'
     before = {p:p.lstat().st_ctime_ns for p in folder.rglob('*')}
     assert eof.repair(*args)==result and before=={p:p.lstat().st_ctime_ns for p in folder.rglob('*')}
