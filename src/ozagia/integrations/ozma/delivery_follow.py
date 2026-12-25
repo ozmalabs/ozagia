@@ -74,7 +74,9 @@ def follow(journal, controls, lock, output, sdk, revision, base, branch, *, time
             fixed[path] = stamp(path)
         guard()
         start, result, cycle = [parse(load(p)) for p in (folder/'start.json', folder/'result.json', scope/'cycle.json')]
-        require(start['key'] == key and start['intake']['revision'] == sdk and start['priority']['task'].endswith(':C2'))
+        from .delivery_intake import priority
+        require(start['key'] == key and start['intake']['revision'] == sdk
+                and start['priority'] == priority(start['intake']['ranking']))
         require(result == dict(cycle, admission=digest(start)) and cycle['source'] == revision
                 and cycle['base'] == base and cycle['sdk'] == sdk and cycle['status'] == 'review_required')
         guard()

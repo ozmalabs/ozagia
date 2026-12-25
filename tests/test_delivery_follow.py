@@ -25,7 +25,12 @@ def test_follow_reopens_without_writing_work(tmp_path, monkeypatch, fault):
     folder = journal/follow.delivery_selection.identity(sdk, revision)
     scope = folder/'work/delivery'
     target = folder/'submission.json'
-    start = dict(key=folder.name, intake=dict(revision=sdk), priority=dict(task='sdk:C1' if fault=='priority' else 'sdk:C2'))
+    from ozagia.integrations.ozma import sdk_portfolio_readers as readers
+    tasks = [readers.PREFIX+n for n in ('C1','C0','C2','C3','Q1','D0.1')] + [readers.G08]
+    ranking = dict(ranked=[dict(task=k,affected=10-i) for i,k in enumerate(tasks)],approval=None,
+                   acceptance=None,dispatch_authorized=False,scope='offline SDK evidence only')
+    start = dict(key=folder.name, intake=dict(revision=sdk,ranking=ranking),
+                 priority=ranking['ranked'][2 if fault=='priority' else 0])
     cycle = dict(review_pin='pin', source=base if fault=='revision' else revision, sdk=sdk, base=base, status='review_required')
     proposal = dict(review='pin', head='d'*40, tree='e'*40, records='audit', tests=4,
                     publication_authorized=False, dispatch_authorized=False)

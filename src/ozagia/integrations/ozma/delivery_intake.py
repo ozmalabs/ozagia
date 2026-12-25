@@ -56,6 +56,21 @@ def confirm(args):
         return row
 
 
+def priority(ranking):
+    """Keep the reviewed seven readers fixed while allowing impact order to change."""
+    readers = sdk_portfolio_readers
+    allowed = {readers.PREFIX+name for name in (*readers.SUITES,'C0')} | {readers.G08}
+    rows = ranking['ranked']
+    require(type(rows) is list and len(rows)==len(allowed)==7)
+    require(all(type(row) is dict and set(row)=={'task','affected'} and type(row['task']) is str
+                and type(row['affected']) is int and row['affected']>=0 for row in rows))
+    require({row['task'] for row in rows}==allowed)
+    require(rows==sorted(rows,key=lambda row:(-row['affected'],row['task'])))
+    require(ranking['approval'] is ranking['acceptance'] is None and ranking['dispatch_authorized'] is False
+            and ranking['scope']=='offline SDK evidence only')
+    return rows[0]
+
+
 def validate(queue, status, ranked, revision, record):
     tip = queue['sdk_tip']
     require(status['phase'] == 'idle' and status['next_wake_us'] > time.time_ns() // 1000)
@@ -65,7 +80,7 @@ def validate(queue, status, ranked, revision, record):
             and tip['applied'] is tip['dispatch_authorized'] is tip['live_handover'] is False)
     require(record['scope']['project'] == 'ozma-sdk' and record['scope']['kind'] == 'sdk-tracking-observation-v1'
             and dict(record['result'], record=tip['record']) == tip)
-    require(ranked['ranked'] and ranked['ranked'][0]['task'].endswith(':C2'))
+    priority(ranked)
     return dict(revision=revision, observation=tip['record'], ranking=ranked, approval=None,
                 dispatch_authorized=False, acceptance=None, live_handover=False)
 
