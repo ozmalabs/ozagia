@@ -111,10 +111,13 @@ def run(inputs,event,state,previous,submission,after,output):
     with sdk_events.owner(output):
         guard()
         if os.path.lexists(output/'started.json'):
-            require(all((output/(n+'.json')).is_file() for n in ('trigger','private','hosted','completed')))
-            require((state/'completed.json').is_file() and (after/'verified.json').is_file())
+            for path in (output/'started.json',output/'trigger.json',output/'private.json',output/'hosted.json',
+                         output/'completed.json',event,state/'start.json',state/'completed.json',after/'verified.json'):
+                fixed[path] = stamp(path)
+            guard()
+            require(parse(load(event))==parse(load(state/'start.json'))==expected)
             save('started',binding)
-            triggered = save('trigger',invoke('trigger'))
+            triggered = parse(load(output/'trigger.json'))
             private = save('private',invoke('private'))
             hosted = parse(load(output/'hosted.json'))
             cmd = commands_by_name['event']
@@ -148,7 +151,8 @@ def run(inputs,event,state,previous,submission,after,output):
             guard()
             dependent = invoke('after')
         guard()
-        require(triggered['previous']==binding['previous'] and triggered['event']==digest(expected))
+        require(triggered==dict(previous=binding['previous'],event=digest(expected),approval=None,acceptance=None,
+                                dispatch_authorized=False))
         require(parse(load(state/'completed.json'))==dict(event=digest(expected),result=result))
         require(result==parse(load(inputs['output']/'reconciled.json')) and result['status']=='matched')
         require(dependent==parse(load(after/'verified.json')) and dependent['event']==digest(expected)
