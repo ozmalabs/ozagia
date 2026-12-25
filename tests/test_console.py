@@ -73,6 +73,99 @@ def _auth(server: console.ConsoleServer) -> dict[str, str]:
     return {"Cookie": f"{console.COOKIE_NAME}={server.state.token}"}
 
 
+@pytest.mark.parametrize("scope", ["approved", "other", "missing", "malformed", "foreign"])
+def test_runner_window_follows_approval_and_revision(repo, tmp_path, scope):
+    import time
+
+    from ozagia.core.outcomes.quota import MAX_SNAPSHOT_AGE_MS, admit_work
+    from ozagia.harness.runner_activity import runner_activity
+
+    store = OutcomeStore(repo, state_dir=tmp_path / "window", actor="local-project-runner")
+    intent = store.submit_intent("Prepare report")["intent_id"]
+    work = store.add_work(intent, "Draft report", project_ref="elsewhere" if scope == "foreign" else None)["work_id"]
+    other = store.add_work(intent, "Other")["work_id"]
+    approval = {"policy": "policy", "milestone": other}
+    if scope in {"approved", "foreign"}:
+        approval["tasks"] = [work]
+    elif scope == "other":
+        approval.update(tasks=[other], milestone=work)
+    elif scope == "malformed":
+        approval["tasks"] = [work, None]
+    store.append_event(intent, "project.runner.authorization", approval)
+    now = time.time_ns() // 1_000_000
+    window = {"window_id": "demo-window", "starts_at_ms": now - 1000, "ends_at_ms": now + 60000,
+              "observed_at_ms": now, "limit_units": 20, "consumed_units": 0, "uncertainty_units": 0,
+              "settled_units_included": 0, "source_ref": "operator", "unit": "runner-seconds",
+              "mode": "hard", "enforcement": "local_admission"}
+    admit_work(store, intent, work, "demo-reservation", 1, unit="runner-seconds", windows=[window],
+               required_window_ids=["demo-window"], now_ms=now)
+    store.start_attempt(intent, work, worker_ref="local-project-runner", lease_generation=1,
+                        assignment_ref="policy", quota_reservation_id="demo-reservation")
+    run, = runner_activity(store, "demo")["runs"]
+    if scope != "approved":
+        assert run["admission_window"] is None
+        return
+    assert run["admission_window"] == {"starts_at_ms": now - 1000, "ends_at_ms": now + 60000,
+                                       "observed_at_ms": now, "fresh_until_ms": now + MAX_SNAPSHOT_AGE_MS}
+    store.revise_intent(intent, "Revised report")
+    assert runner_activity(store, "demo")["runs"][0]["admission_window"] is None
+    store.append_event(intent, "project.runner.authorization", {**approval, "policy": "renewed"})
+    assert runner_activity(store, "demo")["runs"][0]["admission_window"] is None
+
+
+def test_runner_preview_distinguishes_claims_dependencies_and_scope(repo, tmp_path):
+    from ozagia.harness.runner_activity import runner_activity
+
+    store = OutcomeStore(repo, state_dir=tmp_path / 'preview', actor='local-project-runner')
+    goal = store.submit_intent('Prepare the guide')['intent_id']
+    first = store.add_work(goal, 'Draft')['work_id']
+    second = store.add_work(goal, 'Proofread', depends_on=[first])['work_id']
+    claimed = store.add_work(goal, 'Index')['work_id']
+    milestone = store.add_work(goal, 'Review')['work_id']
+    foreign = store.add_work(goal, 'Different project', project_ref='other')['work_id']
+    store.add_work(goal, 'Unapproved')
+    approval = {'policy': 'guide', 'tasks': [first, second, claimed, foreign], 'milestone': milestone}
+    store.append_event(goal, 'project.runner.authorization', approval)
+    store.queue_attempt(goal, claimed, worker_ref='other-worker')
+
+    def preview():
+        before = store.journal.read_bytes()
+        run, = runner_activity(store, 'demo')['runs']
+        assert store.journal.read_bytes() == before
+        return {item['title']: item['prerequisites'] for item in run['work']}
+
+    assert preview() == {'Draft': 'clear', 'Proofread': 'dependencies', 'Index': 'claimed',
+                         'Review': 'milestone', 'Different project': 'scope'}
+    store.finish_attempt(goal, store.start_attempt(goal, first)['attempt_id'], 'succeeded')
+    assert preview()['Proofread'] == 'clear'
+    store.append_event(goal, 'project.runner.control', {'action': 'pause', 'policy': 'guide'})
+    store.append_event(goal, 'project.runner.authorization', {**approval, 'policy': 'renewed'})
+    assert runner_activity(store, 'demo')['runs'][0]['paused'] is True
+    store.append_event(goal, 'project.runner.control', {'action': 'resume', 'policy': 'renewed'})
+    assert runner_activity(store, 'demo')['runs'][0]['paused'] is False
+    store.revise_intent(goal, 'Prepare an updated guide')
+    assert 'clear' not in preview().values()
+    for malformed in ({'tasks': [first]}, {'policy': 'p', 'tasks': [first, 'unknown']}, {'policy': 'p'}):
+        store.append_event(goal, 'project.runner.authorization', malformed)
+        assert set(preview().values()) == {'unknown'}
+
+
+def test_runner_report_keeps_failed_work_when_truncated(repo, tmp_path, monkeypatch):
+    from ozagia.harness import runner_activity
+
+    monkeypatch.setattr(runner_activity, "WORK_LIMIT", 1)
+    store = OutcomeStore(repo, state_dir=tmp_path / "limited", actor="local-project-runner")
+    intent = store.submit_intent("Prepare report")["intent_id"]
+    first = store.add_work(intent, "Outline")["work_id"]
+    draft = store.add_work(intent, "Draft")["work_id"]
+    store.append_event(intent, "project.runner.authorization", {"policy": "p", "tasks": [first, draft]})
+    attempt = store.start_attempt(intent, draft, worker_ref="local-project-runner")["attempt_id"]
+    store.finish_attempt(intent, attempt, "failed")
+    run, = runner_activity.runner_activity(store, "demo")["runs"]
+    assert run["work_omitted"] == 1
+    assert run["work"][0]["work_id"] == draft
+
+
 def test_live_runner_snapshot_refreshes_without_mutating_journal(repo, tmp_path):
     import fcntl
 
@@ -125,6 +218,9 @@ def test_live_runner_snapshot_refreshes_without_mutating_journal(repo, tmp_path)
         assert ordinary["state"] == "running" and ordinary["outcome"] is None
         assert completed["attempt_id"] == prior_attempt and completed["outcome"] == "failed"
         assert run["inference_slots"] == 4 and run["verifier_slots"] == 1
+        assert run["authorized_tasks"] == 2 and run["authorized_at"] > 0
+        assert run["objective_changed"] is False
+        assert run["admission_window"] is None
         assert run["attempts"][0]["phase"] == "inference / preparation"
         # Work rows are ordered by (created_at, last_seq, work_id). Both items
         # can share a millisecond, and starting the first one moves its
@@ -143,6 +239,9 @@ def test_live_runner_snapshot_refreshes_without_mutating_journal(repo, tmp_path)
         assert snapshot()["runs"][0]["attempts"][0]["phase"] == "verifier result unknown"
         assert not (job / "receipt.json").exists()
         assert store.journal.read_bytes() == before
+        store.revise_intent(intent, "Verify the revised milestone")
+        assert snapshot()["runs"][0]["objective_changed"] is True
+        assert snapshot()["runs"][0]["admission_window"] is None
         assert _request(instance, "/runs")[0] == 200
     finally:
         instance.shutdown()

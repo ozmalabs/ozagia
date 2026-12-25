@@ -2,9 +2,11 @@
   import { href, section, type Route } from '../lib/routes';
   import { count } from '../lib/inbox.svelte';
   import { summary } from '../lib/site.svelte';
+  import { session } from '../lib/session.svelte';
 
   let { current, activeProject = null }: { current: Route; activeProject?: string | null } = $props();
   const active = $derived(section(current));
+  const runsHint = $props.id();
 </script>
 
 <ul class="sections">
@@ -35,7 +37,10 @@
       </ul>
     {/if}
   </li>
-  <li><a href={href.runs()} aria-current={active === 'runs' ? 'page' : undefined}>Runs</a></li>
+  <li><a href={href.runs()} aria-current={active === 'runs' ? 'page' : undefined}
+    aria-describedby={session.value?.runner_access ? runsHint : undefined}>Runs
+    {#if session.value?.runner_access}<span id={runsHint} class="note" aria-hidden="true">Unattended work</span>{/if}
+  </a></li>
   <li><a href={href.research()} aria-current={active === 'research' ? 'page' : undefined}>Research</a></li>
   <li><a href={href.system()} aria-current={active === 'system' ? 'page' : undefined}>System</a></li>
 </ul>

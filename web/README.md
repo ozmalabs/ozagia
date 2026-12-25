@@ -54,6 +54,26 @@ commit `src/ozagia/console_web/` with the source change.
 - **Node is a development dependency only.** It is pinned in `.nvmrc` and
   `engines`. `e2e/` is CommonJS so Playwright loads on Node 20.5.
 
+## Checking unattended work
+
+Open **Runs → Project runner activity** and choose a journal. While open and
+visible, it reads again five seconds after each response. **Last read** is the
+browser's read time. Check the separate status and attempt timestamps before
+assuming work is still running. A failed refresh marks the previous report
+stale; loss of access clears it.
+
+The approval records task IDs and approval time. The admission window comes
+from the latest matching runner reservation for an approved task. A milestone
+alone cannot establish that scope. If missing, check the approved
+policy on the runner host. Progress counts the work shown, which can
+include a milestone. **Blockers** keeps failed, cancelled, waiting and stale
+work visible even when a different attempt succeeded more recently. These
+states take priority when the report reaches its work limit.
+**Work details** lists the individual items. **Inspect
+goal** opens the project when available. The browser cannot pause or redirect
+the unattended runner. See the [local operator instructions](../docs/unattended_project_runner.md)
+for pause and reviewed retries.
+
 ## Worker activity and reusable graph programs
 
 Open **Projects → Worker activity graph** (`/projects/activity`). Start **Monitor**
