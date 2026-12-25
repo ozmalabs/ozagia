@@ -69,6 +69,15 @@ def test_failed_delivery_summary_binds_original_attempt(fault):
 @pytest.mark.parametrize('mode', ['held', 'pass', 'pause', 'changed', 'overlap', 'replaced', 'conflict', 'promote'])
 def test_ci_completion_routes_once(tmp_path, monkeypatch, mode):
     from ozagia.integrations.ozma import delivery_ci_event as event
+    from ozagia.integrations.ozma.sdk_premerge import capacity_slot
+
+    # This private lock is uncontended. Exercise the real flock without
+    # requiring a Linux notification monitor for these routing tests.
+    def immediate(lock, folder, controls, wait):
+        assert wait is True
+        return capacity_slot(lock, folder, controls, False)
+
+    monkeypatch.setattr(event, 'capacity_slot', immediate)
     plan, run, page = captures()
     folder, controls, scope = (tmp_path / k for k in ('ci', 'controls', 'scope'))
     for d in (folder, controls, scope, scope/'operation', folder/'comparison', folder/'output'):
