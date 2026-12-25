@@ -41,6 +41,31 @@ def test_cross_event_and_revision_binding():
     assert reconcile(plan | {'event':'push'}, run, page)['passed']
 
 
+@pytest.mark.parametrize('fault', ['none', 'success', 'changed', 'attempt', 'association', 'skip'])
+def test_failed_delivery_summary_binds_original_attempt(fault):
+    from ozagia.integrations.ozma.delivery_ci_event import failure
+    plan, run, page = captures()
+    job = page['jobs'][0]
+    if fault == 'skip':
+        job['steps'][0]['conclusion'] = 'skipped'
+    elif fault != 'success':
+        run['conclusion'] = job['conclusion'] = job['steps'][0]['conclusion'] = 'failure'
+    result = dict(reconcile(plan, run, page), ready_for_review=False)
+    if fault == 'changed':
+        result['capture_digest'] = 'x'*64
+    if fault == 'attempt':
+        job['run_attempt'] = 2
+    if fault == 'association':
+        run['pull_requests'][0]['head']['sha'] = 'a'*40
+    if fault in ('none', 'skip'):
+        held = failure(plan, result, run, page)
+        assert held['jobs'][0]['job'] == 45 and held['jobs'][0]['steps'][0]['number'] == 2
+        assert held['repair_authorized'] is held['dispatch_authorized'] is False and held['approval'] is None
+    else:
+        with pytest.raises((PermissionError, ValueError)):
+            failure(plan, result, run, page)
+
+
 @pytest.mark.parametrize('fault', ['partial', 'repeat', 'step', 'incomplete', 'fork', 'rerun', 'revision'])
 def test_invalid_captures(fault):
     plan, run, page = captures()
