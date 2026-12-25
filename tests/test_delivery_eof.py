@@ -30,3 +30,44 @@ def test_only_one_extra_final_lf(fault):
         raw=b'value="""\n\n'
     with pytest.raises((PermissionError,SyntaxError)):
         candidate(raw,diagnostic)
+
+
+def test_private_repair_returns_roles_and_replays_without_another_edit(tmp_path,monkeypatch):
+    import shutil
+    from ozagia.integrations.ozma import delivery_eof as eof
+    if not shutil.which('inotifywait'):
+        capacity = eof.capacity_slot
+        monkeypatch.setattr(eof,'capacity_slot',lambda lock,folder,controls,wait:capacity(lock,folder,controls,False))
+    root,folder,controls,lock = (tmp_path/n for n in ('source','repair','controls','capacity'))
+    for d in (root,folder,controls):
+        d.mkdir(mode=0o700)
+    lock.touch()
+    eof.git(root,'init','-q','--template=')
+
+    def commit():
+        eof.git(root,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid',
+                'commit','--allow-empty','-qm','fixture')
+        return eof.git(root,'rev-parse','HEAD').decode().strip()
+
+    base = commit()
+    path = 'src/ozagia/integrations/ozma/example.py'
+    (root/path).parent.mkdir(parents=True)
+    (root/path).write_bytes(b'value = 3\n\n')
+    eof.git(root,'add','--',path)
+    source = commit()
+    args = root,base,source,path,folder,controls,lock
+    (controls/'PAUSE').touch()
+    with pytest.raises(PermissionError):
+        eof.repair(*args)
+    (controls/'PAUSE').unlink()
+    assert not any(folder.iterdir())
+    with eof.sdk_events.owner(folder),pytest.raises(eof.sdk_events.ScopeBusy):
+        eof.repair(*args)
+    result = eof.repair(*args)
+    assert result['vacant'] and result['rollback']=='restored'
+    assert (folder/'checkout'/path).read_bytes()==b'value = 3\n' and (root/path).read_bytes()==b'value = 3\n\n'
+    before = {p:p.lstat().st_ctime_ns for p in folder.rglob('*')}
+    assert eof.repair(*args)==result and before=={p:p.lstat().st_ctime_ns for p in folder.rglob('*')}
+    (folder/'repair.complete').unlink()
+    with pytest.raises(PermissionError):
+        eof.repair(*args)

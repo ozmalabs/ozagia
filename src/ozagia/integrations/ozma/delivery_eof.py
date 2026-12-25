@@ -63,6 +63,7 @@ def worker(folder, controls, actor):
         require(git(repo,'rev-parse','HEAD').decode().strip()==source)
         raw = git(repo,'show',source+':'+path)
         require(sha256(raw).hexdigest()==blob)
+        observations = []
         if actor=='producer':
             require(not git(repo,'status','--porcelain'))
             name,text = candidate(raw,git(repo,'diff','--check',base,source,code=2))
@@ -72,6 +73,7 @@ def worker(folder, controls, actor):
                 require(src.raw==before and not stopped() and time.time_ns()//1000000+12000<lease['expiresAt'])
                 backup = txn.write_source(repo,src,after,error_cls=ValueError)
                 require(Path(backup).read_bytes()==before and src.path.read_bytes()==after.encode())
+                observations.append(sha256(src.path.read_bytes()).hexdigest())
                 if after==raw.decode():
                     require(not git(repo,'diff','--name-only'))
             require(not stopped() and time.time_ns()//1000000+11000<lease['expiresAt'])
@@ -81,7 +83,7 @@ def worker(folder, controls, actor):
             require(git(repo,'show',':'+path)+b'\n'==raw and not git(repo,'diff','--cached','--check',base))
             require(not git(repo,'ls-files','--others','--exclude-standard'))
         require(not git(repo,'diff','--name-only') and not stopped())
-        return dict(pid=os.getpid(),tree=git(repo,'write-tree').decode().strip(),role=actor)
+        return dict(pid=os.getpid(),tree=git(repo,'write-tree').decode().strip(),role=actor,observations=observations)
 
     with sdk_events.dependent_owner(repo):
         leases = overview_transfer.participant(folder,key,epoch,actor,stopped)
@@ -117,6 +119,8 @@ def repair(root,base,source,path,folder,controls,lock):
         require(not git(root,'ls-tree',base,'--',path) and git(root,'ls-tree',source,'--',path).startswith(b'100644 blob '))
         raw = git(root,'show',source+':'+path)
         require(candidate(raw,git(root,'diff','--check',base,source,code=2))[0]==path)
+        changed = sha256(raw[:-1]).hexdigest()
+        expected = [changed,sha256(raw).hexdigest(),changed]
         binding = [base,source,path,sha256(raw).hexdigest()]
         if os.path.lexists(folder/'repair.start'):
             saved = parse(load(folder/'repair.start'))
@@ -138,11 +142,13 @@ def repair(root,base,source,path,folder,controls,lock):
                     '--folder',folder,'--controls',controls,'--actor',actor],timeout=90,
                     env=dict(PATH='/usr/bin:/bin',HOME=str(folder),OZAGIA_STATE_DIR=str(folder/'state')))
                 results.append(parse(out))
+            require(results[0]['observations']==expected and results[1]['observations']==[])
             return dict(producer=results[0],checker=results[1],rollback='restored',approval=None,acceptance=None,
                         dispatch_authorized=False,publication_authorized=False)
 
         result,pin = once(folder,'repair',binding,run,guard)
         row = parse(load(result))
+        require(row['producer']['observations']==expected and row['checker']['observations']==[])
         require(row['producer']['role']=='producer' and row['checker']['role']=='checker' and row['rollback']=='restored')
         require(row['producer']['pid']!=row['checker']['pid'] and row['producer']['tree']==row['checker']['tree']
                 and row['approval'] is row['acceptance'] is None and row['dispatch_authorized'] is row['publication_authorized'] is False)
