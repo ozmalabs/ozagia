@@ -13,7 +13,7 @@ from .portfolio_handoff import retain
 from .sdk_premerge import capacity_slot
 
 
-def readback(scope, controls, lock, folder, plan, plan_pin, review_pin, *, response=None):
+def readback(scope, controls, lock, folder, plan, plan_pin, review_pin, *, response=None, follow=False):
     comparison = folder / 'comparison'
     output = folder / 'output'
     observed = comparison / 'comparison.json'
@@ -39,6 +39,11 @@ def readback(scope, controls, lock, folder, plan, plan_pin, review_pin, *, respo
     require(digest(metadata) == plan_pin and first['review_pin'] == review_pin)
     delivery_observer.bind(packet, metadata, review_pin)
     require(parse(load(scope / 'owner-return.json')) == packet['ownership_return'])
+    require(not (follow and response is not None))
+    if follow and os.path.lexists(decision):
+        fixed[decision] = stamp(decision)
+        response = comparison / 'response.json'
+        wait_capture(response, directories, guard, 3600)
     if response is None:
         wait_capture(observed, directories, guard, 3600)
     with capacity_slot(lock, comparison, controls, True):
@@ -76,11 +81,19 @@ def readback(scope, controls, lock, folder, plan, plan_pin, review_pin, *, respo
             retain(comparison, target.name, data, guard)
         require(load(target) == data)
         guard()
-        return row
+    if follow and response is None:
+        fixed[decision] = stamp(decision)
+        print(json.dumps(row, sort_keys=True), flush=True)
+        response = comparison / 'response.json'
+        wait_capture(response, directories, guard, 3600)
+        guard()
+        return readback(scope, controls, lock, folder, plan, plan_pin, review_pin, response=response)
+    return row
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--follow', action='store_true', help='wait for a separately supplied merge response')
     for name in ('scope', 'controls', 'lock', 'folder', 'plan', 'response'):
         parser.add_argument('--' + name, required=name != 'response', type=lambda p: Path(p).absolute())
     for name in ('plan-pin', 'review-pin'):

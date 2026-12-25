@@ -5,7 +5,7 @@ import pytest
 from ozagia.integrations.ozma import delivery_readback as reader
 
 
-@pytest.mark.parametrize('fault', ['none', 'tree', 'capture', 'held', 'pause', 'return', 'decision', 'before'])
+@pytest.mark.parametrize('fault', ['none', 'tree', 'capture', 'held', 'pause', 'return', 'decision', 'before', 'follow'])
 def test_coordinator_readback(tmp_path, monkeypatch, fault):
     scope, controls, folder = (tmp_path / k for k in ('scope', 'controls', 'folder'))
     comparison = folder / 'comparison'
@@ -44,7 +44,7 @@ def test_coordinator_readback(tmp_path, monkeypatch, fault):
     args = scope, controls, lock, folder, plan, pin, reader.digest(packet)
     response = comparison/'response.json'
     target = tmp_path/(pin+'-merge.json')
-    if fault != 'before':
+    if fault not in ('before', 'follow'):
         assert reader.readback(*args)['publication_authorized'] is False
     response.write_text(json.dumps(dict(merged=True, sha='a'*40)))
     if fault == 'held':
@@ -53,10 +53,10 @@ def test_coordinator_readback(tmp_path, monkeypatch, fault):
         (scope/'owner-return.json').write_text('{}')
     if fault == 'decision':
         (comparison/'review.json').write_text('{}')
-    if fault == 'none':
-        result = reader.readback(*args, response=response)
+    if fault in ('none', 'follow'):
+        result = reader.readback(*args, follow=True) if fault == 'follow' else reader.readback(*args, response=response)
         before = target.stat()
-        assert reader.readback(*args, response=response) == result
+        assert reader.readback(*args, follow=True) == result
         assert target.stat() == before and result['integration']['tree'] == 't'
     else:
         with pytest.raises((PermissionError, FileNotFoundError)):
