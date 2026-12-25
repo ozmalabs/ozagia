@@ -69,6 +69,20 @@ def verify_repair(scope, result):
                 ledger=transfer['ledger'], vacant=True, transitions=6, effects=3, approval=None, acceptance=None)
 
 
+def proposal_pairs(args, incoming):
+    """Only the latest capture is copied from incoming into the new scope."""
+    groups = (args.interaction, args.web_subject, args.decoded_snapshot, args.stream_subject,
+              args.stream_query, args.json_response)
+    active = [group for group in groups if group]
+    require(len(active) >= 2 and tuple(active) == groups[:len(active)])
+    pairs = [(Path(args.extend_history[2]), args.extend_history[3])]
+    for i, group in enumerate(active):
+        directory = incoming if i == len(active)-1 else Path(group[1])
+        pairs.append((directory/'proposed.json', group[4]))
+    paths, pins = zip(*pairs)
+    require(len(set(paths)) == len(set(pins)) == len(pairs))
+    return paths, pins
+
 def initialize(args, objects, incoming):
     scope = args.folder.parent
     require(args.web_subject and args.interaction and args.private_merge and args.extend_history)
@@ -78,22 +92,9 @@ def initialize(args, objects, incoming):
     latest = args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
     require(args.folder == scope / 'operation' and args.sdk == scope / 'sdk'
             and Path(latest[1]) == scope / 'captures' and args.history == scope / 'paired/history.json')
-    manifest, pin, proposed, review_pin, _ = args.extend_history
+    manifest, pin, *_ = args.extend_history
     tip = sdk_tip.tracking(args.controls)
-    paths = (Path(proposed), Path(args.interaction[1]) / 'proposed.json', incoming / 'proposed.json')
-    pins = (review_pin, args.interaction[4], args.web_subject[4])
-    if args.decoded_snapshot:
-        paths = (*paths[:-1], Path(args.web_subject[1]) / 'proposed.json', paths[-1])
-        pins += (args.decoded_snapshot[4],)
-    if args.stream_subject:
-        paths = (*paths[:-1], Path(args.decoded_snapshot[1]) / 'proposed.json', paths[-1])
-        pins += (args.stream_subject[4],)
-    if args.stream_query:
-        paths = (*paths[:-1], Path(args.stream_subject[1]) / 'proposed.json', paths[-1])
-        pins += (args.stream_query[4],)
-    if args.json_response:
-        paths = (*paths[:-1], Path(args.stream_query[1]) / 'proposed.json', paths[-1])
-        pins += (latest[4],)
+    paths, pins = proposal_pairs(args, incoming)
     dirs = {p: p.lstat() for p in (scope.parent, objects, objects / '.git', args.controls, args.controls.parent,
                                  Path(manifest).parent, *(p.parent for p in paths))}
     require(all(not d.is_relative_to(scope) and not scope.is_relative_to(d) for d in dirs if d != scope.parent))
