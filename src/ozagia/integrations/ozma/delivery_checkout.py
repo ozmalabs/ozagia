@@ -16,10 +16,11 @@ from .sdk_events import owner
 from .sdk_premerge import capacity_slot
 
 
-def references(history, proposals, *, snapshot=False, stream=False, query=False, response=False):
+def references(history, proposals, *, snapshot=False, stream=False, query=False, response=False, span=False):
+    require(not span or response)
     require(not response or query and stream and snapshot)
     rows = history['rows'] + [p['pr'] for p in proposals]
-    require([r['number'] for r in rows] == list(range(60, 79 if response else 78 if query else 77 if stream else 76 if snapshot else 75)))
+    require([r['number'] for r in rows] == list(range(60, 80 if span else 79 if response else 78 if query else 77 if stream else 76 if snapshot else 75)))
     refs = {}
     for row in rows:
         head = row['headRefOid']
@@ -72,7 +73,7 @@ def verify_repair(scope, result):
 def proposal_pairs(args, incoming):
     """Only the latest capture is copied from incoming into the new scope."""
     groups = (args.interaction, args.web_subject, args.decoded_snapshot, args.stream_subject,
-              args.stream_query, args.json_response)
+              args.stream_query, args.json_response, getattr(args,'span',None))
     active = [group for group in groups if group]
     require(len(active) >= 2 and tuple(active) == groups[:len(active)])
     pairs = [(Path(args.extend_history[2]), args.extend_history[3])]
@@ -89,7 +90,7 @@ def initialize(args, objects, incoming):
     require(not args.stream_subject or args.decoded_snapshot)
     require(not args.stream_query or args.stream_subject)
     require(not args.json_response or args.stream_query)
-    latest = args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
+    latest = getattr(args,'span',None) or args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
     require(args.folder == scope / 'operation' and args.sdk == scope / 'sdk'
             and Path(latest[1]) == scope / 'captures' and args.history == scope / 'paired/history.json')
     manifest, pin, *_ = args.extend_history
@@ -121,7 +122,11 @@ def initialize(args, objects, incoming):
         require(digest(history) == pin)
         proposals = [read(p) for p in paths]
         for proposal, expected, path in zip(proposals, pins, paths, strict=True):
-            if args.stream_subject and proposal['pr']['number'] in (76, 77, 78):
+            if getattr(args,'span',None) and proposal['pr']['number']==79:
+                from . import span_delivery
+                require(digest(proposal)==span_delivery.PROPOSAL and expected==span_delivery.PLAN)
+                span_delivery.inventory(read(path.parent/(span_delivery.MAIN+'-runs.json')),True)
+            elif args.stream_subject and proposal['pr']['number'] in (76, 77, 78):
                 from . import stream_ci
                 revision = stream_ci.PUBLISHED[proposal['pr']['number']]
                 require(proposal['pr']['mergeCommit']['oid'] == revision)
@@ -130,7 +135,7 @@ def initialize(args, objects, incoming):
                                   proposal['plan'], expected)
             else:
                 sdk_tracking_ci.reviewed_input(proposal['plan'], expected, proposal['pr']['mergeCommit']['oid'])
-        refs = references(history, proposals, snapshot=bool(args.decoded_snapshot), stream=bool(args.stream_subject), query=bool(args.stream_query), response=bool(args.json_response))
+        refs = references(history, proposals, snapshot=bool(args.decoded_snapshot), stream=bool(args.stream_subject), query=bool(args.stream_query), response=bool(args.json_response),span=bool(getattr(args,'span',None)))
         plan = proposals[-1]['plan']
         revision = plan['revision']
         require(sdk_tip.observe(tip) == revision)

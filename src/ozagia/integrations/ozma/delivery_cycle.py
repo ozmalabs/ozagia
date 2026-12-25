@@ -29,6 +29,9 @@ def arguments(template, scope, source, revision, base):
     if 'json_response' in template:
         require('stream_query' in template)
         groups += ('json_response',)
+    if 'span' in template:
+        require('json_response' in template)
+        groups += ('span',)
     require(template['private_merge'] == 'True' and all(Path(template[k]).is_absolute() for k in paths))
     require(all(re.fullmatch('[a-f0-9]{40}', v) for v in (revision, base)))
     values = {k: template[k] for k in (*paths, 'history_pin', 'evidence_pin')}
@@ -166,9 +169,10 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
         require(not original(source, '--no-optional-locks', 'status', '--porcelain'))
         require(original(source, 'merge-base', base, revision).decode().strip() == base)
         proposed = parse(load(incoming / 'proposed.json'))
-        require(digest(proposed['plan']) == (request.get('json_response') or request.get('stream_query') or request.get('stream_subject') or request['decoded_snapshot'])[4])
+        require(digest(proposed['plan']) == (request.get('span') or request.get('json_response') or request.get('stream_query') or request.get('stream_subject') or request['decoded_snapshot'])[4])
         sdk = proposed['plan']['revision']
-        require(sdk_os.provider_archive(objects, sdk) == sdk_os.CURSOR_ARCHIVE)
+        from . import span_revision
+        require(sdk_os.provider_archive(objects, sdk) == (span_revision.ARCHIVE if request.get('span') else sdk_os.CURSOR_ARCHIVE))
         guard()
     first_path = scope / 'first.json'
     for index in range(2):
