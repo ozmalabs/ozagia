@@ -27,7 +27,7 @@ def commands(folder, private, observer, controls, lock, submission_pin, plan_pin
             ([*prefix, 'ozagia.integrations.ozma.delivery_close', *offline], False)]
 
 
-def watch(folder, private, observer, controls, lock, submission_pin, plan_pin):
+def watch(folder, private, observer, controls, lock, submission_pin, plan_pin, *, watch_run=False):
     parent = observer.parent
     directories = {d:d.lstat() for d in (folder, folder.parent, private, observer, parent, controls, controls.parent,
                                          observer/'comparison', observer/'output', folder/'work/delivery')}
@@ -53,6 +53,9 @@ def watch(folder, private, observer, controls, lock, submission_pin, plan_pin):
                 and plan['base_revision'] == proposal['base'] and proposal['review'] == proof['review'] == discovered['review']
                 and proof['publication_authorized'] is discovered['publication_authorized'] is False)
         jobs = commands(folder,private,observer,controls,lock,submission_pin,plan_pin,proof['review'])
+        if watch_run:
+            jobs.append(([sys.executable,'-IB','-m','ozagia.integrations.ozma.delivery_notice',
+                          '--observer',observer,'--controls',controls,'--lock',lock,'--plan-pin',plan_pin],True))
         children = {}
         ready = selectors.DefaultSelector()
         deadline = time.monotonic() + 8100
@@ -108,6 +111,7 @@ def watch(folder, private, observer, controls, lock, submission_pin, plan_pin):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--watch-run',action='store_true',help='watch only the pinned PR run when a webhook is unavailable')
     for name in ('folder', 'private', 'observer', 'controls', 'lock'):
         parser.add_argument('--'+name, required=True, type=lambda p: Path(p).absolute())
     for name in ('submission-pin', 'plan-pin'):

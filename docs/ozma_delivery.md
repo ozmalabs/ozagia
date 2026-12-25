@@ -213,7 +213,10 @@ and starts all three readers. Use it in place of separate launches of
 and `delivery_close`. Keep `plan.json` and `discovery.json` in the observer's
 parent directory. Supply a workflow completion event and, after separate
 review, the actual merge response as described above. Only the two hosted
-readers inherit the GitHub environment. The group performs no remote writes.
+readers inherit the GitHub environment by default. With `--watch-run` a
+third GitHub reader watches only the specified run for up to 55 minutes,
+checks the resulting run identity and publishes a minimal completion hint.
+Use this option when a webhook is unavailable. The group performs no remote writes.
 
 ## Read-only outcome preview for D5 and D6
 
