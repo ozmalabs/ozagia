@@ -77,11 +77,12 @@ def worker(folder, controls, actor):
         if actor == 'producer':
             require(not git(repo, 'status', '--porcelain'))
             git(repo, 'apply', '--check', '--index', '-', data=patch)
-            require(not stopped())
+            require(not stopped() and time.time_ns()//1000000 + 31000 < lease['expiresAt'])
             git(repo, 'apply', '--index', '-', data=patch)
         else:
             require(parse(load(folder/'producer.json'))['pid'] != os.getpid())
             require(git(repo, 'write-tree').decode().strip() == TREE)
+            require(not stopped() and time.time_ns()//1000000 + 26000 < lease['expiresAt'])
             result = subprocess.run([sys.executable, '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                                      TEST, CAPACITY], cwd=repo, timeout=25, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, env=dict(PATH='/usr/bin:/bin', HOME=str(folder),
@@ -95,6 +96,7 @@ def worker(folder, controls, actor):
         lease = leases.acquire(overview_transfer.ROLES[actor], 60000, request_id='claim.'+actor)
         try:
             result = leases.fenced(lease, 'stage' if actor=='producer' else 'compare', apply)
+            require(time.time_ns()//1000000 < lease['expiresAt'] and not stopped())
         finally:
             leases.release(lease, request_id='release.'+actor)
         require(not stopped())
@@ -116,6 +118,7 @@ def rehearse(source, evidence, folder, controls, lock):
     guard()
     with sdk_events.owner(folder), capacity_slot(lock, folder, controls, True):
         guard()
+        require(not any(folder.is_relative_to(d) or d.is_relative_to(folder) for d in (source, evidence, controls)))
         held = parse(load(evidence/'ci-hold.json'))['held']
         diagnosis = parse(load(evidence/'diagnosis.json'))
         check(held, diagnosis)
@@ -143,7 +146,9 @@ def rehearse(source, evidence, folder, controls, lock):
         writer, reader = [parse(load(folder/(n+'.json'))) for n in ('producer','checker')]
         require(writer['pid'] != reader['pid'] and writer['tree'] == reader['tree'] == TREE and reader['passed'] == 10
                 and writer['role'] == 'producer' and reader['role'] == 'checker')
-        require(repo.resolve(strict=True) == repo and not git(repo, 'remote') and not git(repo, 'diff','--name-only'))
+        require(repo.resolve(strict=True) == repo and not git(repo, 'remote') and not git(repo, 'diff','--name-only')
+                and not git(repo, 'ls-files', '--others', '--exclude-standard')
+                and not os.path.lexists(repo/'.git/objects/info/alternates'))
         require(git(repo, 'rev-parse', 'HEAD').decode().strip() == BASE and
                 git(repo, 'diff', '--cached', '--full-index', '--no-renames', BASE) == patch)
         db = folder/'roles.sqlite'
