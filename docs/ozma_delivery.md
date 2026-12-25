@@ -167,6 +167,41 @@ the hosted result and the independent local reconciliation respectively.
 
 ## Separate local reader
 
+`delivery_chain` can be armed after private comparison and before supervised
+submission. Point `--notice` at the coordinator's per-submission file. Its
+only fields are `url` (the GitHub pull request URL) and `head` (the exact
+submitted commit). Supply the admission `--folder`, comparison directory
+`--private`, earlier CI `--template` and `--template-pin`, `--submission-pin`,
+`--controls`, `--lock` and private `--output`. The listener discovers the
+workflow, creates the isolated observer and starts the reader group. A
+separate coordinator still submits the PR and supplies the merge response.
+
+### Optional SDK console comparison
+
+With the shared capacity slot held, run `tests/test_console_wire.py` with
+`OZAGIA_CONSOLE_WIRE_SDK` pointing at a local object repository containing
+SDK #78 and `OZAGIA_CONSOLE_WIRE_CONTROLS` pointing at the controls directory.
+Both paths must be absolute and canonical. This uses the local npm cache,
+an offline TypeScript build and a temporary HTTP console backed by the
+test Unix socket service. The transport adapter supplies the disposable
+console's local credentials. The model workflow is simulated. The console
+instance is reopened between identical submissions while the service stays
+up. The test expects one turn, an exact replay, a scoped snapshot and a
+terminal event. Without these inputs, the ordinary Python test exercises
+the HTTP service directly and provides no cross-language evidence.
+
+`delivery_pipeline` accepts the `delivery_launch` arguments plus
+`--ci-template`, `--ci-pin`, `--notice` and `--hosted`. Use distinct private
+directories for journal, comparison, hosted observation and the optional
+`--wire-output`. The launch receipt alone covers only the private run.
+When selecting the SDK #78 console check, wait for `wire.complete` and
+verify its start binding and result digest before considering publication.
+The reader requires the explicit SDK test property, six ordered HTTP
+responses, two submissions and one service turn. A Python-only result,
+skipped test or partial start cannot satisfy this comparison. A completed
+replay reopens the receipt without submitting another disposable run.
+The comparison is supplementary; it cannot grant acceptance or authority.
+
 For a new private workload, `delivery_launch` accepts the `delivery_selection`
 arguments, requires `--proposal-branch`, and adds `--output` for a separate
 private reader directory. It starts one admission, then runs the reader and

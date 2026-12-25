@@ -9,7 +9,8 @@ import argparse
 from ozagia.core.consumer_intake import load, parse, stamp, unique
 from ozagia.core.work_generation import digest
 from ozagia.core.transfer_review import LANES
-from . import delivery_observer, merge_tests, sdk_events
+from . import delivery_observer, merge_tests
+from .delivery_follow import returned_scope
 from .capture_check import wait_capture
 from .local_authority import require
 from .portfolio_handoff import retain
@@ -90,18 +91,20 @@ def close(folder, private, observer, controls, lock, submission_pin, plan_pin):
         require(all(d.stat().st_uid == os.geteuid() and not d.stat().st_mode & 0o077 for d in (folder,private,observer)))
 
     def read(path):
-        fixed[path] = stamp(path)
+        fixed.setdefault(path, stamp(path))
         guard()
         return parse(load(path))
 
     guard()
     require(not any(private.is_relative_to(d) or d.is_relative_to(private) for d in (folder,observer,controls)))
-    with sdk_events.owner(private):
-        target = private/'reconciled.json'
-        for p in (private/'comparison.json', observer/'lanes.json', comparison/'readback.json'):
-            if not os.path.lexists(p):
-                require(not os.path.lexists(target))
-                wait_capture(p, dirs, guard, 3600)
+    target = private/'reconciled.json'
+    for p in (private/'comparison.json', observer/'lanes.json', comparison/'readback.json'):
+        if not os.path.lexists(p):
+            require(not os.path.lexists(target))
+            wait_capture(p, dirs, guard, 3600)
+        fixed[p] = stamp(p)
+        guard()
+    with returned_scope(private, guard, 120):
         with capacity_slot(lock,private,controls,True):
             proof = read(private/'comparison.json')
             submission = read(folder/'submission.json')

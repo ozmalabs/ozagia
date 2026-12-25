@@ -2,6 +2,35 @@ import pytest
 from ozagia.integrations.ozma import delivery_close as close, delivery_evidence
 
 
+@pytest.mark.parametrize('fault',['pause','replace','hold'])
+def test_wait_leaves_comparison_available_for_restart(tmp_path,monkeypatch,fault):
+    from ozagia.integrations.ozma import sdk_events
+    folder, private, observer, controls, lock = (tmp_path/n for n in ('work','private','observer','controls','lock'))
+    for d in (folder,private,observer,controls,folder/'work/delivery/operation',observer/'comparison',observer/'output/suite'):
+        d.mkdir(parents=True,mode=0o700)
+    lock.touch()
+    proof = private/'comparison.json'
+    proof.write_bytes(b'{}')
+    seen = []
+
+    def wait(path,dirs,guard,timeout):
+        guard()
+        with sdk_events.owner(private):
+            seen.append(path)
+            if fault=='replace':
+                proof.write_bytes(b'{ }')
+            elif fault=='pause':
+                (controls/'PAUSE').touch()
+            else:
+                (observer/'ci-hold.json').touch()
+            path.write_bytes(b'{}')
+
+    monkeypatch.setattr(close,'wait_capture',wait)
+    with pytest.raises(PermissionError):
+        close.close(folder,private,observer,controls,lock,'submission','plan')
+    assert seen==[observer/'lanes.json'] and not (private/'reconciled.json').exists()
+
+
 @pytest.mark.parametrize('fault', ['none','hold','grant','ledger','return','records','capture','tests',
                                   'tree','revision','plan','private','profile','order','media','provider','consumer'])
 def test_independent_receipts_must_agree(fault):
