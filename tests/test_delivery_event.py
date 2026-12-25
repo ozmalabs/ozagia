@@ -63,6 +63,14 @@ def test_only_one_pinned_event_can_start_work(tmp_path,monkeypatch,fault):
 
     monkeypatch.setattr(event,'wait_capture',wake)
     monkeypatch.setattr(event.delivery_pipeline,'pipeline',launch)
+    from ozagia.integrations.ozma import delivery_replay
+
+    def reopen(config,key,guard):
+        guard()
+        assert config == inputs and key == expected['key']
+        return json.loads((inputs['output']/'reconciled.json').read_bytes())
+
+    monkeypatch.setattr(delivery_replay,'reopen',reopen)
     if fault in ('none','overlap','lost'):
         result=event.follow(*args)
         if fault=='lost':
@@ -73,6 +81,7 @@ def test_only_one_pinned_event_can_start_work(tmp_path,monkeypatch,fault):
         else:
             before={p:p.stat().st_ctime_ns for p in tmp_path.rglob('*')}
             assert event.follow(*args)==result and before=={p:p.stat().st_ctime_ns for p in tmp_path.rglob('*')}
+            assert calls == [1]
     elif fault=='partial':
         with pytest.raises(RuntimeError):
             event.follow(*args)

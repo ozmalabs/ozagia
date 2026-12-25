@@ -64,9 +64,10 @@ def test_coordinator_readback(tmp_path, monkeypatch, fault):
         (comparison/'review.json').write_text('{}')
     if fault in ('none', 'follow'):
         result = reader.readback(*args, follow=True) if fault == 'follow' else reader.readback(*args, response=response)
-        before = target.stat()
+        before = reader.stamp(target), target.read_bytes()
         assert reader.readback(*args, follow=True) == result
-        assert target.stat() == before and result['integration']['tree'] == 't'
+        assert (reader.stamp(target), target.read_bytes()) == before
+        assert result['integration']['tree'] == 't'
     else:
         with pytest.raises((PermissionError, FileNotFoundError)):
             reader.readback(*args, response=response)
