@@ -67,7 +67,13 @@ def reconcile(private, packet, readback, hosted, lanes, suite, request, profile)
             and delivery['merged'] == packet['sdk'] and delivery['dependents']['selections'] == packet['selections'] == 15
             and delivery['dependents']['records'] == packet['records'] == private['records'] == lanes['records']
             and lanes['replay_files'] == 5)
-    return dict(status='matched', submission=private['submission'], review=review, merge=result['merge'],
+    extra = {}
+    if lanes.get('scope')=='historical local delivery comparison':
+        require(lanes['current_sdk']!=packet['sdk'] and lanes['current_sdk_verified'] is lanes['publication_authorized'] is False
+                and lanes['current_observation']!=lanes['admitted_observation']
+                and all(row['governed_status']=='held' for row in lanes['lanes']))
+        extra = dict(scope=lanes['scope'],current_sdk=lanes['current_sdk'],current_sdk_verified=False)
+    return dict(status='matched', submission=private['submission'], review=review, merge=result['merge'], **extra,
                 tests=packet['tests'], sdk=packet['sdk'], records=packet['records'], integration=digest(hosted),
                 observer=digest(lanes), readback=digest(readback), private=digest(private), approval=None,
                 acceptance=None, dispatch_authorized=False, publication_authorized=False, live_handover=False)

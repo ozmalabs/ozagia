@@ -58,7 +58,7 @@ def test_resume_observer_without_reissuing_capture(tmp_path, monkeypatch):
     monkeypatch.setattr(observer, 'bind', lambda *args: dict(request_pin=digest(request), suite_pin=pin))
     monkeypatch.setattr(observer.delivery_review, 'proposal', lambda *args, **kwargs: packet)
     monkeypatch.setattr(observer.catalog_observer, 'observe', resume)
-    monkeypatch.setattr(observer.bootstrap_review, 'read_pair', lambda controls: ({}, None))
+    monkeypatch.setattr(observer.bootstrap_review, 'read_pair', lambda controls: ({'sdk_tip':{'tracking':'sdk'}}, None))
     monkeypatch.setattr(observer.delivery_evidence, 'compare', lambda *args: dict(live_handover=False))
     args = scope, controls, tmp_path / 'lock', folder, plan, digest({}), digest(packet)
     first = observer.observe(*args)

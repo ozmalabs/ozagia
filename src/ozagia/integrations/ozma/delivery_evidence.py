@@ -11,9 +11,39 @@ from .local_authority import require
 
 
 def compare(packet, hosted, queue):
+    require(queue['sdk_tip']['tracking'] == packet['sdk'])
+    return _compare(packet, hosted, queue)
+
+
+def historical(packet, hosted, queue, start, first, earlier, current):
+    """Report a pinned completed workload separately from a later tracking observation."""
+    tip = queue['sdk_tip']
+    publication = start['publication']
+    intake = start['intake']
+    require(first['intake']['observation']==intake['observation'] and first['intake']['revision']==intake['revision'])
+    require(tip['tracking']!=packet['sdk'] and first['review_packet']==packet and first['publication']==publication)
+    require(publication['snapshot']==queue['snapshot'] and publication['runtime']==queue['pins']['runtime']
+            and publication['revision']==intake['revision']==packet['sdk'] and publication['dispatch_authorized'] is False)
+    for row,revision,pin in ((earlier,packet['sdk'],intake['observation']),(current,tip['tracking'],tip['record'])):
+        scope = row['scope']
+        require(digest(scope)==pin and scope['project']=='ozma-sdk' and scope['snapshot']==queue['snapshot']
+                and scope['kind']=='sdk-tracking-observation-v1' and row['status']=='observed'
+                and row['approval'] is None and row['dispatch_authorized'] is False)
+        result = row['result']
+        require(digest(result)==row['digest'] and result['tracking']==revision and result['status']=='revision_review_required'
+                and result['approval'] is result['acceptance'] is None and result['applied'] is result['live_handover'] is
+                result['publication_authorized'] is result['dispatch_authorized'] is False)
+    require(dict(current['result'],record=tip['record'])==tip and intake['observation']!=tip['record'])
+    require(all(lane['status']=='held' for lane in queue['transfer_review']['lanes']))
+    return dict(_compare(packet,hosted,queue),scope='historical local delivery comparison',
+                admitted_observation=intake['observation'],current_observation=tip['record'],current_sdk=tip['tracking'],
+                current_sdk_verified=False,publication_authorized=False)
+
+
+def _compare(packet, hosted, queue):
     transfer = queue['transfer_review']
     require([r['lane'] for r in transfer['lanes']] == list(transfer_review.LANES))
-    require(queue['packet_verified'] is True and queue['sdk_tip']['tracking'] == packet['sdk'])
+    require(queue['packet_verified'] is True)
     products = hosted['products']
     private = hosted['private_comparison']
     require(digest(products) == packet['products_pin'] and products['claim'] == packet['claim']

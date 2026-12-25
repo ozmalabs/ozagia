@@ -2,7 +2,8 @@ import pytest
 from ozagia.integrations.ozma import delivery_evidence as evidence
 
 
-@pytest.mark.parametrize('fault', ['none', 'sdk', 'lanes', 'report', 'tree', 'ledger', 'products', 'records', 'grant'])
+@pytest.mark.parametrize('fault', ['none', 'sdk', 'lanes', 'report', 'tree', 'ledger', 'products', 'records', 'grant',
+                                  'history','swap','drift','approved','runtime','open','missing','same'])
 def test_compare_lanes_without_grant(fault):
     limits = dict(approval=None, acceptance=None, dispatch_authorized=False)
     transfer = dict(first_gate='B0', accountable_writer=None, inventory_acceptance=None,
@@ -24,6 +25,43 @@ def test_compare_lanes_without_grant(fault):
         row = evidence.compare(packet, hosted, queue)
         assert [v['governed_status'] for v in row['lanes']] == ['held'] * 6
         assert row['live_handover'] is False and row['inventory_acceptance'] is None
+        return
+    if fault in ('history','swap','drift','approved','runtime','open','missing','same'):
+        def record(revision):
+            scope = dict(snapshot='snapshot',project='ozma-sdk',kind='sdk-tracking-observation-v1',inputs=revision)
+            result = dict(limits,tracking=revision,status='revision_review_required',applied=False,
+                          live_handover=False,publication_authorized=False)
+            return dict(scope=scope,status='observed',approval=None,dispatch_authorized=False,
+                        result=result,digest=evidence.digest(result))
+        earlier,current = record('sdk'),record('next')
+        queue['sdk_tip'] = dict(current['result'],record=evidence.digest(current['scope']))
+        start = dict(publication=dict(snapshot='snapshot',runtime='runtime',revision='sdk',dispatch_authorized=False),
+                     intake=dict(revision='sdk',observation=evidence.digest(earlier['scope'])))
+        first = dict(start,review_packet=packet)
+        with pytest.raises(PermissionError):
+            evidence.compare(packet,hosted,queue)
+        if fault=='swap':
+            earlier,current = current,earlier
+        if fault=='drift':
+            earlier['result']['tracking']='next'
+        if fault=='approved':
+            earlier['approval']=True
+        if fault=='runtime':
+            queue['pins']['runtime']='other'
+        if fault=='open':
+            transfer['lanes'][0]['status']='open'
+        if fault=='missing':
+            first['intake']=dict(start['intake'],observation='other')
+        if fault=='same':
+            queue['sdk_tip']['tracking']='sdk'
+        args = packet,hosted,queue,start,first,earlier,current
+        if fault=='history':
+            row = evidence.historical(*args)
+            assert row['current_sdk']=='next' and row['current_sdk_verified'] is False
+            assert row['lanes'][0]['local']['sdk']=='sdk' and not row['publication_authorized']
+        else:
+            with pytest.raises(PermissionError):
+                evidence.historical(*args)
         return
     if fault == 'lanes':
         transfer['lanes'].reverse()
