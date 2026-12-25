@@ -106,6 +106,9 @@ all seventeen reviewed heads, the #76 merge and its TypeScript captures.
 The snapshot version check is skipped on both non-tag builds.
 For #77, preserve all five #76 inputs including the original capture path,
 add `stream_query` with the same five fields, and supply all eighteen heads.
+For #78, preserve `stream_query` and add `json_response` with the same
+five fields. Use all nineteen heads, including the reviewed pre-squash
+head. Each capture directory must have a distinct plan digest.
 Before admission, the listener owns an empty `.waiting-<key>` directory.
 If a read fails there, restart with the same journal and arguments. The
 selector creates the delivery reservation only after a matching publication.
@@ -161,6 +164,35 @@ An uncertain write needs inspection; never resend it just to obtain a receipt.
 The reader can restart with `--follow` and the saved response. It performs
 no remote writes. Inspect `comparison/readback.json` and `lanes.json` for
 the hosted result and the independent local reconciliation respectively.
+
+## Separate local reader
+
+Start `delivery_follow` in a separate process with a private empty output
+directory and no GitHub credentials. It waits for a single scope's submission,
+reopens the returned ownership and repair records, checks the staged tree,
+and saves `comparison.json` outside the writer's journal. It holds no heavy
+capacity while waiting. Reopening compares the existing receipt.
+
+```sh
+python -IB -m ozagia.integrations.ozma.delivery_follow \
+  --journal "$JOURNAL" --controls "$CONTROLS" --lock "$LOCK" --output "$PRIVATE" \
+  --sdk "$SDK_REVISION" --revision "$SOURCE_REVISION" --base "$INTEGRATION_BASE" --branch "$BRANCH"
+```
+
+Once the CI plan is independently pinned and the observer directories exist,
+the same reader can wait for `lanes.json` and `comparison/readback.json`.
+Use the scoped admission folder under `$JOURNAL` for `$FOLDER`.
+
+```sh
+python -IB -m ozagia.integrations.ozma.delivery_close \
+  --folder "$FOLDER" --private "$PRIVATE" --observer "$OBSERVER" --controls "$CONTROLS" \
+  --lock "$LOCK" --submission-pin "$SUBMISSION_PIN" --plan-pin "$PLAN_PIN"
+```
+
+The reader verifies the saved test report and joins the two integration
+identities, product comparisons and ownership return in `reconciled.json`.
+It reads local evidence only. The hosted reader remains responsible for
+checking GitHub. Partial, changed or conflicting receipts require inspection.
 
 ## Read-only outcome preview for D5 and D6
 
