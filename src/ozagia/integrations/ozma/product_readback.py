@@ -73,8 +73,10 @@ def inspect(root, request, audit, private, comparison, pin, checkpoint):
     delivery_products.inspect(media, gateway, sdk, BASE)
     provider, third = completed(root, 'provider', [digest(audit), sdk, request['system'],
                                 sdk_os.HANDOFF_REVISION, profile('sdk_os.py')], read)
+    from . import span_revision
+    archive = span_revision.ARCHIVE if sdk==span_revision.MERGED else sdk_os.CURSOR_ARCHIVE
     require(provider == dict(status='passed', tests=sdk_os.PROVIDER_TESTS, revision=sdk_os.HANDOFF_REVISION,
-            sdk_revision=sdk, sdk_archive=sdk_os.CURSOR_ARCHIVE, os_archive=sdk_os.ARCHIVES[sdk_os.HANDOFF_REVISION],
+            sdk_revision=sdk, sdk_archive=archive, os_archive=sdk_os.ARCHIVES[sdk_os.HANDOFF_REVISION],
             host_lease=None, approval=None, acceptance=None, dispatch_authorized=False, live_handover=False))
     evidence = dict(claim=claim, intake=intake, media=first, gateway=second, provider=third,
                     private_merge=private['merge'], records=audit['records'], publication='awaiting_contributor')
