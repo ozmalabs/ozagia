@@ -5,9 +5,10 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from hashlib import sha256
 
 from ozagia.core import bootstrap_review
-from ozagia.core.consumer_intake import load, parse, stamp
+from ozagia.core.consumer_intake import load, parse, stamp, unique
 from ozagia.core.work_generation import digest
 from . import catalog_observer, delivery_evidence, delivery_review, delivery_run
 from .local_authority import require
@@ -28,13 +29,22 @@ def bind(packet, plan, pin):
     return {name + '_pin': packet[name + '_pin'] for name in ('request', 'result', 'suite', 'products')}
 
 
+def selected_route(raw, pin, route):
+    require(sha256(raw).hexdigest() == pin)
+    tests = json.loads(raw, object_pairs_hook=unique)['tests']
+    if any(t['nodeid'] == 'tests/test_harness_native.py::test_bootstrap_b4_mr1_cli' for t in tests):
+        return route
+    return None
+
+
 def observe(scope, controls, lock, folder, plan, plan_pin, review_pin):
     output = folder / 'output'
     comparison = folder / 'comparison'
     paths = (scope, scope.parent, scope / 'operation', controls, controls.parent, folder, output, comparison,
              folder / 'observer', plan.parent)
     dirs = {d: d.lstat() for d in paths}
-    fixed = {p: stamp(p) for p in (plan, scope / 'first.json', scope / 'owner-return.json',
+    request = scope / 'operation/request.json'
+    fixed = {p: stamp(p) for p in (plan, request, scope / 'first.json', scope / 'owner-return.json',
                                     scope / 'owner-transfer.json', scope / 'handoff-brief.json')}
 
     def guard():
@@ -51,6 +61,18 @@ def observe(scope, controls, lock, folder, plan, plan_pin, review_pin):
         proposed = parse(load(plan))
         require(digest(proposed) == plan_pin and first['review_pin'] == review_pin)
         pins = bind(packet, proposed, review_pin)
+        inputs = parse(load(request))
+        require(digest(inputs) == pins['request_pin'])
+        route = controls.parent / 'ozagia-round-runtime/rust/noncore/route-policy/Cargo.toml'
+        require(inputs['route'] == str(route) and route.resolve(strict=True) == route)
+        fixed[route] = stamp(route)
+        suite = scope / 'operation/maintenance/suite' / (pins['suite_pin'] + '-tests.json')
+        fixed[suite] = stamp(suite)
+        guard()
+        from .sdk_self_check import pinned_report
+        report, recheck = pinned_report(suite, pins['suite_pin'], guard)
+        route = selected_route(report, pins['suite_pin'], route)
+        recheck()
 
         def reopen():
             guard()
@@ -60,7 +82,7 @@ def observe(scope, controls, lock, folder, plan, plan_pin, review_pin):
 
         reopen()
         args = argparse.Namespace(operation=scope / 'operation', controls=controls, lock=lock, plan=plan,
-                                  plan_pin=plan_pin, observer=folder / 'observer', output=output, route=None, **pins)
+                                  plan_pin=plan_pin, observer=folder / 'observer', output=output, route=route, **pins)
         cmd = [sys.executable, '-IB', '-m', 'ozagia.integrations.ozma.capture_check', '--plan', plan,
                '--pin', plan_pin, '--source', output, '--output', comparison, '--controls', controls, '--lock', lock]
 
