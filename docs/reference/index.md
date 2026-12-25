@@ -4,7 +4,7 @@
 
 Generated from the code by `scripts/docs/generate_docs.py`: the command inventory from `[project.scripts]`, the command pages from each module's argparse tree, the MCP pages from the server's tool lists, and the configuration page from the settings registry. Regenerate after changing any of them.
 
-## Commands (43)
+## Commands (60)
 
 | command | what it does | reference |
 |---|---|---|
@@ -27,6 +27,23 @@ Generated from the code by `scripts/docs/generate_docs.py`: the command inventor
 | `ozagia-ocelot-code` | optional Ocelot structural clustering for code findings; Ocelot is never installed or downloaded | [cli/ozagia-ocelot-code.md](cli/ozagia-ocelot-code.md) |
 | `ozagia-hooks` | opt-in Git hooks for the worktree commit/push policy | [cli/ozagia-hooks.md](cli/ozagia-hooks.md) |
 | `ozagia-console` | serve a loopback-first Ozagia project console | [cli/ozagia-console.md](cli/ozagia-console.md) |
+| `ozagia-workspace` | Explore Ozagia through the experimental local native intent workspace. | [cli/ozagia-workspace.md](cli/ozagia-workspace.md) |
+| `ozagia-span` | Inspect one trusted, locally exported OzmaSpan occurrence without network access. | [cli/ozagia-span.md](cli/ozagia-span.md) |
+| `ozagia-why` | Explain an authorized performance capture, or sample local host pressure explicitly. | [cli/ozagia-why.md](cli/ozagia-why.md) |
+| `ozagia-hardware` | Read two local Linux interface counters, with explicit graph identity and no exporter. | [cli/ozagia-hardware.md](cli/ozagia-hardware.md) |
+| `ozagia-storage` | Sample one Linux block device through sysfs, without issuing device I/O. | [cli/ozagia-storage.md](cli/ozagia-storage.md) |
+| `ozagia-pcie` | Describe one Linux PCIe path from negotiated sysfs values, without measuring traffic. | [cli/ozagia-pcie.md](cli/ozagia-pcie.md) |
+| `ozagia-gpu` | Observe one explicitly selected local NVIDIA GPU once, without generating load. | [cli/ozagia-gpu.md](cli/ozagia-gpu.md) |
+| `ozagia-host-sensors` | Explicit local aggregate CPU occupancy and available memory; no process data. | [cli/ozagia-host-sensors.md](cli/ozagia-host-sensors.md) |
+| `ozagia-notify` | Opt-in local notification delivery, independent of the native UI. | [cli/ozagia-notify.md](cli/ozagia-notify.md) |
+| `ozagia-local-read` | One reviewed fixed or operator-entered question against a local Ollama model. | [cli/ozagia-local-read.md](cli/ozagia-local-read.md) |
+| `ozagia-chat` | Review each turn of a private conversation with a trusted local Ollama service. | [cli/ozagia-chat.md](cli/ozagia-chat.md) |
+| `ozagia-local-models` | Review one local Ollama load or unload from the current inventory. | [cli/ozagia-local-models.md](cli/ozagia-local-models.md) |
+| `ozagia-inference` | Inspect inventory, review local chat and manage one explicitly named deployment. | [cli/ozagia-inference.md](cli/ozagia-inference.md) |
+| `ozagia-worker-feed` | Stream one registered project's scoped Studio snapshots to local Linux readers. | [cli/ozagia-worker-feed.md](cli/ozagia-worker-feed.md) |
+| `ozagia-managed-workspace` | Launch the signed workspace using the machine's runtime policy. | [cli/ozagia-managed-workspace.md](cli/ozagia-managed-workspace.md) |
+| `ozagia-verified-workspace` | Launch the workspace with mandatory signed runtime verification. | [cli/ozagia-verified-workspace.md](cli/ozagia-verified-workspace.md) |
+| `ozagia-build-native` | Build the optional Linux display host from the wheel sources and a trusted SDK checkout. | [cli/ozagia-build-native.md](cli/ozagia-build-native.md) |
 | `ozagia-security` | advisory, offline security and antipattern scan | [cli/ozagia-security.md](cli/ozagia-security.md) |
 | `ozagia-secrets` | secret references, provider status and redacted checks | [cli/ozagia-secrets.md](cli/ozagia-secrets.md) |
 | `ozagia-library-hints` | advisory library-first hints for a diff or changed list | [cli/ozagia-library-hints.md](cli/ozagia-library-hints.md) |

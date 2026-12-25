@@ -205,9 +205,15 @@ def test_observation_joins_goal_criterion_test_run_and_environment(project):
 
     raw = ES.journal_path(project).read_text(encoding="utf-8")
     assert CANARY not in raw
-    assert "title" not in raw
-    assert "why" not in raw
-    assert "message" not in raw
+    # The required executable path can itself contain words such as "why".
+    # Inspect keys at every depth, including duplicate and escaped members.
+    def check_members(pairs):
+        for key, _ in pairs:
+            assert key not in {"title", "why", "message"}
+        return dict(pairs)
+
+    for line in raw.splitlines():
+        json.loads(line, object_pairs_hook=check_members)
     assert "failed with" not in raw
 
 

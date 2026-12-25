@@ -22,6 +22,7 @@ classifiers = [
 dependencies = ["lxml>=5.3", "tree-sitter>=0.25", "tree-sitter-rust>=0.24", "defusedxml>=0.7.1", "cryptography>=43", "wasmtime>=30,<52"]
 
 [project.optional-dependencies]
+ozmaspan = ["opentelemetry-sdk>=1.46.2,<2", "opentelemetry-exporter-otlp-proto-common>=1.46.2,<2"]
 treesitter = [
     "tree-sitter>=0.25",
     "tree-sitter-python>=0.25",
@@ -99,6 +100,13 @@ ozagia-ocelot-code = "ozagia.ocelot_code_cli:main"
 ozagia-hooks = "ozagia.hooks_cli:main"
 ozagia-console = "ozagia.console:main"
 ozagia-workspace = "ozagia.native_workspace:main"
+ozagia-span = "ozagia.native_ozmaspan:main"
+ozagia-why = "ozagia.native_why:main"
+ozagia-hardware = "ozagia.native_hardware:main"
+ozagia-storage = "ozagia.native_storage:main"
+ozagia-pcie = "ozagia.native_pcie:main"
+ozagia-gpu = "ozagia.native_gpu:main"
+ozagia-host-sensors = "ozagia.native_host_sensors:main"
 ozagia-notify = "ozagia.native_notify:main"
 ozagia-local-read = "ozagia.native_local_read:main"
 ozagia-chat = "ozagia.native_chat:main"

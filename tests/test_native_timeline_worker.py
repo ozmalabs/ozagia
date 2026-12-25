@@ -243,8 +243,17 @@ def test_poll_if_inotify_unavailable(workspace, monkeypatch):
     monkeypatch.setattr(native_timeline_worker, '_Subscription', unavailable)
     worker = watch(workspace)
     assert worker.subscription is None
-    Path('feed').write_text(snapshot(4))
+    Path('replacement').write_text(snapshot(4))
+    Path('replacement').replace('feed')  # distinct inode even with identical timestamps
     assert 'through r4' in check(workspace, worker)['title']
+
+    controller = workspace.controllers['code'].controller
+    load = controller.load_activity
+    monkeypatch.setattr(controller, 'load_activity', lambda *, polling: None if polling else load())
+    Path('feed').write_text(snapshot(5))
+    assert check(workspace, worker) is None
+    worker.poll_recheck = 0
+    assert 'through r5' in check(workspace, worker)['title']
 
 
 def test_periodic_recovery_after_missed_notification(workspace, subscribed):

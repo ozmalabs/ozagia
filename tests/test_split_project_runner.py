@@ -742,6 +742,11 @@ esac
     runner = SplitProjectRunner(
         store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
     try:
+        # Separate the parallel producer phase from the dependent edit and
+        # milestone. Each has the same bounded drive; the worker barrier above
+        # still requires both independent edits to execute concurrently.
+        drive(runner, lambda: {first, independent} <= {
+            row['work_id'] for row in store.inspect(intent)['work'] if row['state'] == 'completed'})
         drive(runner, lambda: all(
             row['state'] == 'completed' for row in store.inspect(intent)['work']))
         assert {key for key, _model in native_calls} == {first, dependent, independent}
@@ -969,6 +974,7 @@ def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
     jobs = Jobs()
     paths = {}
     observed = {}
+    dependent_written = threading.Event()
 
     def execute(row, _config, _paused, checkout):
         paths[row['work_id']] = checkout
@@ -978,6 +984,8 @@ def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
             assert work[first]['state'] == 'completed'
             assert (checkout / source.name).read_text() == 'Update first\n'
         (checkout / source.name).write_text(row['title'] + '\n')
+        if row['work_id'] == dependent:
+            dependent_written.set()
 
     runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
     try:
@@ -987,7 +995,7 @@ def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
         assert (paths[first] / source.name).read_text() == 'Update first\n'
 
         jobs.finish(first_attempt)
-        drive(runner, lambda: dependent in paths)
+        drive(runner, dependent_written.is_set)
         assert observed[dependent] == 'Update first\n'
         assert (paths[dependent] / source.name).read_text() == 'Update second\n'
         attempts = store.inspect(intent)['attempts']
