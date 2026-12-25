@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from select import select
 from threading import Event
-from time import monotonic
+from time import monotonic, sleep
 
 from . import studio_feed
 from .core.outcomes import OutcomeStore
@@ -147,6 +147,23 @@ def serve(owner, feed: Feed, *, interval=0.2, stop=None):
                 peer.close()
 
 
+class _SignalStop:
+    # A signal can interrupt Event.wait while it holds its non-reentrant lock.
+    # Keep the CLI handler lock-free and bound the delay even on long intervals.
+    requested = False
+
+    def is_set(self):
+        return self.requested
+
+    def wait(self, interval):
+        deadline = monotonic() + interval
+        while not self.requested:
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                break
+            sleep(min(remaining, 0.05))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', required=True, type=Path, help='trusted owner registry root')
@@ -154,10 +171,10 @@ def main(argv=None):
     parser.add_argument('--socket', required=True, type=Path, help='absolute unused path in a private directory')
     parser.add_argument('--interval', type=float, default=0.2, help='seconds between projections (0.1–10)')
     args = parser.parse_args(argv)
-    stop = Event()
+    stop = _SignalStop()
 
     def shutdown(*_):
-        stop.set()
+        stop.requested = True
 
     old = {sig: signal.signal(sig, shutdown) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
