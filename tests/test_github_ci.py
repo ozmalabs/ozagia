@@ -66,7 +66,7 @@ def test_failed_delivery_summary_binds_original_attempt(fault):
             failure(plan, result, run, page)
 
 
-@pytest.mark.parametrize('mode', ['held', 'pass', 'pause', 'changed', 'overlap', 'replaced'])
+@pytest.mark.parametrize('mode', ['held', 'pass', 'pause', 'changed', 'overlap', 'replaced', 'conflict', 'promote'])
 def test_ci_completion_routes_once(tmp_path, monkeypatch, mode):
     from ozagia.integrations.ozma import delivery_ci_event as event
     plan, run, page = captures()
@@ -128,6 +128,16 @@ def test_ci_completion_routes_once(tmp_path, monkeypatch, mode):
         if mode == 'changed':
             next(tmp_path.glob('held-*-jobs.json')).write_text('{}')
             with pytest.raises((ValueError, PermissionError, KeyError)):
+                event.consume(*args)
+        elif mode in ('conflict', 'promote'):
+            if mode == 'conflict':
+                (folder/'comparison/comparison.json').write_text('{}')
+            else:
+                saved = json.loads(receipt.read_bytes())
+                saved['comparison'].update(passed=True, ready_for_review=True)
+                receipt.write_text(json.dumps(saved))
+                before = receipt.stat().st_mtime_ns
+            with pytest.raises(PermissionError):
                 event.consume(*args)
         else:
             assert event.consume(*args) == held and held['status'] == 'held'

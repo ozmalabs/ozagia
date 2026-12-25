@@ -5,7 +5,7 @@ from ozagia.integrations.ozma import delivery_selection as selection
 
 
 @pytest.mark.parametrize('fault', ['none', 'pause', 'changed', 'overlap', 'interrupted', 'publication', 'held',
-                                  'proposal', 'invalid', 'lost', 'tampered'])
+                                  'proposal', 'invalid', 'lost', 'tampered', 'missing_result', 'conflict', 'partial'])
 def test_one_cycle_per_scope(tmp_path, monkeypatch, fault):
     journal, controls, incoming = [tmp_path / k for k in ('journal', 'controls', 'incoming')]
     for path in (journal, controls, incoming):
@@ -81,6 +81,22 @@ def test_one_cycle_per_scope(tmp_path, monkeypatch, fault):
             selection.select(*args)
     else:
         row = selection.select(*args)
+    if fault in ('missing_result', 'conflict', 'partial'):
+        scope = folder/'work/delivery'
+        cycle = {k:v for k,v in row.items() if k != 'admission'}
+        (folder/'result.json').unlink()
+        if fault != 'partial':
+            (scope/'cycle.json').write_text(json.dumps(cycle))
+        if fault == 'conflict':
+            (scope/'held.json').write_text('{}')
+        if fault == 'missing_result':
+            assert selection.select(*args) == row and calls == [False, True]
+            assert json.loads((folder/'result.json').read_bytes()) == row
+        else:
+            with pytest.raises(PermissionError):
+                selection.select(*args)
+            assert calls == [False] and not (folder/'result.json').exists()
+        return
     if fault == 'none':
         assert selection.select(*args) == row and calls == [False, True]
         return

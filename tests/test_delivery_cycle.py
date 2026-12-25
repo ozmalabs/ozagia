@@ -4,7 +4,7 @@ from hashlib import sha256
 from ozagia.integrations.ozma import delivery_cycle as cycle
 
 
-@pytest.mark.parametrize('fault', ['none', 'binding', 'changed', 'replaced', 'approval', 'missing'])
+@pytest.mark.parametrize('fault', ['none', 'binding', 'changed', 'replaced', 'approval', 'missing', 'held'])
 def test_completed_readback_is_bound_to_original_cycle(tmp_path, fault):
     for name in ('operation', 'sdk/.ozagia', 'paired', 'captures'):
         (tmp_path / name).mkdir(parents=True)
@@ -31,6 +31,8 @@ def test_completed_readback_is_bound_to_original_cycle(tmp_path, fault):
         replacement.replace(tmp_path / 'owner-start.json')
     if fault == 'missing':
         (tmp_path / 'captures').rmdir()
+    if fault == 'held':
+        (tmp_path / 'held.json').write_text('{}')
     if fault == 'none':
         assert cycle.completed(tmp_path, 'request', lambda: None) == summary
     else:

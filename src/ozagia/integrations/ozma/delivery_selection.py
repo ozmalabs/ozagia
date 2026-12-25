@@ -57,12 +57,21 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
     with sdk_events.owner(folder):
         guard()
         started, finished = folder / 'start.json', folder / 'result.json'
+        recovering = False
         if not fresh:
-            require(started.is_file() and finished.is_file())
+            require(started.is_file())
             admitted = parse(load(started))
             require(admitted['binding'] == binding and admitted['key'] == key)
-            saved = parse(load(finished))
-            require(saved['admission'] == digest(admitted) and saved['status'] == 'review_required')
+            if os.path.lexists(finished):
+                saved = parse(load(finished))
+                require(saved['admission'] == digest(admitted) and saved['status'] == 'review_required')
+            else:
+                # A cycle is committed only after restart and ownership return.
+                # Never resume a worker from an incomplete or held reservation.
+                receipt = reservation / 'delivery/cycle.json'
+                require(receipt.is_file() and receipt.resolve(strict=True) == receipt
+                        and not os.path.lexists(receipt.parent / 'held.json'))
+                recovering = True
         else:
             reservation.mkdir(mode=0o700)
             publication = portfolio_event.await_publication(controls, reservation, runtime, expected_revision=sdk)
@@ -94,7 +103,10 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
             require(parse(load(scope / 'publication.json')) == admitted['publication']
                     and all(intake[k] == v for k, v in admitted['intake'].items()))
         row = dict(result, admission=digest(admitted))
-        if fresh:
+        if recovering:
+            require(result['status'] == 'review_required' and parse(load(receipt)) == result
+                    and not os.path.lexists(receipt.parent / 'held.json'))
+        if fresh or recovering:
             retain(folder, finished.name, json.dumps(row, sort_keys=True).encode(), guard)
         require(parse(load(finished)) == row)
         if proposal_branch is not None and result['status'] == 'review_required':

@@ -107,8 +107,10 @@ The snapshot version check is skipped on both non-tag builds.
 The selector records the ranked task and watcher publication in `start.json`
 before checkout. The SDK and source revisions determine the journal key.
 Repeat the original arguments, including the branch, to compare the completed
-cycle and `submission.json`. A lost proposal can be reconstructed from a
-completed result. Preserve incomplete reservations for inspection. Changing
+cycle and `submission.json`. If the selector stopped after writing `cycle.json`,
+it verifies the completed cycle in replay-only mode before retaining the missing
+result. A lost proposal can be reconstructed from a completed result. A held
+receipt prevents recovery. Preserve incomplete reservations for inspection. Changing
 the journal to bypass a held admission can duplicate work.
 
 For a completed supervised run, `delivery_ci_event` accepts the same flags

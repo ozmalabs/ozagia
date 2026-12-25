@@ -96,6 +96,7 @@ def execute(cmd, initial):
 
 def completed(scope, binding, guard):
     guard()
+    require(not os.path.lexists(scope / 'held.json'))
     summary = parse(load(scope / 'cycle.json'))
     require(summary['binding'] == binding and summary['status'] == 'review_required')
     require(summary['publication_authorized'] is summary['dispatch_authorized'] is summary['live_handover'] is False
@@ -111,6 +112,7 @@ def completed(scope, binding, guard):
             and all(summary[k] == packet[k] for k in ('head', 'base', 'source', 'sdk', 'tests')))
     files = snapshot(scope)
     require(summary['files'] == len(files) and summary['inventory'] == digest(files))
+    require(not os.path.lexists(scope / 'held.json'))
     guard()
     return summary
 
