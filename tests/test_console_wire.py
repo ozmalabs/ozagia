@@ -47,6 +47,7 @@ def test_console_contract_on_pinned_sdk(request,tmp_path):
     controls = Path(os.environ['OZAGIA_CONSOLE_WIRE_CONTROLS']).absolute() if external else tmp_path
     server = make_server(service)
     sessions = []
+    calls = []
 
     def guard():
         assert controls.resolve(strict=True)==controls
@@ -66,6 +67,7 @@ def test_console_contract_on_pinned_sdk(request,tmp_path):
         status, meta, raw = call_api(server,request['method'],token_path(server,request['url']),
                                      headers=headers,raw=request.get('body'))
         assert status == (201 if request['method']=='POST' else 200)
+        calls.append([name,status])
         if name=='submit':
             session = json.loads(raw)['session']
             sessions.append(session)
@@ -95,6 +97,9 @@ def test_console_contract_on_pinned_sdk(request,tmp_path):
             frames = exchange('events',wire.route('events',stream,session))
             assert [name for name,_ in frames]==['snapshot','end'] and frames[0][1]['session']==session
         assert len(sessions)==2 and sessions[0]==sessions[1] and service.turns.count()==1
+        if external:
+            request.node.user_properties.append(('sdk_console',json.dumps(dict(result,calls=calls,
+                submissions=len(sessions),turns=service.turns.count(),console_instances=2),sort_keys=True)))
     finally:
         server.shutdown()
         server.server_close()

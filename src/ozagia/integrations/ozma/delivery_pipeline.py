@@ -10,7 +10,7 @@ from . import delivery_chain, delivery_launch, delivery_selection, sdk_events
 from .local_authority import require
 
 
-def pipeline(*, ci_template, ci_pin, notice, hosted, **inputs):
+def pipeline(*, ci_template, ci_pin, notice, hosted, wire_output=None, **inputs):
     template, journal, private = (inputs[n] for n in ('template','journal','output'))
     proposed = inputs['incoming']/'proposed.json'
     fixed = {p:stamp(p) for p in (ci_template,template,proposed)}
@@ -22,6 +22,8 @@ def pipeline(*, ci_template, ci_pin, notice, hosted, **inputs):
     key = delivery_selection.identity(sdk,inputs['revision'])
     folder = journal/key
     roots = (journal,private,hosted)
+    if wire_output is not None:
+        roots += (wire_output,)
     dirs = {d:d.lstat() for d in (*roots,controls,controls.parent,notice.parent,ci_template.parent)}
     for index,root in enumerate(roots):
         for d in (*roots[index+1:],controls,inputs['incoming'],inputs['objects'],ci_template.parent,notice.parent):
@@ -56,6 +58,14 @@ def pipeline(*, ci_template, ci_pin, notice, hosted, **inputs):
                 and launched['approval'] is launched['acceptance'] is None
                 and launched['dispatch_authorized'] is launched['publication_authorized'] is False)
         guard()
+        if wire_output is not None:
+            from .delivery_wire import compare
+            wire = compare(folder,private,wire_output,controls,lock,launched['submission'])
+            fixed.update({wire_output/n:stamp(wire_output/n) for n in ('wire.start','wire.json','wire.complete')})
+            guard()
+            require(wire['submission']==launched['submission'] and wire['source']==launched['source']
+                    and wire['sdk']==launched['sdk'] and wire['status']=='passed')
+            print(json.dumps(wire,sort_keys=True),flush=True)
         print(json.dumps(launched,sort_keys=True),flush=True)
         result = delivery_chain.chain(folder,private,notice,ci_template,hosted,controls,lock,launched['submission'],ci_pin)
         guard()
@@ -63,11 +73,15 @@ def pipeline(*, ci_template, ci_pin, notice, hosted, **inputs):
                 and result['submission']==launched['submission'] and result['review']==launched['review']
                 and result['private']==launched['comparison'] and result['dispatch_authorized'] is False
                 and result['approval'] is result['acceptance'] is None)
+        if wire_output is not None:
+            require(result['sdk']==wire['sdk'] and result['records']==launched['records'])
+            return dict(result,console_comparison=wire['receipt'])
         return result
 
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--wire-output',type=lambda x:Path(x).absolute())
     for name in ('template','objects','incoming','journal','output','ci-template','notice','hosted'):
         parser.add_argument('--'+name,required=True,type=lambda p:Path(p).absolute())
     for name in ('pin','runtime','revision','base','proposal-branch','ci-pin'):
