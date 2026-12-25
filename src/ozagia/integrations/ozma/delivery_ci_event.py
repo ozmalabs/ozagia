@@ -11,6 +11,18 @@ from .local_authority import require
 from .portfolio_handoff import retain
 from .sdk_events import owner
 from .sdk_premerge import capacity_slot
+from .capture_check import wait_capture
+
+
+def completion(plan, event):
+    """A local workflow_run notice can wake a reader but cannot provide its evidence."""
+    require(event['action'] == 'completed' and event['repository']['full_name'] == plan['repository'] == supervised_ci.REPO)
+    run = event['workflow_run']
+    require(run['status'] == 'completed' and run['event'] == plan['event'] == 'pull_request'
+            and run['head_sha'] == plan['revision'] and run['head_branch'] == plan['branch']
+            and run['head_repository']['full_name'] == plan['repository'])
+    for field, name in [('id', 'run_id'), ('run_attempt', 'attempt'), ('workflow_id', 'workflow_id')]:
+        require(type(run[field]) is int and run[field] == plan[name])
 
 
 def failure(plan, result, run, page):
@@ -28,7 +40,7 @@ def failure(plan, result, run, page):
                 approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
 
 
-def consume(scope, controls, lock, folder, plan, plan_pin, review_pin):
+def consume(scope, controls, lock, folder, plan, plan_pin, review_pin, *, await_completion=False):
     dirs = {d: d.lstat() for d in (scope, scope.parent, scope / 'operation', controls, controls.parent,
             folder, folder.parent, folder / 'output', folder / 'comparison', plan.parent)}
     fixed = {p: stamp(p) for p in (plan, scope / 'first.json')}
@@ -48,6 +60,13 @@ def consume(scope, controls, lock, folder, plan, plan_pin, review_pin):
     packet = first['review_packet']
     delivery_observer.bind(packet, metadata, review_pin)
     path = folder / 'ci-hold.json'
+    if await_completion and not any(os.path.lexists(p) for p in (path, folder / 'comparison/comparison.json')):
+        hint = folder / 'workflow-run.json'
+        wait_capture(hint, dirs, guard, 3600)
+        fixed[hint] = stamp(hint)
+        guard()
+        completion(metadata, parse(load(hint)))
+        guard()
     with owner(folder), capacity_slot(lock, folder, controls, True):
         guard()
         if os.path.lexists(path):
@@ -86,6 +105,7 @@ def consume(scope, controls, lock, folder, plan, plan_pin, review_pin):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--await-completion', action='store_true', help='wait for a local workflow-run.json hint')
     for name in ('scope', 'controls', 'lock', 'folder', 'plan'):
         parser.add_argument('--' + name, required=True, type=lambda value: Path(value).absolute())
     for name in ('plan-pin', 'review-pin'):

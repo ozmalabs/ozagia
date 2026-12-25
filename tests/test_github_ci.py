@@ -5,6 +5,29 @@ import pytest
 from ozagia.integrations.github_ci import _digest, main, reconcile
 
 
+@pytest.mark.parametrize('fault', ['none', 'action', 'id', 'head_sha', 'head_branch', 'run_attempt', 'event',
+                                   'workflow_id', 'repository', 'head_repository', 'status'])
+def test_completion_is_only_a_scoped_wakeup(fault):
+    from ozagia.integrations.ozma.delivery_ci_event import completion
+    repo = dict(full_name='ozmalabs/ozagia')
+    plan = dict(repository=repo['full_name'], event='pull_request', revision='a'*40, branch='dev/work',
+                run_id=78, attempt=1, workflow_id=456)
+    run = dict(id=78, run_attempt=1, event='pull_request', head_repository=repo, workflow_id=456,
+               status='completed', head_sha='a'*40, head_branch='dev/work', conclusion='failure')
+    event = dict(action='completed', repository=repo, workflow_run=run)
+    if fault == 'none':
+        assert completion(plan, event) is None
+        return
+    if fault in ('repository', 'head_repository'):
+        (event if fault == 'repository' else run)[fault] = dict(full_name='other/repo')
+    elif fault == 'action':
+        event[fault] = 'requested'
+    else:
+        run[fault] = True if fault == 'run_attempt' else 'different'
+    with pytest.raises(PermissionError):
+        completion(plan, event)
+
+
 def captures():
     repo = 'org/project'
     sha = '2' * 40
