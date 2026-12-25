@@ -6,6 +6,21 @@ import pytest
 from ozagia.integrations.ozma import console_wire as wire
 
 
+@pytest.mark.parametrize('payload',[b'{}\n',b'{}',b'{}\n{}\n',b'x'*4096+b'\n'])
+def test_bounded_frame(payload):
+    import time
+    r,w = os.pipe()
+    with os.fdopen(r,'rb') as reader, os.fdopen(w,'wb') as writer:
+        deadline = time.monotonic()+1
+        wire.transfer(writer,deadline,data=payload)
+        writer.close()
+        if payload==b'{}\n':
+            assert wire.transfer(reader,deadline)==payload
+        else:
+            with pytest.raises(PermissionError):
+                wire.transfer(reader,deadline)
+
+
 @pytest.mark.parametrize('fault',['none','method','url','session','extra','body','unknown'])
 def test_wire_transport_restricts_the_one_cancel(fault):
     session = 'a'*32

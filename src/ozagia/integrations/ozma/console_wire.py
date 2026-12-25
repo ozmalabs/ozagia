@@ -25,7 +25,12 @@ const ajv=new Ajv2020({strict:false});
 const api=webService(load('ozagia-console-web-draft-1'),load('ozagia-console-draft-1'),(s,x)=>ajv.validate(s,x));
 async function request(url,method,body){console.log(JSON.stringify({url,method,body}));return JSON.parse((await input.next()).value)}
 globalThis.fetch=async(url,init)=>{const r=await request(url,init.method,init.body);return new Response(r.body,{status:r.status,headers:{'content-type':r.type}})};
-const options={signal:new AbortController().signal,approvePost:async()=>({localOperator:true})};
+const options={signal:new AbortController().signal,approvePost:async(name,args)=>{
+  assert.ok(name==='submit'||name==='cancel');
+  if(name==='submit')assert.deepEqual(args,body);
+  else assert.deepEqual(args,{session:start.session});
+  return {localOperator:true};
+}};
 const initial=await api.call('runs',{},options);assert.equal(initial.available,true);assert.equal(initial.runs.length,0);
 const body={request:'Measure local console compatibility',idempotency_key:'wire-check-78'};
 const start=await api.call('submit',body,options);assert.equal(start.replayed,false);
@@ -33,7 +38,13 @@ const replay=await api.call('submit',body,options);assert.equal(replay.replayed,
 const scope={id:start.session};const view=await api.call('run',scope,options);assert.equal(view.state,'running');
 const stream=api.stream('events',scope);const cancelled=await api.call('cancel',{session:start.session},options);assert.equal(cancelled.cancelled,true);
 const frames=await request(stream.url,'GET');assert.equal(frames[0][0],'snapshot');assert.equal(frames.at(-1)[0],'end');
-for(const [event,data] of frames){if(event==='snapshot')assert.throws(()=>stream.accept(event,JSON.stringify({...data,session:'f'.repeat(32)})));stream.accept(event,JSON.stringify(data));}
+for(const [event,data] of frames){
+  if(event==='snapshot'){
+    const other=data.session==='f'.repeat(32)?'e'.repeat(32):'f'.repeat(32);
+    assert.throws(()=>stream.accept(event,JSON.stringify({...data,session:other})));
+  }
+  stream.accept(event,JSON.stringify(data));
+}
 assert.throws(()=>stream.accept('end','{}'),/ended/);console.log(JSON.stringify({done:true,frames:frames.length}));process.exit(0);
 '''
 
@@ -51,6 +62,33 @@ def route(name, row, session):
         expected.update(method='POST',body=json.dumps(body,separators=(',',':')))
     require(row==expected)
     return expected
+
+
+def transfer(pipe, deadline, *, data=None):
+    """Keep partial pipe reads and writes inside the same deadline."""
+    reading = data is None
+    fd = pipe.fileno()
+    os.set_blocking(fd,False)
+    buf = bytearray() if reading else memoryview(data)
+    while True:
+        remaining = deadline-time.monotonic()
+        require(remaining>0)
+        ready = select.select([fd] if reading else [],[] if reading else [fd],[],remaining)
+        require(ready[0] or ready[1])
+        if reading:
+            chunk = os.read(fd,4097-len(buf))
+            require(chunk)
+            buf.extend(chunk)
+            require(len(buf)<=4096)
+            if b'\n' in buf:
+                require(buf.endswith(b'\n') and buf.count(b'\n')==1)
+                return bytes(buf)
+        else:
+            written = os.write(fd,buf)
+            require(written>0)
+            buf = buf[written:]
+            if not buf:
+                return
 
 
 def compare(sdk, scratch, exchange, guard):
@@ -83,9 +121,7 @@ def compare(sdk, scratch, exchange, guard):
                 deadline = time.monotonic()+45
                 for name in ('runs','submit','submit','run','cancel','events','done'):
                     guard()
-                    require(select.select([node.stdout],[],[],max(0,deadline-time.monotonic()))[0])
-                    raw = node.stdout.readline(4097)
-                    require(len(raw)<=4096 and raw.endswith(b'\n'))
+                    raw = transfer(node.stdout,deadline)
                     row = parse(raw)
                     if name=='done':
                         require(row==dict(done=True,frames=2))
@@ -100,7 +136,7 @@ def compare(sdk, scratch, exchange, guard):
                     data = json.dumps(response,allow_nan=False).encode()+b'\n'
                     require(len(data)<=262144)
                     guard()
-                    require(node.stdin.write(data)==len(data))
+                    transfer(node.stdin,deadline,data=data)
                 require(node.wait(timeout=10)==0)
                 guard()
             finally:
