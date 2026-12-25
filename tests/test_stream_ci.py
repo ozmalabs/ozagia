@@ -2,6 +2,30 @@ import pytest
 from ozagia.integrations.ozma import stream_ci as ci
 
 
+@pytest.mark.parametrize('fault', ['none', 'base', 'task', 'duplicate', 'wrong_profile', 'no_snapshot'])
+def test_query_requires_all_distinct_predecessors(fault):
+    from ozagia.integrations.ozma.interaction_delivery import successor
+    prior = None
+    for i, task in enumerate(('C2', 'web-subject', 'decoded-snapshot', 'stream-subject')):
+        prior = dict(task=task, status='matched', vacant=True, merged=ci.MERGED, history='history',
+                     main=dict(runs=[i]), branch=dict(runs=[10+i]), predecessor=prior)
+    result = dict(task='stream-query', status='matched', vacant=True, base=ci.MERGED, merged=ci.QUERY_MERGED,
+                  head=ci.QUERY_HEAD, branch=dict(revision=ci.QUERY_HEAD, runs=[21]),
+                  main=dict(revision=ci.QUERY_MERGED, verified=True, runs=[22]),
+                  approval=None, acceptance=None, live_handover=False, dispatch_authorized=False)
+    if fault == 'none':
+        assert successor(prior, result, web=True, snapshot=True, stream=True, query=True)['predecessor'] == prior
+        return
+    if fault == 'base':
+        result['base'] = ci.BASE
+    if fault == 'task':
+        prior['task'] = 'decoded-snapshot'
+    if fault == 'duplicate':
+        result['main']['runs'] = [10]
+    with pytest.raises(PermissionError):
+        successor(prior, result, web=True, snapshot=fault != 'no_snapshot', stream=True, query=fault != 'wrong_profile')
+
+
 @pytest.mark.parametrize('fault', ['none', 'workflow', 'run', 'job', 'skip', 'extra', 'wrong', 'missing', 'failed'])
 @pytest.mark.parametrize('main', [True, False])
 def test_stream_ci_exact_workflows_and_tag_skip(monkeypatch, main, fault):

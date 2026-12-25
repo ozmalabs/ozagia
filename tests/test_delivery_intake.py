@@ -13,6 +13,7 @@ def test_confirm_once(tmp_path, monkeypatch, fault, snapshot):
     args = SimpleNamespace(lock=tmp_path / 'capacity', branch_pin='branch', plan_pin='plan', evidence_pin='candidate')
     args.snapshot_reader = snapshot
     args.stream_reader = False
+    args.query_reader = False
     args.lock.touch()
     for field in ('captures', 'candidate', 'sdk', 'controls'):
         path = tmp_path / field
