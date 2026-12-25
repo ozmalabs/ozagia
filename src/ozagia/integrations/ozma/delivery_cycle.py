@@ -26,6 +26,9 @@ def arguments(template, scope, source, revision, base):
     if 'stream_query' in template:
         require('stream_subject' in template)
         groups += ('stream_query',)
+    if 'json_response' in template:
+        require('stream_query' in template)
+        groups += ('json_response',)
     require(template['private_merge'] == 'True' and all(Path(template[k]).is_absolute() for k in paths))
     require(all(re.fullmatch('[a-f0-9]{40}', v) for v in (revision, base)))
     values = {k: template[k] for k in (*paths, 'history_pin', 'evidence_pin')}
@@ -94,6 +97,8 @@ def execute(cmd, initial):
                 except ProcessLookupError:
                     proc.wait(timeout=15)
             raise
+        if proc.returncode not in (0, 2) or not data.strip():
+            raise RuntimeError(f'delivery child {proc.pid} exited {proc.returncode} without a usable result; inspect reservation')
         return proc.pid, proc.returncode, data
 
 
@@ -161,7 +166,7 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
         require(not original(source, '--no-optional-locks', 'status', '--porcelain'))
         require(original(source, 'merge-base', base, revision).decode().strip() == base)
         proposed = parse(load(incoming / 'proposed.json'))
-        require(digest(proposed['plan']) == (request.get('stream_query') or request.get('stream_subject') or request['decoded_snapshot'])[4])
+        require(digest(proposed['plan']) == (request.get('json_response') or request.get('stream_query') or request.get('stream_subject') or request['decoded_snapshot'])[4])
         sdk = proposed['plan']['revision']
         require(sdk_os.provider_archive(objects, sdk) == sdk_os.CURSOR_ARCHIVE)
         guard()

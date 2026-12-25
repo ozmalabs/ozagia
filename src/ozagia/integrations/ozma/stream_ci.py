@@ -15,6 +15,11 @@ QUERY_BRANCH = 'dev/stream-query-snapshot'
 QUERY_HEAD = '27afd12d8d182251428e4af2f9004c331b6e9124'
 QUERY_TREE = '0d486fe189ae7e79414e67027459f6474716dea3'
 QUERY_MERGED = '2b97c3575f8ebf10377fc5006d989c2f6bc345b7'
+JSON_BRANCH = 'dev/json-response-media-type'
+JSON_HEAD = 'dd987b12ccf5ff533f0fadfb3934cd366a1636ee'
+JSON_TREE = '7d25cdd3ceed61010704d3659080c8427d770666'
+JSON_MERGED = 'e7dc8c0c83f744c512c823c8f3a519941e3bdbb2'
+PUBLISHED = {76: MERGED, 77: QUERY_MERGED, 78: JSON_MERGED}
 PROTO = 'Protocol compatibility'
 TYPESCRIPT = 'TypeScript SDK'
 CONTROLLER = 'Controller HTTP snapshot'
@@ -27,11 +32,12 @@ JOBS = {
 
 def inventory(rows, revision, branch):
     require(re.fullmatch('[a-f0-9]{40}', revision) and type(rows) is list and len(rows) == 3)
-    if branch in (BRANCH, QUERY_BRANCH):
-        require(revision == (HEAD if branch == BRANCH else QUERY_HEAD))
+    heads = {BRANCH: HEAD, QUERY_BRANCH: QUERY_HEAD, JSON_BRANCH: JSON_HEAD}
+    if branch in heads:
+        require(revision == heads[branch])
         pending = {('push', PROTO), ('pull_request', PROTO), ('pull_request', TYPESCRIPT)}
     else:
-        require(branch == 'main' and revision in (MERGED, QUERY_MERGED))
+        require(branch == 'main' and revision in PUBLISHED.values())
         pending = {('push', name) for name in JOBS}
     runs, jobs = set(), set()
     steps = skipped = 0
@@ -75,10 +81,13 @@ def inspect(rows, revision, plan, pin):
                 approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
 
 
-def validate(proofs, pr, merged, *, query=False):
+def validate(proofs, pr, merged, *, query=False, response=False):
     from .sdk_premerge import reviewed_paths
     writer, review, final = (r['value'] for r in proofs)
+    require(not response or query)
     number, branch, base, head, tree, expected, passed, oracle = (
+        (78, JSON_BRANCH, QUERY_MERGED, JSON_HEAD, JSON_TREE, JSON_MERGED, 9,
+         'b4ec3b45e05628206528781bddd25dc11c8d3f9abee46b356919e903b2a87f4a') if response else
         (77, QUERY_BRANCH, MERGED, QUERY_HEAD, QUERY_TREE, QUERY_MERGED, 8,
          '82b6144f44c1e12304e8f7c29a4c486ce0e181906dd33f13b5f8c2f88d7abb66') if query else
         (76, BRANCH, BASE, HEAD, TREE, MERGED, 7,
@@ -91,6 +100,6 @@ def validate(proofs, pr, merged, *, query=False):
             and review['baseline_passed'] == passed - 1 and review['baseline_failed'] == 1
             and review['cases'] == 12 and review['rejected'] == 6
             and review['oracle'] == oracle)
-    paths = reviewed_paths(base, head, tree, 'stream-query' if query else 'stream-subject')
+    paths = reviewed_paths(base, head, tree, 'json-response' if response else 'stream-query' if query else 'stream-subject')
     require(sorted(writer['files']) == paths.decode().split('\0')[:-1])
     return paths

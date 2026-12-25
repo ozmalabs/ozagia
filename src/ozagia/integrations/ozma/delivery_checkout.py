@@ -16,9 +16,10 @@ from .sdk_events import owner
 from .sdk_premerge import capacity_slot
 
 
-def references(history, proposals, *, snapshot=False, stream=False, query=False):
+def references(history, proposals, *, snapshot=False, stream=False, query=False, response=False):
+    require(not response or query and stream and snapshot)
     rows = history['rows'] + [p['pr'] for p in proposals]
-    require([r['number'] for r in rows] == list(range(60, 78 if query else 77 if stream else 76 if snapshot else 75)))
+    require([r['number'] for r in rows] == list(range(60, 79 if response else 78 if query else 77 if stream else 76 if snapshot else 75)))
     refs = {}
     for row in rows:
         head = row['headRefOid']
@@ -68,27 +69,32 @@ def verify_repair(scope, result):
                 ledger=transfer['ledger'], vacant=True, transitions=6, effects=3, approval=None, acceptance=None)
 
 
+def proposal_pairs(args, incoming):
+    """Only the latest capture is copied from incoming into the new scope."""
+    groups = (args.interaction, args.web_subject, args.decoded_snapshot, args.stream_subject,
+              args.stream_query, args.json_response)
+    active = [group for group in groups if group]
+    require(len(active) >= 2 and tuple(active) == groups[:len(active)])
+    pairs = [(Path(args.extend_history[2]), args.extend_history[3])]
+    for i, group in enumerate(active):
+        directory = incoming if i == len(active)-1 else Path(group[1])
+        pairs.append((directory/'proposed.json', group[4]))
+    paths, pins = zip(*pairs)
+    require(len(set(paths)) == len(set(pins)) == len(pairs))
+    return paths, pins
+
 def initialize(args, objects, incoming):
     scope = args.folder.parent
     require(args.web_subject and args.interaction and args.private_merge and args.extend_history)
     require(not args.stream_subject or args.decoded_snapshot)
     require(not args.stream_query or args.stream_subject)
-    latest = args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
+    require(not args.json_response or args.stream_query)
+    latest = args.json_response or args.stream_query or args.stream_subject or args.decoded_snapshot or args.web_subject
     require(args.folder == scope / 'operation' and args.sdk == scope / 'sdk'
             and Path(latest[1]) == scope / 'captures' and args.history == scope / 'paired/history.json')
-    manifest, pin, proposed, review_pin, _ = args.extend_history
+    manifest, pin, *_ = args.extend_history
     tip = sdk_tip.tracking(args.controls)
-    paths = (Path(proposed), Path(args.interaction[1]) / 'proposed.json', incoming / 'proposed.json')
-    pins = (review_pin, args.interaction[4], args.web_subject[4])
-    if args.decoded_snapshot:
-        paths = (*paths[:-1], Path(args.web_subject[1]) / 'proposed.json', paths[-1])
-        pins += (args.decoded_snapshot[4],)
-    if args.stream_subject:
-        paths = (*paths[:-1], Path(args.decoded_snapshot[1]) / 'proposed.json', paths[-1])
-        pins += (args.stream_subject[4],)
-    if args.stream_query:
-        paths = (*paths[:-1], Path(args.stream_subject[1]) / 'proposed.json', paths[-1])
-        pins += (latest[4],)
+    paths, pins = proposal_pairs(args, incoming)
     dirs = {p: p.lstat() for p in (scope.parent, objects, objects / '.git', args.controls, args.controls.parent,
                                  Path(manifest).parent, *(p.parent for p in paths))}
     require(all(not d.is_relative_to(scope) and not scope.is_relative_to(d) for d in dirs if d != scope.parent))
@@ -115,16 +121,16 @@ def initialize(args, objects, incoming):
         require(digest(history) == pin)
         proposals = [read(p) for p in paths]
         for proposal, expected, path in zip(proposals, pins, paths, strict=True):
-            if args.stream_subject and proposal['pr']['number'] in (76, 77):
+            if args.stream_subject and proposal['pr']['number'] in (76, 77, 78):
                 from . import stream_ci
-                revision = stream_ci.QUERY_MERGED if proposal['pr']['number'] == 77 else stream_ci.MERGED
+                revision = stream_ci.PUBLISHED[proposal['pr']['number']]
                 require(proposal['pr']['mergeCommit']['oid'] == revision)
                 require(digest(proposal['plan']) == expected and re.fullmatch('[a-f0-9]{64}', proposal['plan']['capture']))
                 stream_ci.inspect(read(path.parent / (proposal['plan']['capture'] + '-runs.json')), revision,
                                   proposal['plan'], expected)
             else:
                 sdk_tracking_ci.reviewed_input(proposal['plan'], expected, proposal['pr']['mergeCommit']['oid'])
-        refs = references(history, proposals, snapshot=bool(args.decoded_snapshot), stream=bool(args.stream_subject), query=bool(args.stream_query))
+        refs = references(history, proposals, snapshot=bool(args.decoded_snapshot), stream=bool(args.stream_subject), query=bool(args.stream_query), response=bool(args.json_response))
         plan = proposals[-1]['plan']
         revision = plan['revision']
         require(sdk_tip.observe(tip) == revision)

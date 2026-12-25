@@ -26,6 +26,35 @@ CAPACITY = 'tests/test_delivery_capacity.py'
 FAILURES = [TEST + '[' + mode + ']' for mode in ('changed', 'conflict', 'held', 'pass', 'pause', 'promote', 'replaced')]
 KEY = digest([BASE, REPAIR, TREE, PATCH, HOLD])
 
+# Only the disposable test interpreter sees this missing dependency. The parent's
+# capacity monitor and the actual host binaries remain unchanged.
+PROBE = '''
+import pytest, subprocess, sys
+original = subprocess.Popen
+class MissingMonitor(original):
+    def __init__(self, args, *a, **kw):
+        if isinstance(args, list) and args[:5] == ['setpriv','--pdeathsig','TERM','--','inotifywait']:
+            args = [*args[:4], '/dev/null/unavailable-monitor', *args[5:]]
+        super().__init__(args, *a, **kw)
+subprocess.Popen = MissingMonitor
+sys.exit(pytest.main(sys.argv[1:]))
+'''
+
+
+def probe(repo, folder, *, repaired):
+    result = subprocess.run([sys.executable, '-B', '-c', PROBE, '-q', '-p', 'no:cacheprovider', TEST],
+                            cwd=repo, timeout=12, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            env=dict(PATH='/usr/bin:/bin', HOME=str(folder), PYTHONPATH=str(repo/'src'),
+                                     PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', LC_ALL='C.UTF-8'))
+    lines = result.stdout.decode().splitlines()
+    failures = sorted(line.split()[1] for line in lines if line.startswith('FAILED '))
+    if repaired:
+        require(result.returncode == 0 and not failures and lines[-1].startswith('8 passed in '))
+    else:
+        require(result.returncode == 1 and failures == FAILURES and lines[-1].startswith('7 failed, 1 passed in ')
+                and b"require(line.strip()==b'Watches established.')" in result.stdout)
+    return dict(failed=failures, output=sha256(result.stdout).hexdigest())
+
 
 def check(held, diagnosis):
     require(digest(held) == HOLD == diagnosis['hold'] and held['revision'] == diagnosis['revision'] == BASE
@@ -76,12 +105,20 @@ def worker(folder, controls, actor):
         require(sha256(patch).hexdigest() == PATCH)
         if actor == 'producer':
             require(not git(repo, 'status', '--porcelain'))
+            original = git(repo, 'rev-parse', 'HEAD^{tree}')
             git(repo, 'apply', '--check', '--index', '-', data=patch)
-            require(not stopped() and time.time_ns()//1000000 + 31000 < lease['expiresAt'])
-            git(repo, 'apply', '--index', '-', data=patch)
+            for reverse in (False, True, False):
+                require(not stopped() and time.time_ns()//1000000 + 31000 < lease['expiresAt'])
+                git(repo, 'apply', '--index', *(['--reverse'] if reverse else []), '-', data=patch)
+                actual = git(repo, 'write-tree')
+                require(actual == original if reverse else actual.decode().strip() == TREE)
+                require(not git(repo, 'diff', '--name-only'))
+            extra = dict(rollback=original.decode().strip(), restored=TREE)
         else:
             require(parse(load(folder/'producer.json'))['pid'] != os.getpid())
             require(git(repo, 'write-tree').decode().strip() == TREE)
+            require(not stopped() and time.time_ns()//1000000 + 40000 < lease['expiresAt'])
+            extra = dict(probe=probe(repo, folder, repaired=True))
             require(not stopped() and time.time_ns()//1000000 + 26000 < lease['expiresAt'])
             result = subprocess.run([sys.executable, '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                                      TEST, CAPACITY], cwd=repo, timeout=25, stdout=subprocess.PIPE,
@@ -89,7 +126,7 @@ def worker(folder, controls, actor):
                                     PYTHONPATH=str(repo/'src'), PYTEST_DISABLE_PLUGIN_AUTOLOAD='1', LC_ALL='C.UTF-8'))
             require(result.returncode == 0 and b'10 passed in ' in result.stdout)
         require(not stopped() and not git(repo, 'diff', '--name-only') and git(repo, 'write-tree').decode().strip() == TREE)
-        return dict(pid=os.getpid(), role=actor, tree=TREE, passed=10 if actor=='checker' else None)
+        return dict(pid=os.getpid(), role=actor, tree=TREE, passed=10 if actor=='checker' else None, **extra)
 
     with sdk_events.owner(repo):
         leases = overview_transfer.participant(folder, KEY, start['epoch'], actor, stopped)
@@ -135,6 +172,10 @@ def rehearse(source, evidence, folder, controls, lock):
             guard()
             git(repo, 'fetch', '-q', '--no-tags', '--depth=1', str(source), BASE)
             git(repo, 'checkout', '-q', '--detach', BASE)
+            guard()
+            baseline = probe(repo, folder, repaired=False)
+            require(not git(repo, 'status', '--porcelain'))
+            retain(folder, 'baseline.json', json.dumps(baseline).encode(), guard)
             for actor in ('producer', 'checker'):
                 guard()
                 raw = subprocess.check_output([sys.executable, '-IB', '-m', 'ozagia.integrations.ozma.delivery_rehearsal',
@@ -159,7 +200,11 @@ def rehearse(source, evidence, folder, controls, lock):
             require(conn.execute('SELECT role,generation,lease FROM role_current ORDER BY role').fetchall() ==
                     [('review',1,None), ('writer',1,None)])
         audit(entries, start['epoch'])
-        row = dict(scope='offline repair rehearsal', hold=HOLD, tree=TREE, writer=writer, checker=reader,
+        baseline = parse(load(folder/'baseline.json'))
+        require(baseline['failed'] == FAILURES and reader['probe']['failed'] == []
+                and writer['rollback'] == git(repo, 'rev-parse', BASE+'^{tree}').decode().strip()
+                and writer['restored'] == TREE)
+        row = dict(scope='offline repair rehearsal', hold=HOLD, tree=TREE, writer=writer, checker=reader, baseline=baseline,
                    ledger=digest(entries), vacant=True, publication_authorized=False, dispatch_authorized=False,
                    approval=None, acceptance=None, live_handover=False)
         data = json.dumps(row, sort_keys=True).encode()

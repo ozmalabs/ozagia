@@ -30,9 +30,9 @@ def compare(packet, hosted, queue):
     require(all(row['dispatch_authorized'] is False and row['approval'] is row['acceptance'] is None
                 for row in (packet, hosted, private, delivery)))
     sdk = dict(sdk=packet['sdk'], main_steps=delivery['main']['steps'], branch_steps=delivery['branch']['steps'])
-    if delivery.get('task') in ('stream-subject', 'stream-query'):
-        from .stream_ci import MERGED, QUERY_MERGED
-        expected = QUERY_MERGED if delivery['task'] == 'stream-query' else MERGED
+    if delivery.get('task') in ('stream-subject', 'stream-query', 'json-response'):
+        from .stream_ci import MERGED, QUERY_MERGED, JSON_MERGED
+        expected = {'stream-subject': MERGED, 'stream-query': QUERY_MERGED, 'json-response': JSON_MERGED}[delivery['task']]
         require(packet['sdk'] == expected and delivery['main']['skipped'] == delivery['branch']['skipped'] == 1
                 and sdk['main_steps'] == 28 and sdk['branch_steps'] == 27)
         sdk.update(main_skipped=1, branch_skipped=1, reason='tag-only snapshot version check')

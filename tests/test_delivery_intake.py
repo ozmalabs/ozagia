@@ -14,6 +14,7 @@ def test_confirm_once(tmp_path, monkeypatch, fault, snapshot):
     args.snapshot_reader = snapshot
     args.stream_reader = False
     args.query_reader = False
+    args.response_reader = False
     args.lock.touch()
     for field in ('captures', 'candidate', 'sdk', 'controls'):
         path = tmp_path / field

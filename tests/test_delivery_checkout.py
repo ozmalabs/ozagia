@@ -1,6 +1,24 @@
 import pytest
 from ozagia.integrations.ozma.delivery_checkout import references
 
+@pytest.mark.parametrize('last', range(74, 79))
+def test_capture_pairs_preserve_each_predecessor(tmp_path, last):
+    from types import SimpleNamespace
+    from ozagia.integrations.ozma.delivery_checkout import proposal_pairs
+    names = ('interaction', 'web_subject', 'decoded_snapshot', 'stream_subject', 'stream_query', 'json_response')
+    args = SimpleNamespace(extend_history=['', '', tmp_path/'72/proposed.json', '72', ''])
+    for i, name in enumerate(names, 73):
+        setattr(args, name, ['', tmp_path/str(i), '', '', str(i)] if i <= last else None)
+    incoming = tmp_path/'incoming'
+    paths, pins = proposal_pairs(args, incoming)
+    assert list(zip(paths, pins)) == [(tmp_path/str(i)/'proposed.json', str(i)) for i in range(72,last)] + [
+        (incoming/'proposed.json', str(last))]
+    with pytest.raises(PermissionError):
+        proposal_pairs(args, tmp_path/'73')
+    args.web_subject = None
+    with pytest.raises(PermissionError):
+        proposal_pairs(args, incoming)
+
 
 @pytest.mark.parametrize('fault', ['none', 'overlap', 'renew', 'old_release', 'stale', 'vacant', 'missing'])
 def test_consumer_ownership_evidence(tmp_path, fault):

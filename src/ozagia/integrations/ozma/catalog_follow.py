@@ -61,6 +61,12 @@ def run(args):
         request['extend_history'] = list(args.extend_history)
     else:
         request.pop('extend_history')
+    if args.json_response:
+        require(args.stream_query and all(Path(p).is_absolute() for p in args.json_response[:2]))
+        require(all(re.fullmatch('[a-f0-9]{64}', pin) for pin in args.json_response[2:]))
+        request['json_response'] = list(args.json_response)
+    else:
+        request.pop('json_response')
     if args.stream_query:
         require(args.stream_subject and all(Path(p).is_absolute() for p in args.stream_query[:2]))
         require(all(re.fullmatch('[a-f0-9]{64}', pin) for pin in args.stream_query[2:]))
@@ -141,6 +147,8 @@ def run(args):
                     receipt = interaction_delivery.append_stream(sdk, receipt, args.stream_subject, current)
                 if args.stream_query:
                     receipt = interaction_delivery.append_stream(sdk, receipt, args.stream_query, current, query=True)
+                if args.json_response:
+                    receipt = interaction_delivery.append_stream(sdk, receipt, args.json_response, current, query=True, response=True)
         current()
         require(original(sdk, 'rev-parse', 'HEAD').decode().strip() == receipt['merged'])
         comparison = folder / 'comparison.json'
@@ -177,7 +185,7 @@ def run(args):
         summary = delivery_maintenance.follow(args.source, args.revision, args.base, sdk, args.history,
                     comparison, pin, maintenance, args.controls, args.lock, route=args.route,
                     dependents=(path, event_pin, check['records']), interaction=args.interaction, web=args.web_subject,
-                    snapshot=args.decoded_snapshot, stream=args.stream_subject, query=args.stream_query)
+                    snapshot=args.decoded_snapshot, stream=args.stream_subject, query=args.stream_query, response=args.json_response)
         stable()
         if args.private_merge and summary['status'] == 'review_required':
             from .private_merge import integrate
@@ -206,6 +214,7 @@ def arguments():
     parser.add_argument('--gateway-packet', type=lambda value: Path(value).absolute())
     parser.add_argument('--private-merge', action='store_true', help='test a two-parent integration locally without publication')
     parser.add_argument('--interaction', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
+    parser.add_argument('--json-response', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
     parser.add_argument('--stream-query', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
     parser.add_argument('--stream-subject', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
     parser.add_argument('--decoded-snapshot', nargs=5, metavar=('CANDIDATE', 'CAPTURES', 'EVIDENCE', 'BRANCH', 'MAIN'))
