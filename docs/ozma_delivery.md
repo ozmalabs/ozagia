@@ -172,6 +172,10 @@ directory and no GitHub credentials. It waits for a single scope's submission,
 reopens the returned ownership and repair records, checks the staged tree,
 and saves `comparison.json` outside the writer's journal. It holds no heavy
 capacity while waiting. Reopening compares the existing receipt.
+For an additional `delivery_selection` check, use `--replay-only` with the
+original arguments. Both readers wait up to 120 seconds for exclusive use
+of the completed admission before taking capacity. Missing receipts stop
+replay. Normal admission still refuses a concurrent owner immediately.
 
 ```sh
 python -IB -m ozagia.integrations.ozma.delivery_follow \
@@ -193,6 +197,14 @@ The reader verifies the saved test report and joins the two integration
 identities, product comparisons and ownership return in `reconciled.json`.
 It reads local evidence only. The hosted reader remains responsible for
 checking GitHub. Partial, changed or conflicting receipts require inspection.
+
+On Linux, `delivery_watch` takes the same arguments as `delivery_close`
+and starts all three readers. Use it in place of separate launches of
+`delivery_ci_event --await-completion --diagnose`, `delivery_readback --follow`
+and `delivery_close`. Keep `plan.json` and `discovery.json` in the observer's
+parent directory. Supply a workflow completion event and, after separate
+review, the actual merge response as described above. Only the two hosted
+readers inherit the GitHub environment. The group performs no remote writes.
 
 ## Read-only outcome preview for D5 and D6
 

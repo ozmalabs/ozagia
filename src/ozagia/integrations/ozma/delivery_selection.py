@@ -19,7 +19,7 @@ def identity(sdk, revision):
     return digest(['private-sdk-delivery-v1', sdk, revision])
 
 
-def select(template, pin, objects, incoming, runtime, journal, revision, base, *, proposal_branch=None):
+def select(template, pin, objects, incoming, runtime, journal, revision, base, *, proposal_branch=None, replay_only=False):
     request = parse(load(template))
     require(digest(request) == pin)
     controls, lock = Path(request['controls']), Path(request['lock'])
@@ -56,6 +56,7 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
     with sdk_events.owner(journal):
         guard()
         if not os.path.lexists(folder):
+            require(not replay_only)
             waiting.mkdir(mode=0o700, exist_ok=True)
             dirs[waiting] = waiting.lstat()
             require(waiting.resolve(strict=True) == waiting and waiting.is_dir()
@@ -74,7 +75,15 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
         require(folder.resolve(strict=True) == folder and folder.is_dir() and not folder.stat().st_mode & 0o077
                 and folder.stat().st_uid == os.geteuid())
         dirs[folder] = folder.lstat()
-    with sdk_events.owner(folder):
+    if replay_only:
+        from .delivery_follow import returned_scope
+        require(not fresh and all((folder/name).is_file() for name in ('start.json','result.json','work/delivery/cycle.json')))
+        if proposal_branch is not None:
+            require((folder/'submission.json').is_file())
+        fixed.update({path:stamp(path) for path in (folder/'start.json',folder/'result.json',reservation/'delivery/cycle.json')})
+        if proposal_branch is not None:
+            fixed[folder/'submission.json'] = stamp(folder/'submission.json')
+    with returned_scope(folder,guard,120) if replay_only else sdk_events.owner(folder):
         guard()
         started, finished = folder / 'start.json', folder / 'result.json'
         recovering = False
@@ -87,6 +96,7 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
                 require(saved['admission'] == digest(admitted) and saved['status'] == 'review_required')
             else:
                 # A cycle is committed only after restart and ownership return.
+                require(not replay_only)
                 # Never resume a worker from an incomplete or held reservation.
                 receipt = reservation / 'delivery/cycle.json'
                 require(receipt.is_file() and receipt.resolve(strict=True) == receipt
@@ -142,6 +152,7 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
             target = folder / 'submission.json'
             encoded = json.dumps(proposal, sort_keys=True).encode()
             if not os.path.lexists(target):
+                require(not replay_only)
                 retain(folder, target.name, encoded, guard)
             require(target.resolve(strict=True) == target and load(target) == encoded)
             guard()
@@ -150,6 +161,7 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--replay-only', action='store_true', help='wait for a completed reader to release; never admit new work')
     parser.add_argument('--proposal-branch', help='Prepare a review packet locally; never push or merge')
     for name in ('template', 'objects', 'incoming', 'journal'):
         parser.add_argument('--' + name, required=True, type=lambda value: Path(value).absolute())

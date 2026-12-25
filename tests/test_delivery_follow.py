@@ -3,6 +3,17 @@ import pytest
 from ozagia.integrations.ozma import delivery_follow as follow
 
 
+def test_readers_serialize_before_taking_capacity(tmp_path):
+    with follow.sdk_events.owner(tmp_path):
+        with pytest.raises(TimeoutError), follow.returned_scope(tmp_path, lambda: None, 0.1):
+            pytest.fail('admission owner was still active')
+    with follow.returned_scope(tmp_path, lambda: None, 2):
+        with pytest.raises(follow.sdk_events.ScopeBusy), follow.sdk_events.owner(tmp_path):
+            pytest.fail('two simultaneous readers')
+    with follow.sdk_events.owner(tmp_path):
+        pass
+
+
 @pytest.mark.parametrize('fault', ['none', 'replaced', 'pause', 'hold', 'priority', 'revision', 'proposal', 'overlap', 'lost'])
 def test_follow_reopens_without_writing_work(tmp_path, monkeypatch, fault):
     journal, controls, output = (tmp_path/n for n in ('journal','controls','output'))

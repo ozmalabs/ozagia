@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import re
 import time
+from contextlib import contextmanager
+import subprocess
 
 from ozagia.core.consumer_intake import load, parse, stamp
 from ozagia.core.work_generation import digest
@@ -12,6 +14,26 @@ from . import delivery_selection, delivery_submission, sdk_events
 from .capture_check import wait_capture
 from .local_authority import require
 from .portfolio_handoff import retain
+
+
+@contextmanager
+def returned_scope(folder, guard, timeout):
+    """Serialize completed readers with admission replay, before acquiring any capacity."""
+    guard()
+    fd = os.open(folder, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        require(0 < timeout <= 120)
+        result = subprocess.run(['/usr/bin/flock', '-x', '-w', str(timeout), str(fd)], pass_fds=(fd,),
+                                timeout=timeout+5, env={'PATH':'/usr/bin:/bin'})
+        if result.returncode == 1:
+            raise TimeoutError('admission still owned')
+        result.check_returncode()
+        require(os.path.samestat(os.fstat(fd), folder.lstat()))
+        guard()
+        yield
+        guard()
+    finally:
+        os.close(fd)
 
 
 def follow(journal, controls, lock, output, sdk, revision, base, branch, *, timeout=3600):
@@ -56,7 +78,8 @@ def follow(journal, controls, lock, output, sdk, revision, base, branch, *, time
         require(result == dict(cycle, admission=digest(start)) and cycle['source'] == revision
                 and cycle['base'] == base and cycle['sdk'] == sdk and cycle['status'] == 'review_required')
         guard()
-        proposal = delivery_submission.prepare(scope, controls, lock, digest(cycle), branch)
+        with returned_scope(folder, guard, min(120,deadline-time.monotonic())):
+            proposal = delivery_submission.prepare(scope, controls, lock, digest(cycle), branch)
         guard()
         require(proposal == parse(load(target)) and proposal['review'] == cycle['review_pin']
                 and proposal['publication_authorized'] is proposal['dispatch_authorized'] is False)
