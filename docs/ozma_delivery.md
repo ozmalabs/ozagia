@@ -93,3 +93,28 @@ scope, plan and separate review and plan pins. It compares hosted CI in
 a separate process, waits for a coordinator's merge result, replays the
 merged suite and reports the local and governed results in `lanes.json`.
 The supervised coordinator retains responsibility for remote writes.
+
+## Ranked admission and hosted failures
+
+Run `delivery_selection` with the `delivery_cycle` inputs above, replacing
+`--reservation` with `--journal "$JOURNAL"`. Use one durable private journal
+for the scope. Add `--proposal-branch dev/stream-subject-delivery` to prepare
+a local submission. The SDK #76 request adds `stream_subject` to the #75
+groups and retains the #75 capture directory in `decoded_snapshot`. Supply
+all seventeen reviewed heads, the #76 merge and its TypeScript captures.
+The snapshot version check is skipped on both non-tag builds.
+
+The selector records the ranked task and watcher publication in `start.json`
+before checkout. The SDK and source revisions determine the journal key.
+Repeat the original arguments, including the branch, to compare the completed
+cycle and `submission.json`. A lost proposal can be reconstructed from a
+completed result. Preserve incomplete reservations for inspection. Changing
+the journal to bypass a held admission can duplicate work.
+
+For a completed supervised run, `delivery_ci_event` accepts the same flags
+as `delivery_observer`. It first checks the current PR, run attempt, jobs
+and steps. A failed comparison writes `ci-hold.json` and exits with status 2.
+Replay compares the retained run and jobs without another hosted read. A
+passing comparison proceeds to the separate observer. Neither outcome grants
+repair or publication authority. Preserve the failure before pushing any
+repair because GitHub can update the PR association on an earlier run.
