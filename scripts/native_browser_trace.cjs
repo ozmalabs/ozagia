@@ -128,7 +128,8 @@ async function run() {
     await select('Back'); await select('Projects'); await audit();
     await page.getByRole('textbox').fill('installation');
     await select('Apply filter');
-    assert.equal(state.view.rows.length,1);
+    assert.equal(state.view.rows.filter(r => r.group !== 'View').length,1);
+    assert(state.view.rows.some(r => r.label === 'New task'));
     await select('Review installation instructions');
     await select('Custom: Milestone…');
     await page.getByRole('textbox').fill('Draft 2');
@@ -271,7 +272,7 @@ async function run() {
         await select('Release readiness'); await audit();
         assert(state.view.title.includes('U4 blocked'));
         await select('W · General workers'); await select('Inspect Live inference'); await audit();
-        assert(state.view.rows.some(r => r.detail.includes('Local Ollama')));
+        assert(state.view.rows.some(r => r.detail.includes('Isolated Ollama') && r.detail.includes('no replay')));
         await select('Back'); await select('Back');
         await select('Inspect startup evidence'); await audit();
         assert(state.view.rows.some(r => r.label === 'Manifest not checked'));
