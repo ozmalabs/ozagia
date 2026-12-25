@@ -1,4 +1,6 @@
 """A small, explicit allowlist of non-secret settings, with isolated proposal rehearsal."""
+from difflib import unified_diff
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import tomllib
@@ -16,6 +18,36 @@ CHOICES = {
     'security.block_secrets': (True, False),
 }
 
+# Workspace matches labels only. Keep the display fields separate for typed hosts.
+_INDEX = {
+    'ui.theme': ('Appearance', 'Color theme', 'colour scheme dark light auto system mode'),
+    'models.local_only': ('Models', 'Local models only', 'offline cloud inference privacy local only'),
+    'review.min_reviewers': ('Review', 'Minimum reviewers', 'approvals required reviewers count'),
+    'review.require_clean': ('Review', 'Require a clean worktree', 'dirty working tree uncommitted changes'),
+    'testing.timeout_s': ('Testing', 'Test timeout', 'time limit duration deadline seconds'),
+    'resources.enabled': ('Resources', 'Resource checks', 'capacity CPU memory limits monitoring'),
+    'security.allow_network': ('Security', 'Network access', 'internet online database updates'),
+    'security.block_secrets': ('Security', 'Block secrets', 'passwords credentials tokens API keys'),
+    'members': ('Access', 'Project members', 'people team users permissions roles access'),
+    'runtime': ('Diagnostics', 'Native runtime', 'version SDK startup verification'),
+    'qualification': ('Diagnostics', 'Release readiness', 'qualification checks gates'),
+}
+
+
+def display(value):
+    if isinstance(value, bool):
+        return 'On' if value else 'Off'
+    return str(value)
+
+
+def _inverse(applied):
+    path = settings.repo_config_path(applied.proposal.root)
+    after = path.read_bytes()
+    if sha256(after).hexdigest() != applied.after_digest:
+        raise ValueError('repository changed since apply')
+    return ''.join(unified_diff(after.decode().splitlines(True), applied.before.decode().splitlines(True),
+                                fromfile=str(path), tofile=str(path) if applied.proposal.existed else '/dev/null'))
+
 
 def _row(key, label, detail):
     return dict(id=key, label=label, detail=detail)
@@ -32,6 +64,34 @@ class Settings:
         self.message = ''
         self.runtime_report = None
         self.gate_path = []
+        self.preview_search = False
+
+    def _index(self, values):
+        destinations = {'runtime': 'Inspect startup verification and SDK revision',
+                        'qualification': 'Inspect open gates and startup evidence'}
+        keys = list(CHOICES)
+        if self.registry and self.project:
+            destinations['members'] = f'Inspect roles for {self.project}'
+            keys.insert(0, 'members')
+        self.items = {}
+        rows = []
+        for key in [*keys, 'runtime', 'qualification']:
+            group, label, synonyms = _INDEX[key]
+            if key in values:
+                item = values[key]
+                value, source, description = display(item['value']), item['source'], item['description']
+                prefix = f"{key} · {item['value']}"
+                detail = f'{source} · {description}'
+            else:
+                value = source = ''
+                description = detail = destinations[key]
+                prefix = label
+            self.items[key] = dict(key=key, group=group, label=label, description=description,
+                                   value=value, source=source)
+            if self.preview_search:
+                prefix = f'{key} · {label} · {value} · {source} · {description} · {group} · {synonyms}'
+            rows.append(_row(key, prefix, detail))
+        return rows
 
     def _values(self):
         if not self.demo:
@@ -63,24 +123,25 @@ class Settings:
         values = self._values()
         title = 'Settings · repository rehearsal' if self.demo else 'Settings · effective values'
         if self.key is None:
-            rows = [_row(key, f"{key} · {values[key]['value']}",
-                         f"{values[key]['source']} · {values[key]['description']}") for key in CHOICES]
-            if self.registry and self.project:
-                rows.insert(0, _row('members', 'Project members', f'Inspect roles for {self.project}'))
-            rows.append(_row('runtime', 'Native runtime', 'Inspect startup verification and SDK revision'))
-            rows.append(_row('qualification', 'Release readiness', 'Inspect open gates and startup evidence'))
-            return dict(title=title, rows=rows, focus=self.focus, searchable=True, show_details=True)
-        item = values[self.key]
+            return dict(title=title, rows=self._index(values), focus=self.focus, searchable=True, show_details=True)
+        item = self.item = values[self.key]
         when = 'Restart required' if item['restart_required'] else 'No restart flagged'
         detail = (f"{item['description']}\nValue: {item['value']} · Source: {item['source']} · "
                   f"Default: {item['default']} · {when}\n{item['validation']}")
         if self.preview or self.rollback:
-            proposal = self.applied.proposal if self.rollback else self.preview
+            if self.rollback:
+                before = tomllib.loads(self.applied.before.decode())
+                self.proposed = before.get(item['section'], {}).get(item['name'], item['default'])
+                self.diff = _inverse(self.applied)
+            else:
+                self.proposed = self.preview.values[self.key]
+                self.diff = self.preview.diff
+            delta = f"{self.key}: {display(item['value'])} → {display(self.proposed)}"
             return dict(title='Restore previous bytes' if self.rollback else 'Review repository diff',
                         layout='diff', show_details=True, rows=[
-                            _row('cancel', 'Cancel', detail),
+                            _row('cancel', 'Cancel', 'Keep the current repository unchanged.'),
                             _row('confirm', 'Confirm rollback' if self.rollback else 'Apply to temporary repository',
-                                 ('Reverse this change:\n' if self.rollback else '') + proposal.diff)])
+                                 delta + '\n' + self.diff)])
         rows = [_row('return', 'Return to settings', detail + '\n' + self.message)]
         if self.demo:
             rows.extend(_row(f'choice-{i}', f'Preview {value}', 'Temporary repository only')
@@ -91,13 +152,19 @@ class Settings:
 
     def _members(self):
         snapshot = access.read_registry(self.registry)
+        self.revision = snapshot['revision']
+        self.role = next((entry['projects'].get(self.project) for entry in snapshot['principals']
+                          if entry['issuer'] == 'https://example.invalid' and entry['subject'] == 'teammate'), None)
         if self.member_review:
             revision, subject, role = self.member_review
-            rows = [_row('cancel', 'Cancel', 'Discard proposed membership change')]
+            rows = [_row('cancel', 'Cancel', 'Keep current project access unchanged.')]
             if revision == snapshot['revision']:
+                self.role_effect = {None: 'Teammate loses project access.',
+                                    'viewer': 'Teammate can view the project but cannot contribute.',
+                                    'contributor': 'Teammate can view and contribute to the project.'}[role]
                 rows.append(_row('confirm', 'Confirm role change',
-                                 f'{subject} · {self.project} · {role or "remove project access"} · '
-                                 f'access revision {revision}. System access is unchanged.'))
+                                 f'{subject} · {self.project} · {self.role or "none"} → {role or "none"} · '
+                                 f'access revision {revision}. {self.role_effect} System access is unchanged.'))
             else:
                 rows[0]['detail'] = 'The registry changed. Review the current roles again.'
         else:
@@ -108,18 +175,17 @@ class Settings:
                 label = entry['label'] or entry['subject']
                 rows.append(_row(f'member-{len(rows)}', label, entry['projects'][self.project]))
             if self.demo:
-                current = access.grants_for(self.registry, 'https://example.invalid', 'teammate').role(self.project)
                 for role in ('viewer', 'contributor', None):
-                    if role != current:
+                    if role != self.role:
                         rows.append(_row(role or 'revoke', 'Review ' + (role or 'removal'),
-                                         f'Teammate · current role: {current or "none"}'))
+                                         f'Teammate · current role: {self.role or "none"}'))
         return dict(title='Members · ' + self.project, rows=rows, show_details=True)
 
     def _access_action(self, key):
         if key == 'return' or key == 'cancel':
             return self.back()
         if self.demo and key in ('viewer', 'contributor', 'revoke'):
-            self.member_review = (access.read_registry(self.registry)['revision'], 'teammate',
+            self.member_review = (self.revision, 'teammate',
                                   None if key == 'revoke' else key)
         elif self.demo and key == 'confirm' and self.member_review:
             revision, subject, role = self.member_review
@@ -133,6 +199,7 @@ class Settings:
                 access.revoke(*identity, self.project)
             if access.grants_for(*identity).role(self.project) != role:
                 raise ValueError('membership readback mismatch')
+            self.message = f'Project access verified. Teammate: {role or "none"}.'
         return self.view()
 
     def open(self, key):
