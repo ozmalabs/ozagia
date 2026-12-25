@@ -105,7 +105,8 @@ def compare(folder, private, output, controls, lock, submission_pin):
                 return checked(load(report))
 
         binding = [submission_pin,revision,digest(proof),JSON_MERGED,JSON_TREE,PROFILE]
-        path,pin = once(output,'wire',binding,run,current)
+        with sdk_events.dependent_owner(sdk) as check:
+            path,pin = once(output,'wire',binding,run,lambda:check(current))
         result = parse(load(path))
         require(digest(result)==digest(dict(expected(),test=TEST,tree=JSON_TREE,status='passed')))
         current()
