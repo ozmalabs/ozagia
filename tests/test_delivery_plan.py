@@ -7,6 +7,9 @@ from ozagia.integrations.ozma import delivery_plan as plan
 
 @pytest.mark.parametrize('fault', ['none', 'pause', 'replace', 'branch', 'run', 'held', 'number', 'changed'])
 def test_discovery_reopens_only_bound_metadata(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma.sdk_premerge import capacity_slot
+    monkeypatch.setattr(plan, 'capacity_slot', lambda path, folder, controls, wait:
+                        capacity_slot(path, folder, controls, False))
     folder, controls, output = (tmp_path / name for name in ('folder', 'controls', 'output'))
     for d in (folder, controls, output):
         d.mkdir(mode=0o700)

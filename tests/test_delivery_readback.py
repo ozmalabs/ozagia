@@ -7,6 +7,15 @@ from ozagia.integrations.ozma import delivery_readback as reader
 
 @pytest.mark.parametrize('fault', ['none', 'tree', 'capture', 'held', 'pause', 'return', 'decision', 'before', 'follow'])
 def test_coordinator_readback(tmp_path, monkeypatch, fault):
+    from ozagia.integrations.ozma.sdk_premerge import capacity_slot
+    monkeypatch.setattr(reader, 'capacity_slot', lambda path, folder, controls, wait:
+                        capacity_slot(path, folder, controls, False))
+
+    def already_written(path, directories, guard, timeout):
+        guard()
+        assert path.is_file() and timeout == 3600
+
+    monkeypatch.setattr(reader, 'wait_capture', already_written)
     scope, controls, folder = (tmp_path / k for k in ('scope', 'controls', 'folder'))
     comparison = folder / 'comparison'
     for path in (scope, controls, folder, scope/'operation', folder/'output', comparison):
