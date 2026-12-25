@@ -19,7 +19,7 @@ def identity(sdk, revision):
     return digest(['private-sdk-delivery-v1', sdk, revision])
 
 
-def select(template, pin, objects, incoming, runtime, journal, revision, base):
+def select(template, pin, objects, incoming, runtime, journal, revision, base, *, proposal_branch=None):
     request = parse(load(template))
     require(digest(request) == pin)
     controls, lock = Path(request['controls']), Path(request['lock'])
@@ -32,6 +32,10 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base):
     inputs = dict(template=template, pin=pin, objects=objects, incoming=incoming, runtime=runtime,
                   reservation=reservation, revision=revision, base=base)
     binding = digest({k: str(v) for k, v in inputs.items()})
+    if proposal_branch is not None:
+        require(re.fullmatch(r'dev/[a-z0-9]+(?:-[a-z0-9]+)*', proposal_branch)
+                and proposal_branch != 'dev/supervised-execution')
+        binding = digest([binding, proposal_branch])
     dirs = {d: d.lstat() for d in (controls, controls.parent, journal, journal.parent, incoming, template.parent)}
 
     def guard():
@@ -93,11 +97,25 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base):
         if fresh:
             retain(folder, finished.name, json.dumps(row, sort_keys=True).encode(), guard)
         require(parse(load(finished)) == row)
+        if proposal_branch is not None and result['status'] == 'review_required':
+            from .delivery_submission import prepare
+            proposal = prepare(scope, controls, lock, digest(result), proposal_branch)
+            guard()
+            require(proposal['review'] == result['review_pin'] and proposal['head'] == result['head']
+                    and proposal['base'] == base and proposal['publication_authorized'] is False)
+            require(parse(load(started)) == admitted and parse(load(finished)) == row)
+            target = folder / 'submission.json'
+            encoded = json.dumps(proposal, sort_keys=True).encode()
+            if not os.path.lexists(target):
+                retain(folder, target.name, encoded, guard)
+            require(target.resolve(strict=True) == target and load(target) == encoded)
+            guard()
         return row
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--proposal-branch', help='Prepare a review packet locally; never push or merge')
     for name in ('template', 'objects', 'incoming', 'journal'):
         parser.add_argument('--' + name, required=True, type=lambda value: Path(value).absolute())
     for name in ('pin', 'revision', 'runtime', 'base'):
