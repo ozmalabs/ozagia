@@ -742,6 +742,11 @@ esac
     runner = SplitProjectRunner(
         store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
     try:
+        # Separate the parallel producer phase from the dependent edit and
+        # milestone. Each has the same bounded drive; the worker barrier above
+        # still requires both independent edits to execute concurrently.
+        drive(runner, lambda: {first, independent} <= {
+            row['work_id'] for row in store.inspect(intent)['work'] if row['state'] == 'completed'})
         drive(runner, lambda: all(
             row['state'] == 'completed' for row in store.inspect(intent)['work']))
         assert {key for key, _model in native_calls} == {first, dependent, independent}
