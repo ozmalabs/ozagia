@@ -120,4 +120,9 @@ def test_unsafe_preferences_refused_on_launch_and_update(tmp_path, damage):
             demo_controller(stack, preferences=tmp_path)
         with pytest.raises(ValueError):
             save(board, 'Second')
-        assert before == path.lstat()
+        after = path.lstat()
+        # Validation reads can advance atime. Preserve identity, permissions,
+        # size and nanosecond modification/change times on refused updates.
+        assert before[:7] == after[:7]
+        assert before.st_mtime_ns == after.st_mtime_ns
+        assert before.st_ctime_ns == after.st_ctime_ns
