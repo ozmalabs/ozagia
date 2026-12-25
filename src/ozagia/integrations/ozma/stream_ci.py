@@ -11,6 +11,9 @@ MERGED = 'fecaed6ca416bc5382bc1889fe1e01d848a14831'
 BASE = '1b2a03ff7bb1cbb579761e2cf21c21a42157cf26'
 TREE = 'c03ddd2aaef9d761d973554467c81d5b00d1482c'
 BRANCH = 'dev/stream-subject-binding'
+QUERY_BRANCH = 'dev/stream-query-snapshot'
+QUERY_HEAD = '27afd12d8d182251428e4af2f9004c331b6e9124'
+QUERY_TREE = '0d486fe189ae7e79414e67027459f6474716dea3'
 PROTO = 'Protocol compatibility'
 TYPESCRIPT = 'TypeScript SDK'
 CONTROLLER = 'Controller HTTP snapshot'
@@ -23,8 +26,8 @@ JOBS = {
 
 def inventory(rows, revision, branch):
     require(re.fullmatch('[a-f0-9]{40}', revision) and type(rows) is list and len(rows) == 3)
-    if branch == BRANCH:
-        require(revision == HEAD)
+    if branch in (BRANCH, QUERY_BRANCH):
+        require(revision == (HEAD if branch == BRANCH else QUERY_HEAD))
         pending = {('push', PROTO), ('pull_request', PROTO), ('pull_request', TYPESCRIPT)}
     else:
         require(branch == 'main' and revision == MERGED)
@@ -59,7 +62,7 @@ def inventory(rows, revision, branch):
             else:
                 passed(step)
             steps += 1
-    require(not pending and skipped == 1 and steps == (27 if branch == BRANCH else 28))
+    require(not pending and skipped == 1 and steps == (28 if branch == 'main' else 27))
     return dict(branch=branch, revision=revision, runs=sorted(runs), jobs=len(jobs), steps=steps, skipped=skipped)
 
 

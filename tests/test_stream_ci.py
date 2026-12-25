@@ -23,6 +23,14 @@ def test_stream_ci_exact_workflows_and_tag_skip(monkeypatch, main, fault):
     if fault == 'none':
         report = ci.inventory(rows, revision, branch)
         assert report['steps'] == (28 if main else 27) and report['skipped'] == 1
+        if not main:
+            for row in rows:
+                row.update(headSha=ci.QUERY_HEAD, headBranch=ci.QUERY_BRANCH)
+            assert ci.inventory(rows, ci.QUERY_HEAD, ci.QUERY_BRANCH)['steps'] == 27
+            with pytest.raises(PermissionError):
+                ci.inventory(rows, ci.HEAD, ci.QUERY_BRANCH)
+            with pytest.raises(PermissionError):
+                ci.inventory(rows, ci.QUERY_HEAD, ci.BRANCH)
         return
     if fault == 'workflow':
         rows[0]['workflowDatabaseId'] = 1
