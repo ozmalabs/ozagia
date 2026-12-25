@@ -40,7 +40,7 @@ def failure(plan, result, run, page):
                 approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
 
 
-def consume(scope, controls, lock, folder, plan, plan_pin, review_pin, *, await_completion=False):
+def consume(scope, controls, lock, folder, plan, plan_pin, review_pin, *, await_completion=False, diagnose=False):
     dirs = {d: d.lstat() for d in (scope, scope.parent, scope / 'operation', controls, controls.parent,
             folder, folder.parent, folder / 'output', folder / 'comparison', plan.parent)}
     fixed = {p: stamp(p) for p in (plan, scope / 'first.json')}
@@ -97,6 +97,9 @@ def consume(scope, controls, lock, folder, plan, plan_pin, review_pin, *, await_
                 retain(folder, path.name, raw, guard)
             require(load(path) == raw)
             guard()
+            if diagnose:
+                from . import delivery_diagnosis
+                delivery_diagnosis.diagnose(folder, held, guard)
             return held
         require(result is None or result['ready_for_review'] is True)
         guard()
@@ -105,6 +108,7 @@ def consume(scope, controls, lock, folder, plan, plan_pin, review_pin, *, await_
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--diagnose', action='store_true', help='compare two failed Python job logs after holding')
     parser.add_argument('--await-completion', action='store_true', help='wait for a local workflow-run.json hint')
     for name in ('scope', 'controls', 'lock', 'folder', 'plan'):
         parser.add_argument('--' + name, required=True, type=lambda value: Path(value).absolute())

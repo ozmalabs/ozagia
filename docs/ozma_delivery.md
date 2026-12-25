@@ -126,6 +126,11 @@ Replay compares the retained run and jobs without another hosted read. A
 passing comparison proceeds to the separate observer. Neither outcome grants
 repair or publication authority. Preserve the failure before pushing any
 repair because GitHub can update the PR association on an earlier run.
+`--diagnose` optionally compares the failed test identities when both Python
+versions fail the Test step. This Linux reader limits each job log to 16 MiB
+and retains only the digest, test names and monitor startup indicator. A
+missing or inconsistent log leaves the original hold in place. The report
+cannot authorize a retry.
 
 ## Supervised integration
 

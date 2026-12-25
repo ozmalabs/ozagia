@@ -1,9 +1,15 @@
 """Compare failed test identities across hosted Python versions without retaining raw logs."""
 from hashlib import sha256
+import json
+import os
 import re
+import subprocess
+import tempfile
 
+from ozagia.core.consumer_intake import load, parse
 from ozagia.core.work_generation import digest
 from .local_authority import require
+from .portfolio_handoff import retain
 
 
 def summarize(raw):
@@ -46,3 +52,43 @@ def compare(held, logs):
     require(len(versions) == 2 and left['failed'] == right['failed'] and left['log'] != right['log'])
     return dict(status='held', hold=digest(held), revision=held['revision'], run=held['run'], reports=summaries,
                 repair_authorized=False, approval=None, acceptance=None, dispatch_authorized=False)
+
+
+def diagnose(folder, held, checkpoint):
+    """Called under the CI reader's directory and capacity locks, after durable hold."""
+    target = folder / 'diagnosis.json'
+
+    def guard():
+        checkpoint()
+        require(parse(load(folder/'ci-hold.json'))['held'] == held)
+
+    guard()
+    if os.path.lexists(target):
+        require(target.resolve(strict=True) == target)
+        saved = parse(load(target))
+        require(saved['hold'] == digest(held) and saved['status'] == 'held' and saved['repair_authorized'] is False)
+        guard()
+        return
+    jobs = held['jobs']
+    require(len(jobs) == 2 and all(type(j['job']) is int and j['job'] > 0 and
+            re.fullmatch(r'test \(3\.1[23], [1-4]/4\)', j['name']) for j in jobs))
+    logs = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {k:os.environ[k] for k in ('PATH', 'HOME', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN',
+               'XDG_CONFIG_HOME', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR') if k in os.environ}
+        env.update(GH_PROMPT_DISABLED='1', GH_NO_UPDATE_NOTIFIER='1')
+        for job in jobs:
+            guard()
+            number = job['job']
+            route = f'repos/ozmalabs/ozagia/actions/jobs/{number}/logs'
+            with tempfile.TemporaryFile(dir=tmp) as output:
+                subprocess.run(['prlimit', '--fsize=16777217:16777217', '--', 'gh', 'api', '--hostname',
+                                'github.com', route], cwd=tmp, env=env, stdout=output,
+                               stderr=subprocess.DEVNULL, timeout=60, check=True)
+                require(output.tell() <= 16 * 1024 * 1024)
+                output.seek(0)
+                logs[number] = output.read(16 * 1024 * 1024 + 1)
+    guard()
+    report = compare(held, logs)
+    retain(folder, target.name, json.dumps(report, sort_keys=True).encode(), guard)
+    guard()
