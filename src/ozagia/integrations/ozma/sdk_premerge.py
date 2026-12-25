@@ -30,6 +30,10 @@ def github(*args):
 
 
 def reviewed_paths(base, head, tree, interaction):
+    if interaction == 'stream-query':
+        from . import stream_ci
+        require((base, head, tree) == (stream_ci.MERGED, stream_ci.QUERY_HEAD, stream_ci.QUERY_TREE))
+        return b'typescript/src/web-service.ts\0typescript/test/web-service.test.ts\0'
     if interaction == 'stream-subject':
         require((base, head, tree) == ('1b2a03ff7bb1cbb579761e2cf21c21a42157cf26',
                                       '5bf6b75c24fb45e7c832536e293e61f0b123bde0',
@@ -87,10 +91,11 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
 
     first = pr()
     guard()
-    stream = interaction == 'stream-subject'
+    stream = interaction in ('stream-subject', 'stream-query')
     if stream:
         from . import stream_ci
-        require(number == 76 and first['headRefName'] == stream_ci.BRANCH)
+        pair = (77, stream_ci.QUERY_BRANCH) if interaction == 'stream-query' else (76, stream_ci.BRANCH)
+        require((number, first['headRefName']) == pair)
     def discover():
         if not stream:
             return sdk_tracking_ci.discover_revision(merged,guard)
@@ -222,6 +227,8 @@ if __name__=='__main__':
     parser.add_argument('--wait-capacity',action='store_true',help='wait at most five minutes while monitoring controls')
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument('--interaction',action='store_true',help='require the exact reviewed Rust interaction replay change')
+    profile.add_argument('--stream-query',dest='interaction',action='store_const',const='stream-query',
+                         help='require the reviewed TypeScript query snapshot fix')
     profile.add_argument('--stream-subject',dest='interaction',action='store_const',const='stream-subject',
                          help='require the reviewed TypeScript stream subject fix')
     profile.add_argument('--decoded-snapshot',dest='interaction',action='store_const',const='decoded-snapshot',

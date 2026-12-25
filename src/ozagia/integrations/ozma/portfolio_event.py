@@ -312,9 +312,34 @@ def await_publication(controls, reservation, runtime, *, timeout=3600, expected_
                     line=monitor.stderr.readline()
                 require(line.strip()==b'Watches established.')
                 print('Waiting for portfolio publication',file=sys.stderr,flush=True)
+                discarded = False
                 while True:
                     current()
-                    raw=status_snapshot(status,current)
+                    before = stamp(status)
+                    try:
+                        raw=status_snapshot(status,current)
+                    except ValueError as exc:
+                        # No proof has been selected. Discard one unreadable notification only
+                        # when a different regular status file has been published atomically.
+                        import stat
+                        from ozagia.core.consumer_intake import LIMIT
+                        if discarded or str(exc) != 'invalid input file':
+                            raise
+                        discarded = True
+                        current()
+                        require(before and stat.S_ISREG(before[2]) and before[3] == 1 and before[4] <= LIMIT)
+                        while True:
+                            current()
+                            if not select.select([monitor.stdout],[],[],max(0,deadline-time.monotonic()))[0]:
+                                raise TimeoutError('no replacement status publication') from exc
+                            notice = monitor.stdout.readline()
+                            require(notice and b'SELF' not in notice.split()[0])
+                            if notice.strip() == b'MOVED_TO event-status.json':
+                                after = stamp(status)
+                                require(after and stat.S_ISREG(after[2]) and after[3] == 1 and after[4] <= LIMIT)
+                                if after[:2] != before[:2]:
+                                    break
+                        continue
                     row=json.loads(raw,object_pairs_hook=unique) if raw else {}
                     if (row.get('phase')=='idle' and row['evidence']['runtime']==runtime
                             and (expected_revision is None or

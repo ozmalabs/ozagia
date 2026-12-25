@@ -23,6 +23,9 @@ def arguments(template, scope, source, revision, base):
     groups = ('interaction', 'web_subject', 'extend_history', 'decoded_snapshot')
     if 'stream_subject' in template:
         groups += ('stream_subject',)
+    if 'stream_query' in template:
+        require('stream_subject' in template)
+        groups += ('stream_query',)
     require(template['private_merge'] == 'True' and all(Path(template[k]).is_absolute() for k in paths))
     require(all(re.fullmatch('[a-f0-9]{40}', v) for v in (revision, base)))
     values = {k: template[k] for k in (*paths, 'history_pin', 'evidence_pin')}
@@ -96,6 +99,7 @@ def execute(cmd, initial):
 
 def completed(scope, binding, guard):
     guard()
+    require(not os.path.lexists(scope / 'held.json'))
     summary = parse(load(scope / 'cycle.json'))
     require(summary['binding'] == binding and summary['status'] == 'review_required')
     require(summary['publication_authorized'] is summary['dispatch_authorized'] is summary['live_handover'] is False
@@ -111,6 +115,7 @@ def completed(scope, binding, guard):
             and all(summary[k] == packet[k] for k in ('head', 'base', 'source', 'sdk', 'tests')))
     files = snapshot(scope)
     require(summary['files'] == len(files) and summary['inventory'] == digest(files))
+    require(not os.path.lexists(scope / 'held.json'))
     guard()
     return summary
 
@@ -156,7 +161,7 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
         require(not original(source, '--no-optional-locks', 'status', '--porcelain'))
         require(original(source, 'merge-base', base, revision).decode().strip() == base)
         proposed = parse(load(incoming / 'proposed.json'))
-        require(digest(proposed['plan']) == request.get('stream_subject', request['decoded_snapshot'])[4])
+        require(digest(proposed['plan']) == (request.get('stream_query') or request.get('stream_subject') or request['decoded_snapshot'])[4])
         sdk = proposed['plan']['revision']
         require(sdk_os.provider_archive(objects, sdk) == sdk_os.CURSOR_ARCHIVE)
         guard()

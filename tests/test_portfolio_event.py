@@ -308,7 +308,8 @@ def test_reviewed_delivery(tmp_path,monkeypatch,mode):
 
 
 @pytest.mark.skipif(not shutil.which('inotifywait') or not shutil.which('setpriv'),reason='Linux watcher tools')
-@pytest.mark.parametrize('mode',['idle','transition','paused','expired','unlocked','wrong_tip','changed','busy','timeout','next'])
+@pytest.mark.parametrize('mode',['idle','transition','paused','expired','unlocked','wrong_tip','changed','busy','timeout','next',
+                                 'discard', 'double', 'unsafe', 'same'])
 def test_await_watcher_publication(tmp_path,monkeypatch,mode):
     import fcntl
     import os
@@ -354,10 +355,30 @@ def test_await_watcher_publication(tmp_path,monkeypatch,mode):
                     (controls/'wakeup').touch()
                 return raw
             monkeypatch.setattr(event,'load',load)
+        if mode in ('discard', 'double', 'unsafe', 'same'):
+            original=event.status_snapshot
+            calls=[]
+            def interrupted(path, guard):
+                calls.append(1)
+                if len(calls)==1 or mode=='double':
+                    other=controls/'new'
+                    if mode=='unsafe':
+                        other.symlink_to(tip)
+                    else:
+                        other.write_text(json.dumps(row))
+                    if mode!='same':
+                        other.replace(path)
+                    raise ValueError('invalid input file')
+                return original(path,guard)
+            monkeypatch.setattr(event,'status_snapshot',interrupted)
         def run():
-            return event.await_publication(controls,reserve,runtime,timeout=.3 if mode=='timeout' else 5,
+            return event.await_publication(controls,reserve,runtime,timeout=.3 if mode in ('timeout','same') else 5,
                                            expected_revision='b'*40 if mode=='next' else None)
-        if mode in ('idle','transition','next'):
+        if mode in ('double', 'unsafe', 'same'):
+            with pytest.raises({'double':ValueError,'unsafe':PermissionError,'same':TimeoutError}[mode]):
+                run()
+            assert len(calls)==(2 if mode=='double' else 1)
+        elif mode in ('idle','transition','next','discard'):
             result=run()
             assert result['watcher']==os.getpid() and result['revision']=='b'*40
             assert not result['dispatch_authorized'] and not list(reserve.iterdir())

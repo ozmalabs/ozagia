@@ -60,10 +60,10 @@ def observe(args, announce):
             sdk = Path(request['sdk'])
             source = Path(request['source'])
             history = sdk_history_check.compare(sdk, Path(request['history']), request['history_pin'])
-            if comparison.get('task') in ('C2', 'web-subject', 'decoded-snapshot', 'stream-subject'):
+            if comparison.get('task') in ('C2', 'web-subject', 'decoded-snapshot', 'stream-subject', 'stream-query'):
                 from .interaction_delivery import reopen
                 prior = reopen(sdk, comparison, request['interaction'], stable, request.get('web_subject'),
-                               request.get('decoded_snapshot'), request.get('stream_subject'))
+                               request.get('decoded_snapshot'), request.get('stream_subject'), request.get('stream_query'))
                 delivery_maintenance.validate(prior, history['deliveries'][-1])
             else:
                 delivery_maintenance.validate(comparison, history['deliveries'][-1])

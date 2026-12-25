@@ -161,8 +161,9 @@ def provider_archive(sdk,revision):
     git=leases.delivery.original
     row=git(sdk,'show','-s','--format=%H %P %T',revision).decode().split()
     from . import stream_ci
-    if row == [stream_ci.MERGED, stream_ci.BASE, stream_ci.TREE]:
-        require(revision == stream_ci.MERGED and git(sdk,'diff','--no-renames','--name-only','-z',row[1],revision)==
+    if row in ([stream_ci.MERGED, stream_ci.BASE, stream_ci.TREE],
+               [stream_ci.QUERY_MERGED, stream_ci.MERGED, stream_ci.QUERY_TREE]):
+        require(revision == row[0] and git(sdk,'diff','--no-renames','--name-only','-z',row[1],revision)==
                 b'typescript/src/web-service.ts\0typescript/test/web-service.test.ts\0')
         return CURSOR_ARCHIVE
     if row in ([revision,'1052cb7241d7934eb8a0612f1c85417f9ffd4aac','babe157d2958a1555ec1cec58bd30b0c57b5ee73'],

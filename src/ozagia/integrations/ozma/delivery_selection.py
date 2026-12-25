@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 from ozagia.core import bootstrap_review
-from ozagia.core.consumer_intake import load, parse, unique
+from ozagia.core.consumer_intake import load, parse, stamp, unique
 from ozagia.core.work_generation import digest
 from . import delivery_cycle, delivery_intake, portfolio_event, sdk_events, sdk_portfolio_readers
 from .local_authority import require
@@ -24,7 +24,7 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
     require(digest(request) == pin)
     controls, lock = Path(request['controls']), Path(request['lock'])
     proposed = parse(load(incoming / 'proposed.json'))
-    require(digest(proposed['plan']) == request.get('stream_subject', request['decoded_snapshot'])[4])
+    require(digest(proposed['plan']) == (request.get('stream_query') or request.get('stream_subject') or request['decoded_snapshot'])[4])
     sdk = proposed['plan']['revision']
     key = identity(sdk, revision)
     folder = journal / key
@@ -37,6 +37,7 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
                 and proposal_branch != 'dev/supervised-execution')
         binding = digest([binding, proposal_branch])
     dirs = {d: d.lstat() for d in (controls, controls.parent, journal, journal.parent, incoming, template.parent)}
+    fixed = {}
 
     def guard():
         for path, info in dirs.items():
@@ -44,6 +45,9 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
         require(not any(os.path.lexists(d / k) for d in (*dirs, folder, reservation) for k in ('STOP', 'PAUSE')))
         require(journal.stat().st_uid == os.geteuid() and not journal.stat().st_mode & 0o077)
         require(parse(load(template)) == request and parse(load(incoming / 'proposed.json')) == proposed)
+        if fixed:
+            require(not os.path.lexists(reservation / 'delivery/held.json'))
+            require(all(p.resolve(strict=True) == p and stamp(p) == identity for p, identity in fixed.items()))
 
     guard()
     with sdk_events.owner(journal):
@@ -57,12 +61,24 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
     with sdk_events.owner(folder):
         guard()
         started, finished = folder / 'start.json', folder / 'result.json'
+        recovering = False
         if not fresh:
-            require(started.is_file() and finished.is_file())
+            require(started.is_file())
             admitted = parse(load(started))
             require(admitted['binding'] == binding and admitted['key'] == key)
-            saved = parse(load(finished))
-            require(saved['admission'] == digest(admitted) and saved['status'] == 'review_required')
+            if os.path.lexists(finished):
+                saved = parse(load(finished))
+                require(saved['admission'] == digest(admitted) and saved['status'] == 'review_required')
+            else:
+                # A cycle is committed only after restart and ownership return.
+                # Never resume a worker from an incomplete or held reservation.
+                receipt = reservation / 'delivery/cycle.json'
+                require(receipt.is_file() and receipt.resolve(strict=True) == receipt
+                        and not os.path.lexists(receipt.parent / 'held.json'))
+                for directory in (reservation, receipt.parent):
+                    dirs[directory] = directory.lstat()
+                fixed.update({p: stamp(p) for p in (receipt, started)})
+                recovering = True
         else:
             reservation.mkdir(mode=0o700)
             publication = portfolio_event.await_publication(controls, reservation, runtime, expected_revision=sdk)
@@ -94,9 +110,13 @@ def select(template, pin, objects, incoming, runtime, journal, revision, base, *
             require(parse(load(scope / 'publication.json')) == admitted['publication']
                     and all(intake[k] == v for k, v in admitted['intake'].items()))
         row = dict(result, admission=digest(admitted))
-        if fresh:
+        if recovering:
+            require(result['status'] == 'review_required' and parse(load(receipt)) == result
+                    and not os.path.lexists(receipt.parent / 'held.json'))
+        if fresh or recovering:
             retain(folder, finished.name, json.dumps(row, sort_keys=True).encode(), guard)
         require(parse(load(finished)) == row)
+        guard()
         if proposal_branch is not None and result['status'] == 'review_required':
             from .delivery_submission import prepare
             proposal = prepare(scope, controls, lock, digest(result), proposal_branch)

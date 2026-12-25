@@ -15,12 +15,14 @@ from .sdk_branch_inventory import inventory
 from .sdk_premerge import reviewed_paths
 
 
-def successor(prior, result, *, web=False, snapshot=False, stream=False):
+def successor(prior, result, *, web=False, snapshot=False, stream=False, query=False):
     """Join C2 to the exact storage predecessor, keeping their CI receipts distinct."""
+    require(not query or stream)
     if stream:
-        require(snapshot and web and result['task'] == 'stream-subject')
+        require(snapshot and web and result['task'] == ('stream-query' if query else 'stream-subject'))
         row = prior
-        for task in ('decoded-snapshot', 'web-subject', 'C2'):
+        chain = ('decoded-snapshot', 'web-subject', 'C2')
+        for task in (('stream-subject', *chain) if query else chain):
             require(row['task'] == task and set(row['main']['runs'] + row['branch']['runs']).isdisjoint(
                     result['main']['runs'] + result['branch']['runs']))
             if task != 'C2':
@@ -44,7 +46,20 @@ def successor(prior, result, *, web=False, snapshot=False, stream=False):
     return dict(result, predecessor=prior, history=prior['history'])
 
 
-def reopen(sdk, comparison, inputs, guard, web_inputs=None, snapshot_inputs=None, stream_inputs=None):
+def append_stream(sdk, prior, inputs, guard, *, query=False):
+    candidate, captures, evidence_pin, branch_pin, plan_pin = inputs
+    row = compare(sdk, Path(candidate), Path(captures), evidence_pin, branch_pin, plan_pin,
+                  guard, web=True, snapshot=True, stream=True, query=query)
+    return successor(prior, row, web=True, snapshot=True, stream=True, query=query)
+
+
+def reopen(sdk, comparison, inputs, guard, web_inputs=None, snapshot_inputs=None, stream_inputs=None, query_inputs=None):
+    if query_inputs:
+        require(stream_inputs)
+        prior = comparison['predecessor']
+        storage = reopen(sdk, prior, inputs, guard, web_inputs, snapshot_inputs, stream_inputs)
+        require(append_stream(sdk, prior, query_inputs, guard, query=True) == comparison)
+        return storage
     if stream_inputs:
         require(snapshot_inputs and web_inputs)
         prior = comparison['predecessor']
@@ -100,8 +115,9 @@ def validate(proofs, pr, merged, *, web=False, snapshot=False):
     return paths
 
 
-def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *, web=False, snapshot=False, stream=False):
+def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *, web=False, snapshot=False, stream=False, query=False):
     from . import stream_ci
+    require(not query or stream)
     require(not stream or (web and snapshot))
     candidate = folder / ('detached' if web else 'sdk')
     dirs = (root, root / '.git', folder, candidate, captures)
@@ -142,14 +158,14 @@ def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *
     plan = capture['plan']
     merged = plan['revision']
     if stream:
-        require(digest(plan) == plan_pin and merged == stream_ci.MERGED)
+        require(digest(plan) == plan_pin and merged == (stream_ci.QUERY_MERGED if query else stream_ci.MERGED))
     else:
         sdk_tracking_ci.reviewed_input(plan, plan_pin, merged)
     require(capture['proposed_pin'] == plan_pin and capture['status'] == 'review_required'
             and capture['approval'] is capture['acceptance'] is None and capture['dispatch_authorized'] is False
             and capture['run_file'] == plan['capture'] + '-runs.json')
     pr = capture['pr']
-    paths = stream_ci.validate(proofs, pr, merged) if stream else validate(proofs, pr, merged, web=web, snapshot=snapshot)
+    paths = stream_ci.validate(proofs, pr, merged, query=query) if stream else validate(proofs, pr, merged, web=web, snapshot=snapshot)
     base, head, tree = pr['baseRefOid'], pr['headRefOid'], proofs[0]['value']['tree']
     for repo, revision in ((root, head), (root, merged), (candidate, head)):
         stable()
@@ -168,9 +184,9 @@ def compare(root, folder, captures, evidence_pin, branch_pin, plan_pin, guard, *
             and set(main['runs']).isdisjoint(branch['runs']))
     stable()
     if stream:
-        return dict(status='matched', task='stream-subject', base=base, head=head, tree=tree, merged=merged,
+        return dict(status='matched', task='stream-query' if query else 'stream-subject', base=base, head=head, tree=tree, merged=merged,
                     branch=branch, main=main, oracle=proofs[1]['value']['oracle'], comparisons=12, rejected=6,
-                    baseline_failed=1, passed=7, provider='local-mock', transitions=6, vacant=True,
+                    baseline_failed=1, passed=proofs[1]['value']['passed'],  provider='local-mock', transitions=6, vacant=True,
                     live_handover=False, approval=None, acceptance=None, dispatch_authorized=False)
     details = dict(comparisons=32, rejected=16, mutation=proofs[1]['value']['mutation']) if web else dict(traces=43, rejected=24)
     return dict(status='matched', task='decoded-snapshot' if snapshot else 'web-subject' if web else 'C2', base=base, head=head, tree=tree, merged=merged,

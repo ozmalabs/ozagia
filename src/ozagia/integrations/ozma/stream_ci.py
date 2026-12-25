@@ -11,6 +11,10 @@ MERGED = 'fecaed6ca416bc5382bc1889fe1e01d848a14831'
 BASE = '1b2a03ff7bb1cbb579761e2cf21c21a42157cf26'
 TREE = 'c03ddd2aaef9d761d973554467c81d5b00d1482c'
 BRANCH = 'dev/stream-subject-binding'
+QUERY_BRANCH = 'dev/stream-query-snapshot'
+QUERY_HEAD = '27afd12d8d182251428e4af2f9004c331b6e9124'
+QUERY_TREE = '0d486fe189ae7e79414e67027459f6474716dea3'
+QUERY_MERGED = '2b97c3575f8ebf10377fc5006d989c2f6bc345b7'
 PROTO = 'Protocol compatibility'
 TYPESCRIPT = 'TypeScript SDK'
 CONTROLLER = 'Controller HTTP snapshot'
@@ -23,11 +27,11 @@ JOBS = {
 
 def inventory(rows, revision, branch):
     require(re.fullmatch('[a-f0-9]{40}', revision) and type(rows) is list and len(rows) == 3)
-    if branch == BRANCH:
-        require(revision == HEAD)
+    if branch in (BRANCH, QUERY_BRANCH):
+        require(revision == (HEAD if branch == BRANCH else QUERY_HEAD))
         pending = {('push', PROTO), ('pull_request', PROTO), ('pull_request', TYPESCRIPT)}
     else:
-        require(branch == 'main' and revision == MERGED)
+        require(branch == 'main' and revision in (MERGED, QUERY_MERGED))
         pending = {('push', name) for name in JOBS}
     runs, jobs = set(), set()
     steps = skipped = 0
@@ -59,7 +63,7 @@ def inventory(rows, revision, branch):
             else:
                 passed(step)
             steps += 1
-    require(not pending and skipped == 1 and steps == (27 if branch == BRANCH else 28))
+    require(not pending and skipped == 1 and steps == (28 if branch == 'main' else 27))
     return dict(branch=branch, revision=revision, runs=sorted(runs), jobs=len(jobs), steps=steps, skipped=skipped)
 
 
@@ -71,17 +75,22 @@ def inspect(rows, revision, plan, pin):
                 approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
 
 
-def validate(proofs, pr, merged):
+def validate(proofs, pr, merged, *, query=False):
     from .sdk_premerge import reviewed_paths
     writer, review, final = (r['value'] for r in proofs)
-    require(merged == MERGED and pr['mergeCommit']['oid'] == merged and pr['state'] == 'MERGED'
-            and pr['isCrossRepository'] is False and pr['number'] == 76 and pr['baseRefName'] == 'main'
-            and pr['headRefName'] == BRANCH and pr['headRefOid'] == final == HEAD
-            and pr['baseRefOid'] == writer['base'] == BASE and writer['tree'] == review['tree'] == TREE)
-    require(writer['pid'] != review['pid'] and review['approval'] is None and review['passed'] == 7
-            and review['baseline_passed'] == 6 and review['baseline_failed'] == 1
+    number, branch, base, head, tree, expected, passed, oracle = (
+        (77, QUERY_BRANCH, MERGED, QUERY_HEAD, QUERY_TREE, QUERY_MERGED, 8,
+         '82b6144f44c1e12304e8f7c29a4c486ce0e181906dd33f13b5f8c2f88d7abb66') if query else
+        (76, BRANCH, BASE, HEAD, TREE, MERGED, 7,
+         'ffb569f769d35797d41b0661bb012ef52519fb6a157eb3df25157e4fcef208ff'))
+    require(merged == expected and pr['mergeCommit']['oid'] == merged and pr['state'] == 'MERGED'
+            and pr['isCrossRepository'] is False and pr['number'] == number and pr['baseRefName'] == 'main'
+            and pr['headRefName'] == branch and pr['headRefOid'] == final == head
+            and pr['baseRefOid'] == writer['base'] == base and writer['tree'] == review['tree'] == tree)
+    require(writer['pid'] != review['pid'] and review['approval'] is None and review['passed'] == passed
+            and review['baseline_passed'] == passed - 1 and review['baseline_failed'] == 1
             and review['cases'] == 12 and review['rejected'] == 6
-            and review['oracle'] == 'ffb569f769d35797d41b0661bb012ef52519fb6a157eb3df25157e4fcef208ff')
-    paths = reviewed_paths(BASE, HEAD, TREE, 'stream-subject')
+            and review['oracle'] == oracle)
+    paths = reviewed_paths(base, head, tree, 'stream-query' if query else 'stream-subject')
     require(sorted(writer['files']) == paths.decode().split('\0')[:-1])
     return paths
