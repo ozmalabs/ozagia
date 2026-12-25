@@ -39,7 +39,14 @@ def test_console_contract_on_pinned_sdk(request,tmp_path):
                        for k in ('STOP','PAUSE'))
 
     def exchange(name,request):
+        nonlocal server
         guard()
+        if name=='submit' and len(sessions)==1:
+            # Discard the first console instance's in-memory request state. Keep
+            # the service alive to detect duplicate turns after reopening.
+            server.shutdown()
+            server.server_close()
+            server = make_server(service)
         headers = {'Origin':f'http://127.0.0.1:{server.port}','Content-Type':'application/json'} if request['method']=='POST' else {}
         status, meta, raw = call_api(server,request['method'],token_path(server,request['url']),
                                      headers=headers,raw=request.get('body'))
@@ -72,7 +79,7 @@ def test_console_contract_on_pinned_sdk(request,tmp_path):
             stream = dict(method='GET',url='/api/runs/events?id='+session)
             frames = exchange('events',wire.route('events',stream,session))
             assert [name for name,_ in frames]==['snapshot','end'] and frames[0][1]['session']==session
-        assert len(sessions)==2 and sessions[0]==sessions[1] and service.turns.count(sessions[0])==1
+        assert len(sessions)==2 and sessions[0]==sessions[1] and service.turns.count()==1
     finally:
         server.shutdown()
         server.server_close()
