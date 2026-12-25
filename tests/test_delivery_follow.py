@@ -1,0 +1,66 @@
+import json
+import pytest
+from ozagia.integrations.ozma import delivery_follow as follow
+
+
+@pytest.mark.parametrize('fault', ['none', 'replaced', 'pause', 'hold', 'priority', 'revision', 'proposal', 'overlap', 'lost'])
+def test_follow_reopens_without_writing_work(tmp_path, monkeypatch, fault):
+    journal, controls, output = (tmp_path/n for n in ('journal','controls','output'))
+    for d in (journal, controls, output):
+        d.mkdir(mode=0o700)
+    lock = tmp_path/'capacity'
+    lock.touch()
+    sdk, revision, base = ('a'*40, 'b'*40, 'c'*40)
+    folder = journal/follow.delivery_selection.identity(sdk, revision)
+    scope = folder/'work/delivery'
+    target = folder/'submission.json'
+    start = dict(key=folder.name, intake=dict(revision=sdk), priority=dict(task='sdk:C1' if fault=='priority' else 'sdk:C2'))
+    cycle = dict(review_pin='pin', source=base if fault=='revision' else revision, sdk=sdk, base=base, status='review_required')
+    proposal = dict(review='pin', head='d'*40, tree='e'*40, records='audit', tests=4,
+                    publication_authorized=False, dispatch_authorized=False)
+    waits = []
+
+    def wait(path, dirs, guard, timeout):
+        guard()
+        assert path.parent in dirs and 0 < timeout <= 3600
+        waits.append(path)
+        if path != target:
+            path.mkdir(mode=0o700)
+            return
+        for name, row in [(folder/'start.json', start), (scope/'cycle.json', cycle),
+                          (folder/'result.json', dict(cycle, admission=follow.digest(start))), (target,proposal)]:
+            name.write_text(json.dumps(row))
+        if fault=='hold':
+            (scope/'held.json').touch()
+
+    def prepare(*args):
+        assert args == (scope, controls, lock, follow.digest(cycle), 'dev/work')
+        if fault=='replaced':
+            target.rename(folder/'previous')
+            target.write_text(json.dumps(proposal))
+        if fault=='pause':
+            (controls/'PAUSE').touch()
+        return dict(proposal, tests=5) if fault=='proposal' else proposal
+
+    monkeypatch.setattr(follow, 'wait_capture', wait)
+    monkeypatch.setattr(follow.delivery_submission, 'prepare', prepare)
+    args = journal, controls, lock, output, sdk, revision, base, 'dev/work'
+    if fault=='overlap':
+        with follow.sdk_events.owner(output), pytest.raises(follow.sdk_events.ScopeBusy):
+            follow.follow(*args)
+        assert not waits
+    elif fault in ('none','lost'):
+        row = follow.follow(*args)
+        assert row['submission']==follow.digest(proposal) and row['approval'] is None
+        before = {p:p.stat().st_ctime_ns for p in tmp_path.rglob('*')}
+        if fault=='lost':
+            target.unlink()
+            with pytest.raises(PermissionError):
+                follow.follow(*args)
+        else:
+            assert follow.follow(*args)==row and before=={p:p.stat().st_ctime_ns for p in tmp_path.rglob('*')}
+        assert waits==[folder, scope.parent, scope, scope/'operation', target]
+    else:
+        with pytest.raises(PermissionError):
+            follow.follow(*args)
+        assert not any(output.iterdir())
