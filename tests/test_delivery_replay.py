@@ -2,6 +2,35 @@ import pytest
 from ozagia.integrations.ozma import delivery_replay as replay
 
 
+@pytest.mark.parametrize('fault',['none','priority','snapshot','runtime','cycle','sdk','key','result','proof'])
+def test_previous_admission_is_bound_to_actual_priority_and_cycle(fault):
+    ranked = dict(snapshot='snap',ranked=['first','second'])
+    start = dict(key='key',priority='first',publication=dict(runtime='runner',revision='sdk',snapshot='snap'),
+                 intake=dict(revision='sdk',ranking=ranked))
+    if fault=='priority':
+        start['priority']='second'
+    if fault=='snapshot':
+        ranked['snapshot']='other'
+    cycle = dict(sdk='sdk')
+    proof = dict(key='key',cycle=replay.digest(cycle),admission=replay.digest(start))
+    result = dict(cycle,admission=proof['admission'])
+    launch = dict(key='key',comparison=replay.digest(proof),sdk='sdk')
+    if fault=='cycle':
+        cycle['extra']=1
+    if fault=='sdk':
+        launch['sdk']='wrong'
+    if fault=='result':
+        result['extra']=1
+    if fault=='proof':
+        proof['extra']=1
+    args = start,result,cycle,proof,launch,'other' if fault=='key' else 'key','old' if fault=='runtime' else 'runner'
+    if fault=='none':
+        replay.admission(*args)
+    else:
+        with pytest.raises(PermissionError):
+            replay.admission(*args)
+
+
 @pytest.mark.parametrize('fault',['none','number','run','merge','capture','review','readback','attempt','authority','branch'])
 def test_retained_ci_and_response_must_match(monkeypatch,fault):
     limits = dict(approval=None,acceptance=None,dispatch_authorized=False,publication_authorized=False)

@@ -32,6 +32,15 @@ def verify(plan, template, discovery, proposal, number, proof, review, response,
     require(readback == dict(review, integration=readback['integration']) and digest(readback) == result['readback'])
 
 
+def admission(start, result, cycle, proof, launch, key, runtime):
+    require(start['key']==proof['key']==launch['key']==key and start['publication']['runtime']==runtime)
+    require(start['publication']['revision']==start['intake']['revision']==cycle['sdk']==launch['sdk'])
+    require(start['priority']==start['intake']['ranking']['ranked'][0])
+    require(start['publication']['snapshot']==start['intake']['ranking']['snapshot'])
+    require(digest(start)==proof['admission'] and result==dict(cycle,admission=proof['admission']))
+    require(digest(cycle)==proof['cycle'] and digest(proof)==launch['comparison'])
+
+
 def reopen(inputs, key, guard):
     folder = inputs['journal']/key
     private, hosted = inputs['output'], inputs['hosted']
@@ -44,7 +53,7 @@ def reopen(inputs, key, guard):
              inputs['notice'], comparison/'comparison.json', comparison/'review.json', comparison/'response.json',
              comparison/'readback.json', output/'capture.json', private/'reconciled.json', private/'comparison.json',
              private/'launch.json', observer/'lanes.json', output/'integration.json', output/'suite/completed.json',
-             output/'suite/request.json', lock)
+             output/'suite/request.json', lock, folder/'start.json',folder/'result.json',folder/'work/delivery/cycle.json')
     guard()
     fixed = {p:stamp(p) for p in paths}
     dirs = {d:d.lstat() for d in (repo, repo/'.git', observer, *(p.parent for p in paths))}
@@ -63,6 +72,7 @@ def reopen(inputs, key, guard):
         plan, template, discovery, proposal, notice, proof, review, response, readback, capture, result, comparison_row = (
             parse(load(p)) for p in paths[:12])
         require(digest(template) == inputs['ci_pin'])
+        admission(*(parse(load(p)) for p in paths[-3:]),comparison_row,parse(load(private/'launch.json')),key,inputs['runtime'])
         number = delivery_chain.submitted(notice, proposal, comparison_row, digest(proposal))
         verify(plan, template, discovery, proposal, number, proof, review, response, readback, capture, result)
         stable()
