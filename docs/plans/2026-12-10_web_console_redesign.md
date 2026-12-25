@@ -1,6 +1,6 @@
 # Ozagia site: one workspace for projects, agents and research
 
-Status: **R0–R6 implemented; R7 automated checks and hosted recovery rehearsed; human acceptance remains.** Owner decisions are recorded below. See [R7 checkpoint](#r7-checkpoint-2026-12-11) and [Finish R7 with representative decisions](#finish-r7-with-representative-decisions).
+Status: **R0–R6 implemented; R7 automated checks and hosted recovery rehearsed; human acceptance remains.** Owner decisions are recorded below. See [R7 checkpoint](#r7-checkpoint-2026-12-11-acceptance) and [Finish R7 with representative decisions](#finish-r7-with-representative-decisions).
 
 Builds on the [website and project management stream](2026-12-04_website_project_management_stream.md)
 (Stream B) and replaces its current console UI. It keeps Stream B's authority

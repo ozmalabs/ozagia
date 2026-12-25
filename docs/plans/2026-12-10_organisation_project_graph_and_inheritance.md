@@ -1,6 +1,10 @@
 # Organisation, project type and ownership in Ozagia's relationship graph
 
-**Status:** design extension to the [adaptive process library](2026-12-10_adaptive_development_release_process_library.md); no runtime implementation or external changes.
+**Status:** design extension to the [adaptive process library](2026-12-10_adaptive_development_release_process_library.md). The [manifest resolver](../../src/ozagia/core/process_organisation.py)
+now reads explicitly supplied TOML. See [process commands](../processes.md) and
+the [bounded implementation](2026-12-10_process_library_implementation.md).
+This advisory projection does not authenticate the manifest author, confer
+membership or enforce a platform gate.
 
 ## Model
 

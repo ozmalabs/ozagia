@@ -1,5 +1,9 @@
 # ozagia
 
+[Install a release](docs/install.md) · [Use the local console](docs/console.md) · [Inspect the project runner](docs/unattended_project_runner.md) · [Release and plan status](docs/roadmap.md)
+
+For a first look, start with the installed version and its help. Source-tree experiments, live evaluation and unattended execution have separate prerequisites. No demo or design example authorizes a change to another project.
+
 **Ozma advanced graph integration agent.** A live code graph for LLM coding
 agents: index a repository into typed nodes (files, symbols, tests, docs,
 imports, call edges), keep it current while the agent edits, and put it in the

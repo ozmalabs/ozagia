@@ -4,13 +4,14 @@ Settings has three destinations, with scope visible before a person changes anyt
 
 | Section | What belongs here | Where changes take effect |
 |---|---|---|
-| Personal | Appearance, notification permission, security keys | This browser for preferences; the signed-in account for keys |
+| Personal | Appearance, notification permission, default run and follow-up time limit, security keys | This browser for preferences; the signed-in account for keys |
 | System | Workspace, public origin, sign-in mode, write mode, and project registration source | Console service configuration; workspace health and maintenance remain under System |
-| Inference | Agent service state and launch model selection; default run and follow-up time limit | Shared service for model selection; this browser for the editable time limit |
+| Inference | Agent service state and launch model selection | Shared service, subject to operator access |
 
-The first delivery gives the existing settings clear locations, reports the
-deployed configuration without exposing credentials, and makes the browser
-timeout default editable. Project membership and gate/run policy keep their
+In [Personal](../../web/src/routes/Settings.svelte), **Default time limit (seconds)**
+is saved in this browser. You can override it before sending. Changing it does
+not extend an approved run. Check [operator settings](../../web/src/components/OperatorSettings.svelte)
+for the deployment and inference controls visible to your account. Project membership and gate/run policy keep their
 existing authority and storage. A service running an older protocol-compatible
 release is shown as not reporting its model; no model is inferred from a default.
 

@@ -21,7 +21,7 @@ the Rust live test skips honestly. `typescript-language-server` is absent.
 Embeddings and a shared multi-user Merkle index remain deferred.
 
 **Goal.** Execute the P0/P1/P2/P3 steps from
-[`GRAPH_CODING_LANDSCAPE.md`](GRAPH_CODING_LANDSCAPE.md):
+[original landscape review](../research/landscape.md):
 
 1. compiler-accurate code intelligence (LSP);
 2. symbol-level impact;

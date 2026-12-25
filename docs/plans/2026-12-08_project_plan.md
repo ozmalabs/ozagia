@@ -1,11 +1,11 @@
 # Ozagia project plan
 
-**Current delivery order (December 17):** [Ozagia runs Ozma](2026-12-17_ozma_bootstrap.md).
+**December 17 bootstrap order:** [Ozagia runs Ozma](2026-12-17_ozma_bootstrap.md).
 Use B0–B6 to join the existing workstreams into one independently verifiable
 workflow. The December 12 demonstration below is the single-task baseline.
 
-Date: 2026-12-08. Status: actionable current-state plan. Supersedes no other
-plan; it consolidates the roadmap (`docs/roadmap.md`), the plan-state audit,
+Date: 2026-12-08. This is the sequencing baseline. Check the [release roadmap](../roadmap.md)
+and [runner](../unattended_project_runner.md) before scheduling. It consolidates the roadmap (`docs/roadmap.md`), the plan-state audit,
 the feature inventory (`FEATURES.md`), the codebase structure and the delivery
 streams into one sequenced document.
 

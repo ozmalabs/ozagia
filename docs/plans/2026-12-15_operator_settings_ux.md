@@ -2,8 +2,13 @@
 
 The hosted acceptance test is whether an operator can tell what a run will
 use, provision a permitted model, switch to it, and predict what happens after
-restart. Start with the current hosted state: agent connected, backend chooses
-the model, no model catalog.
+restart. Use the original empty-catalog case as a fixture: connected agent,
+backend-selected model and no model catalog. Confirm live settings separately.
+The [settings page](../../web/src/routes/Settings.svelte) puts the browser
+timeout under Personal. System and Inference links depend on the session.
+See [web settings](2026-12-15_web_settings.md) for scope and restart behavior.
+
+## Original design criteria
 
 1. Put **Inference** under **System**. Lead with the current and restart
    selections, agent readiness, and the next available action. Keep release

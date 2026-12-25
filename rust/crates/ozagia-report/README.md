@@ -64,19 +64,22 @@ filesystem access, repair, authorization or writes. Its disposable fixtures
 compare the replay projection against `OutcomeStore.inspect` for eight
 materialized cases, including reconciliation before a later scope revocation.
 
+Run from the repository root with cached dependencies. Use Cargo's
+default target directory or set `CARGO_TARGET_DIR` to a private writable
+build directory. Follow the host's temporary-space policy.
+
 ```sh
 python3 rust/scripts/validate_aperture_fixtures.py
 PYTHONPATH=src python3 rust/scripts/validate_project_workspace_fixtures.py
 PYTHONPATH=src python3 rust/scripts/validate_outcome_list_fixtures.py
 PYTHONPATH=src python3 rust/scripts/validate_outcome_list_view_fixtures.py
-TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
   CARGO_BUILD_JOBS=1 cargo test --offline --locked -p ozagia-report \
   --manifest-path rust/Cargo.toml
 ```
 
 ## O7 graph reader and HTML report
 
-read_graph(root, relative_path, max_bytes)` reads only an explicitly selected
+`read_graph(root, relative_path, max_bytes)` reads only an explicitly selected
 root-relative path through `ozagia-fs::read_bytes`. It decodes UTF-8 JSON,
 requires an object, and returns typed categories for missing paths, read errors,
 malformed JSON, non-object JSON, root escapes, negative limits and oversized
