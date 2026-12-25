@@ -29,7 +29,13 @@ def compare(packet, hosted, queue):
             and delivery['dependents']['records'] == packet['records'] and delivery['dependents']['selections'] == 15)
     require(all(row['dispatch_authorized'] is False and row['approval'] is row['acceptance'] is None
                 for row in (packet, hosted, private, delivery)))
-    observed = [dict(sdk=packet['sdk'], main_steps=delivery['main']['steps'], branch_steps=delivery['branch']['steps']),
+    sdk = dict(sdk=packet['sdk'], main_steps=delivery['main']['steps'], branch_steps=delivery['branch']['steps'])
+    if delivery.get('task') == 'stream-subject':
+        from .stream_ci import MERGED
+        require(packet['sdk'] == MERGED and delivery['main']['skipped'] == delivery['branch']['skipped'] == 1
+                and sdk['main_steps'] == 28 and sdk['branch_steps'] == 27)
+        sdk.update(main_skipped=1, branch_skipped=1, reason='tag-only snapshot version check')
+    observed = [sdk,
                 packet['consumer'], dict(report=products['media'], publication=products['publication']),
                 dict(report=products['gateway'], publication=products['publication']),
                 dict(provider=products['provider'], host_lease=None),

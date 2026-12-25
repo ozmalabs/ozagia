@@ -121,6 +121,8 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
     if merged:
         require(discover()==discovered)
         plan=dict(schema='org.ozagia.sdk-ci-review/1',revision=merged,capture=digest(rows),runs=discovered['runs'])
+        if stream:
+            stream_ci.inspect(rows, merged, plan, digest(plan))
         result=dict(status='review_required',plan=plan,proposed_pin=digest(plan),branch_checks=checked,verified=False)
     else:
         result = check(rows,head,first['headRefName'])
