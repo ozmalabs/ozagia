@@ -116,6 +116,13 @@ def run(inputs,event,state,previous,submission,after,output):
                 fixed[path] = stamp(path)
             guard()
             require(parse(load(event))==parse(load(state/'start.json'))==expected)
+            prior = parse(load(output/'completed.json'))
+            retained = parse(load(after/'verified.json'))
+            require(prior['event']==digest(expected) and prior['dependent']==digest(retained)
+                    and prior['hosted']==digest(parse(load(output/'hosted.json'))))
+            require(all(r['approval'] is r['acceptance'] is None and r['dispatch_authorized'] is r['publication_authorized'] is False
+                        for r in (prior,retained,parse(load(output/'private.json')),parse(load(output/'hosted.json')),
+                                  parse(load(state/'completed.json'))['result'])))
             save('started',binding)
             triggered = parse(load(output/'trigger.json'))
             private = save('private',invoke('private'))

@@ -111,5 +111,5 @@ def test_completed_group_never_reissues_trigger_or_hosted_requests(tmp_path,monk
     else:
         with pytest.raises(PermissionError):
             group.run(*args)
-    assert calls==(['private','event','after'] if fault in ('none','grant') else [])
+    assert calls==(['private','event','after'] if fault=='none' else [])
     assert before=={p:p.stat().st_ctime_ns for p in tmp_path.rglob('*')}
