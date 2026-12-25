@@ -7,6 +7,7 @@ import signal
 import selectors
 import subprocess
 import sys
+import time
 
 from ozagia.core.consumer_intake import load, parse, stamp
 from ozagia.core.work_generation import digest
@@ -54,6 +55,7 @@ def watch(folder, private, observer, controls, lock, submission_pin, plan_pin):
         jobs = commands(folder,private,observer,controls,lock,submission_pin,plan_pin,proof['review'])
         children = {}
         ready = selectors.DefaultSelector()
+        deadline = time.monotonic() + 8100
         try:
             for argv, hosted in jobs:
                 guard()
@@ -63,7 +65,10 @@ def watch(folder, private, observer, controls, lock, submission_pin, plan_pin):
                 fd = os.pidfd_open(child.pid)
                 ready.register(fd, selectors.EVENT_READ, child)
             while children:
-                key, _ = ready.select()[0]
+                events = ready.select(max(0, deadline-time.monotonic()))
+                if not events:
+                    raise TimeoutError('delivery readers exceeded the group deadline')
+                key, _ = events[0]
                 child = key.data
                 ready.unregister(key.fd)
                 os.close(key.fd)
@@ -94,7 +99,11 @@ def watch(folder, private, observer, controls, lock, submission_pin, plan_pin):
                     except ProcessLookupError:
                         pass
             for child in children.values():
-                child.wait(timeout=15)
+                try:
+                    child.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait(timeout=15)
 
 
 if __name__ == '__main__':
