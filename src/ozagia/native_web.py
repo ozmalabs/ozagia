@@ -75,6 +75,11 @@ class Preview(Workspace):
             page = issue(self)
             if page:
                 return page
+        if section == 'settings':
+            from .native_settings_presentation import presentation
+            page = presentation(self)
+            if page:
+                return page
         kind = 'form' if 'input' in view else 'collection'
         values, commands, choices, facts = {}, [], {}, []
         result = dict(kind=kind, commands=commands, choices=choices, values=values, facts=facts,
@@ -91,10 +96,14 @@ class Preview(Workspace):
                 _, cards, _ = board._read()
                 for key, card in cards.items():
                     if key in targets:
-                        values[targets[key]] = card_summary(card)
+                        values[targets[key]] = card_summary(card, cards)
             elif board._page == 'card' and 'history' in targets:
-                card = board._read()[1][board._selected]
-                result.update(kind='task', title=card['title'], summary=card_summary(card))
+                cards = board._read()[1]
+                card = cards[board._selected]
+                result.update(kind='task', title=card['title'], summary=card_summary(card, cards))
+                for key, item in cards.items():
+                    if 'dependency:' + key in targets:
+                        values[targets['dependency:' + key]] = item['title']
                 for field, label in [('priority','Priority'), ('assign','Assignee'), ('due','Due date'), ('milestone','Milestone')]:
                     group = [h for h, key in keys.items() if key and key.startswith(field + ':')]
                     if group:
@@ -107,13 +116,6 @@ class Preview(Workspace):
             elif 'archive' in targets:
                 result.update(kind='transcript', title='Session history')
                 facts.extend(h for h, k in keys.items() if k and (k == controller.session or ':message:' in k))
-        elif section == 'settings' and controller.key is None:
-            result.update(kind='settings', title='Repository settings')
-            for k, item in controller._values().items():
-                if k in targets:
-                    value = item['value']
-                    values[targets[k]] = dict(label=item['description'], source=item['source'], key=k,
-                        value=('On' if value else 'Off') if type(value) is bool else str(value))
         elif section == 'inference' and 'route' in targets and 'catalog' in targets:
             result.update(kind='routing', title='Inference simulator')
             facts.append(targets['route'])
@@ -126,6 +128,7 @@ class Preview(Workspace):
         return result
 
 
-def card_summary(card):
+def card_summary(card, cards):
     return dict(state=card['state'], blocked=card['blocked'], waiting=card['blocked_by'],
+                waiting_titles=[cards[k]['title'] if k in cards else k for k in card['blocked_by']],
                 assignee=card['assignee'], priority=card['priority'], due=card['due_date'], milestone=card['milestone'])
