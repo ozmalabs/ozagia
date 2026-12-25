@@ -16,8 +16,9 @@ def subject(inputs):
     template = parse(load(inputs['template']))
     candidate = parse(load(inputs['incoming']/'proposed.json'))
     require(digest(template)==inputs['pin'] and digest(parse(load(inputs['ci_template'])))==inputs['ci_pin'])
-    latest = next(template[k] for k in ('span','json_response','stream_query','stream_subject','decoded_snapshot') if k in template)
-    require(digest(candidate['plan'])==latest[4])
+    latest = next((template[k] for k in ('span','json_response','stream_query','stream_subject','decoded_snapshot') if k in template),None)
+    require(type(latest) is list and len(latest)==5 and all(isinstance(x,str) for x in latest)
+            and digest(candidate['plan'])==latest[4])
     sdk = candidate['plan']['revision']
     return dict(schema='ozagia.delivery.wakeup.v1',sdk=sdk,source=inputs['revision'],
                 key=delivery_selection.identity(sdk,inputs['revision']),
