@@ -21,6 +21,8 @@ from .sdk_premerge import capacity_slot
 def arguments(template, scope, source, revision, base):
     paths = ('candidate', 'controller', 'controls', 'lock', 'packages', 'route', 'gateway_packet', 'system')
     groups = ('interaction', 'web_subject', 'extend_history', 'decoded_snapshot')
+    if 'stream_subject' in template:
+        groups += ('stream_subject',)
     require(template['private_merge'] == 'True' and all(Path(template[k]).is_absolute() for k in paths))
     require(all(re.fullmatch('[a-f0-9]{40}', v) for v in (revision, base)))
     values = {k: template[k] for k in (*paths, 'history_pin', 'evidence_pin')}
@@ -32,7 +34,7 @@ def arguments(template, scope, source, revision, base):
     for name in groups:
         group = template[name]
         require(type(group) is list and len(group) == 5 and all(type(v) is str and not v.startswith('-') for v in group))
-        if name == 'decoded_snapshot':
+        if name == groups[-1]:
             group = [group[0], str(scope / 'captures'), *group[2:]]
         argv.extend(['--' + name.replace('_', '-'), *group])
     return argv
@@ -113,7 +115,7 @@ def completed(scope, binding, guard):
     return summary
 
 
-def cycle(template, pin, objects, incoming, runtime, reservation, revision, base):
+def cycle(template, pin, objects, incoming, runtime, reservation, revision, base, *, replay_only=False, publication=None):
     source = Path(__file__).resolve().parents[4]
     scope = reservation / 'delivery'
     raw = load(template)
@@ -136,6 +138,11 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
                 source / '.ozagia', objects / '.ozagia') for k in ('STOP', 'PAUSE')))
 
     binding = digest([str(template), pin, str(objects), str(incoming), runtime, str(reservation), revision, base])
+    if publication is not None:
+        require(publication['runtime'] == runtime and publication['dispatch_authorized'] is False)
+        argv_pin = digest(publication)
+        binding = digest([binding, argv_pin])
+        cmd[8:8] = ['--publication-pin', argv_pin]
     guard()
     with sdk_events.owner(reservation), capacity_slot(lock, reservation, controls, True):
         guard()
@@ -144,12 +151,12 @@ def cycle(template, pin, objects, incoming, runtime, reservation, revision, base
                     and not scope.stat().st_mode & 0o077 and (scope / 'cycle.json').is_file())
             with sdk_events.owner(scope):
                 return completed(scope, binding, guard)
-        require(not any(reservation.iterdir()))
+        require(not replay_only and not any(reservation.iterdir()))
         require(request['route'] == str(controls.parent / 'ozagia-round-runtime/rust/noncore/route-policy/Cargo.toml'))
         require(not original(source, '--no-optional-locks', 'status', '--porcelain'))
         require(original(source, 'merge-base', base, revision).decode().strip() == base)
         proposed = parse(load(incoming / 'proposed.json'))
-        require(digest(proposed['plan']) == request['decoded_snapshot'][4])
+        require(digest(proposed['plan']) == request.get('stream_subject', request['decoded_snapshot'])[4])
         sdk = proposed['plan']['revision']
         require(sdk_os.provider_archive(objects, sdk) == sdk_os.CURSOR_ARCHIVE)
         guard()

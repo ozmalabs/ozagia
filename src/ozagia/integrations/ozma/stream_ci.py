@@ -1,0 +1,87 @@
+"""Check the reviewed TypeScript-only SDK workflow set, including the tag-only skip."""
+import re
+
+from ozagia.core.work_generation import digest
+from ozagia.integrations.github_ci import _digest
+from .local_authority import require
+from .sdk_branch_inventory import passed, STEPS
+
+HEAD = '5bf6b75c24fb45e7c832536e293e61f0b123bde0'
+MERGED = 'fecaed6ca416bc5382bc1889fe1e01d848a14831'
+BASE = '1b2a03ff7bb1cbb579761e2cf21c21a42157cf26'
+TREE = 'c03ddd2aaef9d761d973554467c81d5b00d1482c'
+BRANCH = 'dev/stream-subject-binding'
+PROTO = 'Protocol compatibility'
+TYPESCRIPT = 'TypeScript SDK'
+CONTROLLER = 'Controller HTTP snapshot'
+JOBS = {
+    PROTO: (443561846, 'buf', STEPS['buf']),
+    TYPESCRIPT: (438942443, 'generate, build and test', '9288538f1ef58094af0589992f6d4f29069980e81a2595e2ac0d83b350df24fb'),
+    CONTROLLER: (445076985, 'validate', 'cf6b6b2e9796fd604bbfc2395381c6f7a8c27b260dba50c8ae373a546b65fef4'),
+}
+
+
+def inventory(rows, revision, branch):
+    require(re.fullmatch('[a-f0-9]{40}', revision) and type(rows) is list and len(rows) == 3)
+    if branch == BRANCH:
+        require(revision == HEAD)
+        pending = {('push', PROTO), ('pull_request', PROTO), ('pull_request', TYPESCRIPT)}
+    else:
+        require(branch == 'main' and revision == MERGED)
+        pending = {('push', name) for name in JOBS}
+    runs, jobs = set(), set()
+    steps = skipped = 0
+    for row in rows:
+        pair = row['event'], row['name']
+        require(pair in pending)
+        pending.remove(pair)
+        passed(row)
+        workflow, job_name, step_pin = JOBS[row['name']]
+        number = row['databaseId']
+        url = f'https://github.com/ozmalabs/ozma-sdk/actions/runs/{number}'
+        require(type(number) is int and number > 0 and number not in runs and row['url'] == url
+                and row['headSha'] == revision and row['headBranch'] == branch
+                and type(row['attempt']) is int and row['attempt'] == 1
+                and type(row['workflowDatabaseId']) is int and row['workflowDatabaseId'] == workflow)
+        runs.add(number)
+        require(len(row['jobs']) == 1)
+        job = row['jobs'][0]
+        passed(job)
+        key = job['databaseId']
+        require(type(key) is int and key > 0 and key not in jobs and job['url'] == f'{url}/job/{key}'
+                and job['name'] == job_name and _digest([[s['number'], s['name']] for s in job['steps']]) == step_pin)
+        jobs.add(key)
+        for step in job['steps']:
+            if row['name'] == TYPESCRIPT and step['number'] == 3:
+                require(step['name'] == 'Check snapshot version' and step['status'] == 'completed'
+                        and step['conclusion'] == 'skipped')
+                skipped += 1
+            else:
+                passed(step)
+            steps += 1
+    require(not pending and skipped == 1 and steps == (27 if branch == BRANCH else 28))
+    return dict(branch=branch, revision=revision, runs=sorted(runs), jobs=len(jobs), steps=steps, skipped=skipped)
+
+
+def inspect(rows, revision, plan, pin):
+    checked = inventory(rows, revision, 'main')
+    require(digest(plan) == pin and plan == dict(schema='org.ozagia.sdk-ci-review/1', revision=revision,
+            capture=digest(rows), runs={r['name']: r['databaseId'] for r in rows}))
+    return dict(checked, capture=plan['capture'], verified=True, failures=[], scope='hosted SDK push only',
+                approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)
+
+
+def validate(proofs, pr, merged):
+    from .sdk_premerge import reviewed_paths
+    writer, review, final = (r['value'] for r in proofs)
+    require(merged == MERGED and pr['mergeCommit']['oid'] == merged and pr['state'] == 'MERGED'
+            and pr['isCrossRepository'] is False and pr['number'] == 76 and pr['baseRefName'] == 'main'
+            and pr['headRefName'] == BRANCH and pr['headRefOid'] == final == HEAD
+            and pr['baseRefOid'] == writer['base'] == BASE and writer['tree'] == review['tree'] == TREE)
+    require(writer['pid'] != review['pid'] and review['approval'] is None and review['passed'] == 7
+            and review['baseline_passed'] == 6 and review['baseline_failed'] == 1
+            and review['cases'] == 12 and review['rejected'] == 6
+            and review['oracle'] == 'ffb569f769d35797d41b0661bb012ef52519fb6a157eb3df25157e4fcef208ff')
+    paths = reviewed_paths(BASE, HEAD, TREE, 'stream-subject')
+    require(sorted(writer['files']) == paths.decode().split('\0')[:-1])
+    return paths

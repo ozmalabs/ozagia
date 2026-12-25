@@ -89,7 +89,11 @@ def rollback(root, revision, current, storage):
     require(revision == current() == storage['revision'] and storage['status'] == 'passed')
     require(storage['tests'][:2] == RECEIPTS and storage['controls']['32'] == RECEIPTS)
     binding = original(root, 'show', '-s', '--format=%P %T', revision).decode().split()
-    if (binding == ['1052cb7241d7934eb8a0612f1c85417f9ffd4aac', 'babe157d2958a1555ec1cec58bd30b0c57b5ee73']
+    from . import stream_ci
+    if [revision, *binding] == [stream_ci.MERGED, stream_ci.BASE, stream_ci.TREE]:
+        require(original(root, 'diff', '--name-only', '--no-renames', '-z', binding[0], revision) ==
+                b'typescript/src/web-service.ts\0typescript/test/web-service.test.ts\0')
+    elif (binding == ['1052cb7241d7934eb8a0612f1c85417f9ffd4aac', 'babe157d2958a1555ec1cec58bd30b0c57b5ee73']
             or [revision, *binding] == ['1b2a03ff7bb1cbb579761e2cf21c21a42157cf26',
                                        'c0c8636cd927a49347de0bc691f25a369d14a201',
                                        'a76a4ac44c07f49d8744c309706c71b333cb05b5']):

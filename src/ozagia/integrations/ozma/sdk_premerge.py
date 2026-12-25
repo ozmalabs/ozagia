@@ -30,6 +30,11 @@ def github(*args):
 
 
 def reviewed_paths(base, head, tree, interaction):
+    if interaction == 'stream-subject':
+        require((base, head, tree) == ('1b2a03ff7bb1cbb579761e2cf21c21a42157cf26',
+                                      '5bf6b75c24fb45e7c832536e293e61f0b123bde0',
+                                      'c03ddd2aaef9d761d973554467c81d5b00d1482c'))
+        return b'typescript/src/web-service.ts\0typescript/test/web-service.test.ts\0'
     if interaction == 'decoded-snapshot':
         require((base, head, tree) == ('c0c8636cd927a49347de0bc691f25a369d14a201',
                                       '4476d531bc751d4cc18937d6592dc0d2bdc76a9d',
@@ -82,19 +87,31 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
 
     first = pr()
     guard()
+    stream = interaction == 'stream-subject'
+    if stream:
+        from . import stream_ci
+        require(number == 76 and first['headRefName'] == stream_ci.BRANCH)
+    def discover():
+        if not stream:
+            return sdk_tracking_ci.discover_revision(merged,guard)
+        runs = github('run','list','--commit',merged,'--branch','main','--event','push','--limit','5',
+                      '--json','name,databaseId')
+        require(len(runs) == 3 and {r['name'] for r in runs} == set(stream_ci.JOBS))
+        return dict(status='review_required', runs={r['name']: r['databaseId'] for r in runs})
+    check = stream_ci.inventory if stream else inventory
     if merged:
         prior, pin = before
         require(digest(prior)==pin)
-        checked=inventory(prior,head,first['headRefName'])
-        discovered=sdk_tracking_ci.discover_revision(merged,guard)
-        require(discovered['status']=='review_required' and set(discovered['runs'])==set(sdk_tracking_ci.ROLE_RUNS))
+        checked=check(prior,head,first['headRefName'])
+        discovered=discover()
+        require(discovered['status']=='review_required' and set(discovered['runs'])==set(stream_ci.JOBS if stream else sdk_tracking_ci.ROLE_RUNS))
         ids=list(discovered['runs'].values())
         require(set(ids).isdisjoint(checked['runs']))
     else:
         runs = github('run','list','--commit',head,'--limit','5','--json','databaseId')
-        require(type(runs) is list and len(runs)==4)
+        require(type(runs) is list and len(runs)==(3 if stream else 4))
         ids = [r['databaseId'] for r in runs]
-        require(all(type(i) is int and i>0 for i in ids) and len(set(ids))==4)
+        require(all(type(i) is int and i>0 for i in ids) and len(set(ids))==len(runs))
     rows = []
     for i in sorted(ids):
         guard()
@@ -102,11 +119,13 @@ def capture(root, number, base, head, tree, controls, *, merged=None, before=Non
         require(row['databaseId']==i)
         rows.append(row)
     if merged:
-        require(sdk_tracking_ci.discover_revision(merged,guard)==discovered)
+        require(discover()==discovered)
         plan=dict(schema='org.ozagia.sdk-ci-review/1',revision=merged,capture=digest(rows),runs=discovered['runs'])
+        if stream:
+            stream_ci.inspect(rows, merged, plan, digest(plan))
         result=dict(status='review_required',plan=plan,proposed_pin=digest(plan),branch_checks=checked,verified=False)
     else:
-        result = inventory(rows,head,first['headRefName'])
+        result = check(rows,head,first['headRefName'])
     require(pr()==first)
     guard()
     return dict(result,pr=first,capture=digest(rows),rows=rows,approval=None,acceptance=None,dispatch_authorized=False)
@@ -203,6 +222,8 @@ if __name__=='__main__':
     parser.add_argument('--wait-capacity',action='store_true',help='wait at most five minutes while monitoring controls')
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument('--interaction',action='store_true',help='require the exact reviewed Rust interaction replay change')
+    profile.add_argument('--stream-subject',dest='interaction',action='store_const',const='stream-subject',
+                         help='require the reviewed TypeScript stream subject fix')
     profile.add_argument('--decoded-snapshot',dest='interaction',action='store_const',const='decoded-snapshot',
                          help='require the reviewed Rust route snapshot comparison')
     profile.add_argument('--web-subject',dest='interaction',action='store_const',const='web-subject',
