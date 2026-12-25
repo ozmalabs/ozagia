@@ -4,7 +4,8 @@ import pytest
 from ozagia.integrations.ozma import delivery_selection as selection
 
 
-@pytest.mark.parametrize('fault', ['none', 'pause', 'changed', 'overlap', 'interrupted', 'publication', 'held'])
+@pytest.mark.parametrize('fault', ['none', 'pause', 'changed', 'overlap', 'interrupted', 'publication', 'held',
+                                  'proposal', 'invalid', 'lost', 'tampered'])
 def test_one_cycle_per_scope(tmp_path, monkeypatch, fault):
     journal, controls, incoming = [tmp_path / k for k in ('journal', 'controls', 'incoming')]
     for path in (journal, controls, incoming):
@@ -39,10 +40,42 @@ def test_one_cycle_per_scope(tmp_path, monkeypatch, fault):
             (scope / 'operation').mkdir(parents=True)
             (scope / 'operation/intake.json').write_text(json.dumps(intake))
             (scope / 'publication.json').write_text(json.dumps({} if fault == 'publication' else pub))
-        return dict(status='review_required')
+        return dict(status='review_required', review_pin='review', head='head')
 
     monkeypatch.setattr(selection.delivery_cycle, 'cycle', run)
     folder = journal / selection.identity(plan['revision'], 'c'*40)
+    if fault in ('proposal', 'invalid', 'lost', 'tampered'):
+        from ozagia.integrations.ozma import delivery_submission
+        def prepare(scope, controls, lock, pin, branch):
+            assert branch == 'dev/example' and scope == folder/'work/delivery'
+            if fault == 'lost' and len(calls) == 1:
+                raise RuntimeError('interrupted after result')
+            return dict(review='review', head='head', base='d'*40, publication_authorized=False)
+        monkeypatch.setattr(delivery_submission, 'prepare', prepare)
+        with pytest.raises(PermissionError):
+            selection.select(*args, proposal_branch='dev/supervised-execution')
+        assert not folder.exists()
+        if fault == 'invalid':
+            return
+        target = folder/'submission.json'
+        if fault == 'lost':
+            with pytest.raises(RuntimeError):
+                selection.select(*args, proposal_branch='dev/example')
+            assert not target.exists()
+        selection.select(*args, proposal_branch='dev/example')
+        before = target.stat().st_mtime_ns
+        with pytest.raises(PermissionError):
+            selection.select(*args, proposal_branch='dev/other')
+        if fault == 'tampered':
+            target.write_text('{}')
+            with pytest.raises(PermissionError):
+                selection.select(*args, proposal_branch='dev/example')
+            assert target.read_text() == '{}'
+        else:
+            selection.select(*args, proposal_branch='dev/example')
+            assert target.stat().st_mtime_ns == before
+        assert calls == ([False, True, True] if fault == 'lost' else [False, True])
+        return
     if fault in ('interrupted', 'publication'):
         with pytest.raises(RuntimeError if fault == 'interrupted' else PermissionError):
             selection.select(*args)
