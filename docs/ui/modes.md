@@ -17,6 +17,48 @@ Keep four choices. Setup, project coordination and task execution have different
 
 Use the full labels in the picker with these plain-language descriptions. At minimum width use `Setup`, `Project`, `Agentic`, `Auto→Setup` etc., with the full label in help. **Ozagia management** is canonical; Setup is a compact alias, not a separate mode. Keep **Mode** distinct from **Model**. Switching model changes the provider of reasoning, never the selected project, granted actions or active mode.
 
+### Try the read-only Rust CLI
+
+From the repository root, use Cargo with the workspace dependencies already cached
+and the default target directory. The first command builds the local pilot.
+Each run of `ozagia-cli` starts in Auto and exits after printing one snapshot.
+It reads no project or session, contacts no service and saves no selection.
+
+```sh
+cargo build --frozen --manifest-path rust/Cargo.toml -p ozagia-cli-binding --bin ozagia-cli
+rust/target/debug/ozagia-cli
+rust/target/debug/ozagia-cli --mode project
+```
+
+The first run marks `auto (Auto)` as `[selected]`. The second marks
+`project (Project management)` as `[selected]` and prints
+`Mode: Project management`. Both show `Explanation: unavailable` and
+`Mode confirmation: unavailable`. The empty draft, requests, reviews and
+outcomes describe this fresh snapshot. They tell you nothing about live work.
+
+For a single line, add `--compact` before or after `--mode`:
+
+```console
+$ rust/target/debug/ozagia-cli --mode project --compact
+mode project (unresolved)
+$ rust/target/debug/ozagia-cli --compact
+mode auto (unresolved)
+```
+
+`unresolved` is expected: the standalone command has no target or scope to
+resolve. Use `--help` for usage. Mode keys are lowercase: `setup`, `project`,
+`agentic`, `auto`. An invalid key such as `AUTO` writes an error to stderr
+and exits 2. Exit 0 means the command succeeded; it authorizes no work.
+
+**When a host supplies a resolution**, the shared formatter can also show
+`mode auto → project (task)`: Auto selected project management for one task.
+`mode setup → project (task, confirmation required)` flags a conflict with
+an explicit choice. Inspect the full target, action and rationale before
+confirming a switch. Ambiguous scope stays unresolved. Compact output omits
+identities and free text and shows only nonzero counts for pending requests,
+reviews and outcomes. These host examples require a populated snapshot;
+the standalone flags cannot produce them.
+
 ### Behaviour
 
 1. **First launch:** Auto. Restore the last explicit choice per principal and session. Don't propagate an override to another session. Show mode and target in `/mode`. `/mode auto`, `/mode setup`, `/mode project`, `/mode agentic` select directly. In Auto, Shift+Tab goes to Ozagia management regardless of resolution; further presses follow the table. No network or model round trip.
