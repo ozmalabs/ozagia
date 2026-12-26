@@ -1,5 +1,7 @@
 # Adaptive model routing: measured ability, task demand and user choice
 
+The [offline Rust simulator](../../rust/noncore/route-policy/README.md) exercises MR1 and early MR2. [Model defaults](../models.md) describe registry resolution. Keep simulator choices separate from the active backend and its approval checks. No live selection follows from a replay.
+
 Design proposal · 2026-12-17 · [bootstrap B3–B5](2026-12-17_ozma_bootstrap.md).
 One configured route is enough. No paid probes, benchmark downloads, training
 service, extra model call, embedding store or hand-tuned weights required.

@@ -1,6 +1,8 @@
 # Session mesh: peers, leases and merge negotiation
 
-Status: active plan (2026-11-26). A mesh lets Ozagia sessions that can already
+Status: the [local mesh guide](../session_mesh.md) describes the implemented
+registry, messages, advisory leases and handoffs. Keep the [Ozma bridge](../ozma_mesh.md)
+separate. A lease does not authorize a merge. Original 26 November scope: A mesh lets Ozagia sessions that can already
 see each other coordinate without a leader. It is local coordination, not an
 authorization or security boundary.
 

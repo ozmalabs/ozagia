@@ -3,6 +3,9 @@ import json
 import os
 from pathlib import Path
 
+from ozagia.core.outcomes import state as outcomes
+from ozagia.core.outcomes.quota import MAX_SNAPSHOT_AGE_MS
+from ozagia.core.outcomes.records import INTENT_REVISED
 from ozagia.harness import parked_verifier
 
 RUN_LIMIT = 12
@@ -34,10 +37,74 @@ def _controller(directory):
     return 'not attached'
 
 
+def _admission_window(state, attempts, auth, policy, intent, approved_tasks):
+    """Only report a hard window directly linked to this approval's work."""
+    if not policy.get('policy') or not approved_tasks:
+        return None
+    latest = None
+    for attempt in attempts:
+        if attempt.work_id not in approved_tasks:
+            continue
+        reservation = state.quota_reservations.get(attempt.quota_reservation_id)
+        if (not reservation or reservation.seq <= auth.seq or reservation.actor != _ACTOR
+                or attempt.assignment_ref != policy['policy'] or reservation.intent_id != auth.intent_id
+                or reservation.payload['work_id'] != attempt.work_id
+                or reservation.payload['revision_hash'] != intent.revision_hash
+                or reservation.payload['unit'] != 'runner-seconds'):
+            continue
+        if latest is None or reservation.seq > latest.seq:
+            latest = reservation
+    if latest:
+        windows = latest.payload['windows']
+        if (len(windows) == 1 and windows[0]['mode'] == 'hard'
+                and windows[0]['window_id'] in latest.payload['required_window_ids']):
+            window = windows[0]
+            return {'starts_at_ms': window['starts_at_ms'], 'ends_at_ms': window['ends_at_ms'],
+                    'observed_at_ms': window['observed_at_ms'],
+                    'fresh_until_ms': window['observed_at_ms'] + MAX_SNAPSHOT_AGE_MS}
+    return None
+
+
+def _work_rows(state, intent, work, approved, claimed, project_id, projects):
+    """Describe prerequisites from this snapshot only; never perform admission."""
+    rows = []
+    for item in work[:WORK_LIMIT]:
+        pending = outcomes._unresolved_work_prerequisites(state, item)
+        # Keep dependency titles within the existing projection. Typed workflow
+        # parents not listed on this work item get a generic reason instead.
+        titles = [state.work[dep].title for dep in item.depends_on if dep in pending]
+        if approved is None:
+            reason = 'unknown'
+        elif item.work_id not in approved:
+            reason = 'milestone'
+        elif item.project_ref not in (None, project_id) or (len(projects) > 1 and not item.project_ref):
+            reason = 'scope'
+        elif item.revision_hash != intent.revision_hash:
+            reason = 'revision'
+        elif item.work_id in claimed:
+            reason = 'claimed'
+        elif item.state != 'queued':
+            reason = 'state'
+        elif (item.workflow_node or {}).get('node_type') in {'branch', 'consultation'}:
+            reason = 'decision'
+        elif not outcomes._workflow_branch_prerequisites_satisfied(state, item):
+            reason = 'branch'
+        elif pending:
+            reason = 'dependencies'
+        else:
+            reason = 'clear'
+        rows.append({'work_id': item.work_id, 'title': item.title, 'state': item.state,
+                     'blocked_by': titles, 'prerequisites': reason})
+    return rows
+
+
 def runner_activity(store, project_id, *, observe_controller=True):
     state = store.materialize()
     approvals, controls, statuses, parked, dispatched = {}, {}, {}, {}, set()
+    revision_seq = {}
     for record in state.records:
+        if record.event == INTENT_REVISED:
+            revision_seq[record.intent_id] = record.seq
         if record.actor != _ACTOR:
             continue
         data = record.payload.get('data', {})
@@ -68,12 +135,23 @@ def runner_activity(store, project_id, *, observe_controller=True):
     eligible.sort(key=lambda row: row[1].seq, reverse=True)
     for key, auth, policy in eligible[:RUN_LIMIT]:
         intent = state.intent(key)
-        attempts = [a for a in state.attempts_for(key) if a.worker_ref == _ACTOR]
+        all_attempts = list(state.attempts_for(key))
+        claimed = {a.work_id for a in all_attempts if a.state in {'queued', 'running'}}
+        attempts = [a for a in all_attempts if a.worker_ref == _ACTOR]
         attempts.sort(key=lambda a: (a.state == 'running', a.last_seq), reverse=True)
         configured = policy.get('tasks')
+        # The milestone belongs in the work display, but cannot establish
+        # admission scope. Require every task ID to resolve in this intent.
+        approved_tasks = None
+        if isinstance(configured, list) and all(
+                isinstance(task, str) and task in state.work and state.work[task].intent_id == key
+                for task in configured):
+            approved_tasks = set(configured)
         tasks = ({value for value in [*configured, policy.get('milestone')] if isinstance(value, str)}
                  if isinstance(configured, list) else None)
         work = [w for w in state.work_for(key) if tasks is None or w.work_id in tasks]
+        if len(work) > WORK_LIMIT:
+            work.sort(key=lambda item: item.state not in {'failed', 'cancelled', 'waiting', 'stale'})
         split = policy.get('split') or any((key, a.attempt_id) in parked for a in attempts)
         control, control_data = controls.get(key, (auth, {}))
         status, status_data = statuses.get(key, (auth, {}))
@@ -111,16 +189,27 @@ def runner_activity(store, project_id, *, observe_controller=True):
                          'phase': phase, 'started_at': a.started_at, 'finished_at': a.finished_at,
                          'detail': a.detail, 'timing': {field: timing.get(field) for field in (
                              'inference_slot_ms', 'verification_wait_ms', 'verification_ms', 'task_elapsed_ms')}})
+        policy_ref = policy.get('policy')
+        scope_known = bool(approved_tasks and isinstance(policy_ref, str) and policy_ref.strip())
+        scoped = {task for task in approved_tasks or () if state.work[task].project_ref == project_id
+                  or (state.work[task].project_ref is None and len(linked_projects.get(key, ())) <= 1)}
         runs.append({'intent_id': key, 'title': intent.current_revision.requested_outcome,
+                     'approval_scope_known': scope_known,
+                     'intent_state': intent.state,
+                     'authorized_at': auth.timestamp,
+                     'admission_window': _admission_window(state, attempts, auth, policy, intent,
+                                                           scoped if scope_known else None),
+                     'objective_changed': revision_seq.get(key, 0) > auth.seq,
+                     'authorized_tasks': len(approved_tasks) if approved_tasks is not None else None,
                      'inference_slots': policy.get('inference_slots'), 'verifier_slots': policy.get('verifier_slots'),
-                     'paused': control.seq > auth.seq and control_data.get('action') == 'pause',
+                     # ProjectRunner.is_paused follows the last pause/resume even across renewals.
+                     'paused': control_data.get('action') == 'pause',
                      'last_status': status_data.get('status') if status.seq > max(control.seq, auth.seq) else None,
                      'last_status_at': status.timestamp if status.seq > max(control.seq, auth.seq) else None,
                      'attempts': rows, 'attempts_omitted': max(0, len(attempts) - ATTEMPT_LIMIT),
-                     'work': [{'work_id': w.work_id, 'title': w.title, 'state': w.state,
-                               'blocked_by': [state.work[dep].title for dep in w.depends_on
-                                              if dep in state.work and state.work[dep].state != 'completed']}
-                              for w in work[:WORK_LIMIT]], 'work_omitted': max(0, len(work) - WORK_LIMIT)})
+                     'work': _work_rows(state, intent, work, approved_tasks if scope_known else None,
+                                        claimed, project_id, linked_projects.get(key, set())),
+                     'work_omitted': max(0, len(work) - WORK_LIMIT)})
     outcomes = []
     for attempt in state.attempts.values():
         if attempt.worker_ref == _ACTOR and attempt.intent_id in approvals:

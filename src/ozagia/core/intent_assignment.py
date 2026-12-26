@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sqlite3
 import time
 import uuid
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException, Inexact, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Callable
 
@@ -37,6 +38,19 @@ class AssignmentResult:
     reason: str = ""
 
 
+def _staged(db):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE name='budget_reservations_legacy' COLLATE NOCASE").fetchone()
+
+
+def _stored_amount(raw):
+    if not isinstance(raw, str) or not re.fullmatch(r'[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?', raw):
+        raise ValueError('Malformed budget amount')
+    value = Decimal(raw)
+    if not value.is_finite() or value < 0:
+        raise ValueError('Invalid budget amount')
+    return value
+
+
 class LocalAssignmentOwner:
     """SQLite-backed reservation/receipt owner, accepting only local read work."""
 
@@ -44,13 +58,22 @@ class LocalAssignmentOwner:
         self.path, self.driver, self.clock = Path(path), driver, clock
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if _staged(db):
+                raise RuntimeError("Interrupted budget migration requires manual reconciliation")
             db.execute("CREATE TABLE IF NOT EXISTS assignments (id TEXT PRIMARY KEY, task TEXT NOT NULL, state TEXT NOT NULL, reserved REAL NOT NULL, expires REAL NOT NULL, receipt TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS budget_reservations (id TEXT PRIMARY KEY, principal TEXT NOT NULL, policy_revision TEXT NOT NULL, amount TEXT NOT NULL, state TEXT NOT NULL)")
             columns = {row[1]: row[2] for row in db.execute("PRAGMA table_info(budget_reservations)")}
             if columns.get("amount", "").upper() != "TEXT":
+                def decimal_text(value):
+                    if not isinstance(value, (float, int)) or not math.isfinite(value) or value < 0:
+                        raise ValueError("Invalid legacy budget amount")
+                    return str(value)
+
+                db.create_function("decimal_text", 1, decimal_text)
                 db.execute("ALTER TABLE budget_reservations RENAME TO budget_reservations_legacy")
                 db.execute("CREATE TABLE budget_reservations (id TEXT PRIMARY KEY, principal TEXT NOT NULL, policy_revision TEXT NOT NULL, amount TEXT NOT NULL, state TEXT NOT NULL)")
-                db.execute("INSERT INTO budget_reservations SELECT id, principal, policy_revision, CAST(amount AS TEXT), state FROM budget_reservations_legacy")
+                db.execute("INSERT INTO budget_reservations SELECT id, principal, policy_revision, decimal_text(amount), state FROM budget_reservations_legacy")
                 db.execute("DROP TABLE budget_reservations_legacy")
 
     def _db(self):
@@ -90,12 +113,28 @@ class LocalAssignmentOwner:
         ident, now = uuid.uuid4().hex, self.clock()
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
-            if cap is not None:
-                rows = db.execute("SELECT amount FROM budget_reservations WHERE principal=? AND policy_revision=? AND state IN ('reserved','unknown','completed')",
-                                   (authority.principal, authority.policy_revision)).fetchall()
-                spent = sum((Decimal(row[0]) for row in rows), Decimal(0))
-                if spent + amount > cap_amount:
-                    return AssignmentResult("blocked", reason="shared aggregate budget cap exhausted")
+            # Legacy assignments lack scope. Recheck both directions under the
+            # writer lock, even without a cap or after a successful open.
+            if (_staged(db) or db.execute(
+                    "SELECT 1 FROM assignments a LEFT JOIN budget_reservations b ON b.id=a.id WHERE b.id IS NULL "
+                    "UNION ALL SELECT 1 FROM budget_reservations b LEFT JOIN assignments a ON a.id=b.id "
+                    "WHERE a.id IS NULL LIMIT 1").fetchone()):
+                return AssignmentResult("blocked", reason="ledger requires manual reconciliation")
+            rows = db.execute("SELECT amount,state FROM budget_reservations WHERE principal=? AND policy_revision=?",
+                              (authority.principal, authority.policy_revision))
+            try:
+                with localcontext() as ctx:
+                    # Never round away a positive hold when comparing to the ceiling.
+                    ctx.traps[Inexact] = True
+                    spent = amount
+                    for raw, state in rows:
+                        if state not in ('reserved', 'unknown', 'completed'):
+                            return AssignmentResult("blocked", reason="unknown budget state")
+                        spent += _stored_amount(raw)
+                    if cap_amount is not None and spent > cap_amount:
+                        return AssignmentResult("blocked", reason="shared aggregate budget cap exhausted")
+            except (ValueError, DecimalException):
+                return AssignmentResult("blocked", reason="invalid or inexact budget accounting")
             db.execute("INSERT INTO assignments VALUES (?, ?, 'reserved', ?, ?, NULL)",
                        (ident, authority.task_id, now, now + min(ttl, 300)))
             db.execute("INSERT INTO budget_reservations VALUES (?, ?, ?, ?, 'reserved')",
@@ -161,7 +200,7 @@ class LocalAssignmentOwner:
         # greater than the reserved amount. No response is trusted on presence alone.
         try:
             actual = Decimal(str(evidence["actual_spend"]))
-            reserved = Decimal(amount)
+            reserved = _stored_amount(amount)
             valid = (evidence.get("assignment_id") == assignment_id and evidence.get("task_id") == task
                      and evidence.get("principal") == principal and evidence.get("policy_revision") == revision
                      and actual.is_finite() and Decimal(0) <= actual <= reserved)
@@ -194,7 +233,7 @@ class LocalAssignmentOwner:
         """Durable readback of assignments and their held/actual budget amounts."""
         with self._db() as db:
             rows = db.execute("SELECT a.id,a.task,a.state,a.reserved,a.expires,a.receipt,b.amount,b.state "
-                              "FROM assignments a JOIN budget_reservations b ON b.id=a.id ORDER BY a.reserved").fetchall()
+                              "FROM assignments a LEFT JOIN budget_reservations b ON b.id=a.id ORDER BY a.reserved").fetchall()
         return [{"id": r[0], "task": r[1], "state": r[2], "reserved": r[3], "expires": r[4],
                  "receipt": json.loads(r[5]) if r[5] else None, "budget_amount": r[6],
-                 "budget_state": r[7]} for r in rows]
+                 "budget_state": r[7] if r[7] is not None else "unpaired"} for r in rows]

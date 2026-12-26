@@ -58,7 +58,7 @@
       { id: 'home', label: 'Go to Needs you', hint: 'Home', run: () => navigate(href.home()) },
       { id: 'projects', label: 'Go to Projects', run: () => navigate(href.projects()) },
       { id: 'operations', label: 'Open worker activity graph', run: () => navigate(href.operations()) },
-      { id: 'runs', label: 'Go to Runs', hint: 'Agent', run: () => navigate(href.runs()) },
+      { id: 'runs', label: 'Go to Runs', hint: session.value?.runner_access ? 'Agent · Unattended work' : 'Agent', run: () => navigate(href.runs()) },
       { id: 'research', label: 'Go to Research', run: () => navigate(href.research()) },
       { id: 'system', label: 'Go to System', run: () => navigate(href.system()) },
       { id: 'components', label: 'Go to Components', hint: 'System', run: () => navigate(href.components()) },

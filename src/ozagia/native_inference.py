@@ -6,7 +6,7 @@ import tempfile
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException, Inexact, localcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -43,6 +43,12 @@ def _money(value):
 
 
 def _budget(charges):
+    # Match the reservation ledger: never display a rounded-down hold.
+    with localcontext() as ctx:
+        ctx.traps[Inexact] = True
+        return _budget_totals(charges)
+
+def _budget_totals(charges):
     if charges is None:
         return None
     held = actual = booked = Decimal(0)
@@ -65,7 +71,7 @@ def _budget(charges):
                     return None
             else:
                 return None
-    except (KeyError, TypeError, ValueError, InvalidOperation):
+    except (KeyError, TypeError, ValueError, DecimalException):
         return None
     return held, actual, booked
 
@@ -122,11 +128,17 @@ def _route(policy, catalog, budget, task, pin, evidence):
         cap = policy.get('budget_cap')
         try:
             cost = _money(chosen.max_cost)
-            if cap and (cap.kind != 'mandatory' or budget is None or sum(budget) + cost > _money(cap.value)):
+            with localcontext() as ctx:
+                ctx.traps[Inexact] = True
+                insufficient = cap and (cap.kind != 'mandatory' or budget is None
+                                        or sum(budget) + cost > _money(cap.value))
+            if insufficient:
                 route, reason = 'blocked', 'Shared budget unavailable or insufficient'
             else:
                 reason = f'{chosen.id} · {reason}'
-        except (ValueError, InvalidOperation):
+        except Inexact:
+            route, reason = 'blocked', 'Shared budget unavailable or insufficient'
+        except (ValueError, DecimalException):
             route, reason = 'blocked', 'Price unavailable'
     return _row('route', route, reason), chosen
 

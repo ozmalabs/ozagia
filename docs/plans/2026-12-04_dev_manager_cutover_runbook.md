@@ -1,5 +1,7 @@
 # Dev Manager to Ozagia project cutover worksheet
 
+**Legacy migration reference.** Dev Manager is discontinued. Preserve the field restrictions, review criteria and rollback record for any separately approved recovery. Do not run a cutover from this worksheet. New project work starts with the [Ozagia console](../console.md) and [runner](../unattended_project_runner.md).
+
 Status: review template for a future migration rehearsal. It is not an
 automated Dev Manager importer and does not authorize a cutover. A later
 read-only search found the local `internal/dev-manager` source and SQLite

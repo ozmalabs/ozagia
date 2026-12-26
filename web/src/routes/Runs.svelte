@@ -5,6 +5,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import Row from '../components/Row.svelte';
   import RunnerActivity from '../components/RunnerActivity.svelte';
+  import { session } from '../lib/session.svelte';
   import RunInstructionNote from '../components/RunInstructionNote.svelte';
   import { ApiError, describeError, randomId } from '../lib/api';
   import { LEVEL_LABELS, REFUSAL_TEXT, clearParked, parkedFor, type ParkedAssurance } from '../lib/assurance';
@@ -276,6 +277,9 @@
 {:else if !load.data.available}
   {@const info = unavailable(load.data.reason, load.data.message)}
   <EmptyState title={info.title}>
+    {#if !goal && session.value?.runner_access}
+      <p>To follow unattended work, open Project runner activity above. Journal access is separate from the agent service.</p>
+    {/if}
     <p>{info.detail}</p>
   </EmptyState>
 {:else}

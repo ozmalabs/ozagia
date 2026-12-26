@@ -1,6 +1,11 @@
 # Ozma mesh bridge for agent flights
 
-Status: planned (2026-11-26). Follows the local
+Status: partial implementation. [Bridge usage](../ozma_mesh.md) covers local
+identity mapping, durable message queues and declared flights through Stage H.
+`sync` and `check --live` still require a verified transport. Treat queued work
+as pending until the recipient confirms delivery.
+
+The 26 November proposal builds on the local
 [session mesh](2026-11-26_session_mesh.md). The local mesh is the source of
 truth; this bridge lets a **flight** of Ozagia agents collaborate with Ozma
 peers through the documented `COORDINATION` capability and, where needed, the

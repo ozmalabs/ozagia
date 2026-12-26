@@ -1,5 +1,7 @@
 # Ozagia website and project management stream
 
+**Stream B baseline.** The [later console record](2026-12-10_web_console_redesign.md) and [browser recovery rehearsal](../results/2026-12-14_r7_browser_recovery.md) cover subsequent local work. Keep the original project identity and replay criteria. Human acceptance and authority to migrate projects remain separate.
+
 Status: approved direction; B0 interface discovery is recorded. The local
 project workspace and first journaled project-operation slices are in
 progress. This is Stream B of the

@@ -1,6 +1,12 @@
 # Dev memory MCP — Ocelot as the coding agent's memory
 
-**Status:** A-integration v0 (2026-11-14). This is the "addable now" track:
+**Historical Ocelot integration, 14 November 2026.** The paths, tool names,
+configuration and measured results below refer to the original project.
+For current setup use [installation](install.md), [MCP from source](../README.md#quick-start-from-source)
+and [host status](integrations.md). Use the target repository as the graph root;
+keep the Ozagia interpreter and project-specific adapters separate.
+
+Original A-integration v0:
 an existing coding agent (OpenCode, Claude Code, Cursor, any MCP client) uses
 Ocelot as a **repo memory and citation source**, without waiting for the
 full LLM-proposer loop (track B). Ocelot does not decide what to change; the
@@ -338,7 +344,7 @@ Real-repo mean recall@budget (21 tasks, deterministic fingerprint
 
 The map is the strongest single arm; the union adds recall at roughly 2×
 tokens. `repo-map-eval` runs the harness (full run ~10 minutes; `--limit` for a
-subset). See [`REPO_MAP_EVAL.md`](REPO_MAP_EVAL.md) and
+subset). See [`eval_retrieval.md`](eval_retrieval.md) and
 `evaluation/repo_map/RESULTS.md`.
 
 ## Repo map and impact
@@ -371,7 +377,7 @@ fast path, hash on change), so only changed files are re-parsed.
 
 The full landscape comparison, including what we adopted and what remains
 (LSP/SCIP, symbol-level call graphs, hybrid semantic search), is in
-[`GRAPH_CODING_LANDSCAPE.md`](GRAPH_CODING_LANDSCAPE.md).
+[`research/landscape.md`](research/landscape.md).
 
 ## LSP bridge (compiler-accurate)
 
@@ -398,14 +404,14 @@ Line and character arguments of the position tools are 0-based LSP positions.
 Line numbers that `dev_symbol*` and `dev_file` return are 1-based, so subtract 1
 before you pass one to a position tool.
 
-See [`LSP_BRIDGE.md`](LSP_BRIDGE.md).
+See [`lsp.md`](lsp.md).
 
 ## Symbol graph and precise mode
 
 `dev_symbol_callers`, `dev_symbol_callees`, `dev_symbol_graph_impact` and
 `dev_symbol_resolve` answer symbol questions from the tag cache, using
 `src/ozagia/core/symbol_graph.py` (design and limits in
-[`SYMBOL_GRAPH.md`](SYMBOL_GRAPH.md)). The cache is `.ozagia/tags.json`
+[`symbol_graph.md`](symbol_graph.md)). The cache is `.ozagia/tags.json`
 in the process root and is refreshed on each call. Every index tool uses that
 cache: `dev_repo_map`, `dev_impact`, `dev_code_search`, `dev_architecture` and
 the `dev_symbol_*` tools all read `<process root>/.ozagia/tags.json`, not
@@ -638,7 +644,7 @@ IR intent is explicit (`"engine": "ir"`) or implied by an `*_ir` op. If the
 renderer cannot spell a construct, the adapter returns `ok:false` with a
 populated `blockers` list and leaves the file untouched; the dispatcher can
 then use the CST path. No partial render, no silent text fallback. See
-[`IR_EDIT.md`](IR_EDIT.md).
+[`governed-edits.md`](governed-edits.md).
 
 ### Markdown: sections are the graph
 
@@ -696,7 +702,7 @@ uv pip install --python .venv/bin/python -r requirements-dev.txt
 | `replace_span` | char/byte/line span | explicit span |
 
 No symbol/definition addressing yet; CST paths plus `base_sha256` are the
-stable address. See [`CST_EDIT.md`](CST_EDIT.md).
+stable address. See [`cst_edit.md`](cst_edit.md).
 
 ### Format dispatch
 
@@ -834,7 +840,7 @@ layer is honest: semantic targets in, lossless CST out, diff as a view.
 - `src/ozagia/edit/lossless.py` — the leaf/trivia bridge shared by adapters.
 - `src/ozagia/core/session.py` + `scripts/dev_session_workflow.json` — the
   replayable dev-session graph and its declarative transition table
-  ([`DEV_SESSION.md`](DEV_SESSION.md)).
+  ([`session.md`](session.md)).
 - `domains/py_cst_ingest.py` — Python `CstNode`/trivia ingestion, the twin of
   `domains/ts_ingest.py`; `flat_text` is byte-exact.
 - `tests/test_dev_memory_migrated.py` — synthetic-repo gate.

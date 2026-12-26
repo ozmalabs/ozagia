@@ -1,5 +1,7 @@
 # Migrate Ozagia to an intent-defined AI with an Ozma intent UI
 
+[A5 evaluation](../results/intent-a5.md) records synthetic routing replay only. The [native workspace plan](2026-12-24_native_intent_workspace.md) covers the later client work. Keep the acceptance criteria below for live binding, human review and recovery. A preview cannot authorize dispatch.
+
 **Proposed · 22 December 2026 · Ozagia `2af7a8e2`** · [UI reference](../ui/README.md) · [Rust DAG](../ui/implementation-dag.md) · [Ozma integration](../ui/ozma-integration.md)
 
 ## Product goal

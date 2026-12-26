@@ -1,6 +1,11 @@
 # Resource grants and test entitlements
 
-Status: active plan (2026-11-26). Separate from host admission
+Status: the [grant and claim guide](../resource_grants.md) covers local checks,
+claim and release records, and task, evaluation and harness integration. Permission,
+spend and external teardown still need observations. Use the 26 November
+requirements below to check each provider.
+
+Keep grants separate from host admission
 (`core.resources`) and temporary space. A resource grant describes **what a
 task is allowed to use**, who approved it, what it may cost, and how it is
 torn down.

@@ -1,5 +1,7 @@
 # OzmaSpan: recording traversal of a revisioned graph
 
+**Original design input.** For implemented prototype slices see the [implementation DAG](ozmaspan-dag.md), [interoperability](../results/ozmaspan-interop.md) and [qualification limits](../results/ozmaspan-qualification.md). Use the corresponding pinned SDK format for interchange. The examples in this memo predate those choices.
+
 **Research memo and candidate requirements, 25 December 2026.** No approved schema, SDK registration, dependency change, collector, runtime instrumentation or production claim. Field spellings below are examples for review. The comparison is based on local source, specifications, vendor documentation and published research, not installed-product benchmarks.
 
 ## Recommendation

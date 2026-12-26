@@ -90,13 +90,25 @@ file; plugins, MCP servers, permissions, agents and tools are refused. See
 | `ozagia self info` | version, target, runtime, OpenCode path |
 | `ozagia self check [--tui]` | runtime, parsers, OpenCode version, plugin; `--tui` starts the TUI under a pty and waits for the plugin to load (no model call) |
 | `ozagia self upgrade [--version V]` | runs the installer again (`$OZAGIA_INSTALL_URL`, default `https://ozagia.com/install`) |
-| `ozagia self uninstall --yes` | removes `~/.ozagia` and the PATH line the installer added |
+| `ozagia self uninstall` | print the selected installation directory and stop without removing it; the preview returns status 1 for a managed install |
+
+**Before removing a managed installation**, check `ozagia self info` and the
+preview path. Back up anything you need there. `ozagia self uninstall --yes`
+removes the entire selected `OZAGIA_HOME` (default `~/.ozagia`) and the
+installer's PATH line. Verify the directory afterwards. The [self-management code](../src/ozagia/selfinstall.py)
+requires an installation manifest for upgrade and removal. For a source or pip
+install, use the environment's package manager.
 
 An upgrade unpacks the new version, switches `current`, and then removes the
 old version. OpenCode is downloaded again only when the pinned version or
 checksum changed.
 
 ## From source
+
+Use Python 3.12 or later with uv in a dedicated environment at the
+repository root. Check [the project metadata](../pyproject.toml) for optional
+extras. `all` selects the listed source dependencies; external programs and
+host integrations have their own [verification requirements](integrations.md).
 
 ```bash
 uv pip install -e '.[all]'
