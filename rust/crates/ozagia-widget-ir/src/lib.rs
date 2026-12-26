@@ -199,6 +199,73 @@ pub enum OutcomeState {
     Stale,
 }
 
+/// One-line, identity-free status for space-constrained presenters. This is
+/// informational only: retain the full explanation for review and confirmation.
+/// Use canonical keys, never renderer labels, targets, drafts or diagnostic text.
+pub fn compact_status(snapshot: &InteractionSnapshot) -> String {
+    let selected = snapshot.selected_mode.key();
+    let mut parts = vec![match &snapshot.mode_summary {
+        Some(summary) if summary.selected == snapshot.selected_mode => {
+            let scope = match summary.scope.kind {
+                ScopeKind::Host => "host",
+                ScopeKind::Project => "project",
+                ScopeKind::Task => "task",
+                ScopeKind::Unresolved => "unresolved",
+            };
+            if summary.ambiguity.is_some() || summary.scope.kind == ScopeKind::Unresolved {
+                format!("mode {selected} (unresolved)")
+            } else if summary.requires_mode_confirmation() {
+                format!(
+                    "mode {selected} → {} ({scope}, confirmation required)",
+                    summary.effective.key()
+                )
+            } else {
+                format!("mode {selected} → {} ({scope})", summary.effective.key())
+            }
+        }
+        _ => format!("mode {selected} (unresolved)"),
+    }];
+
+    let (mut ready, mut revalidate, mut checking, mut stale_reviews) =
+        (0usize, 0usize, 0usize, 0usize);
+    for review in &snapshot.reviews {
+        match project_review(&review.status) {
+            ReviewState::Ready => ready += 1,
+            ReviewState::NeedsRevalidation => revalidate += 1,
+            ReviewState::Checking => checking += 1,
+            ReviewState::Stale => stale_reviews += 1,
+        }
+    }
+    let (mut required, mut completed, mut failed, mut cancelled, mut stale_outcomes) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
+    for outcome in snapshot.outcomes.values() {
+        match project_outcome(outcome) {
+            OutcomeState::ReviewRequired => required += 1,
+            OutcomeState::Completed => completed += 1,
+            OutcomeState::Failed => failed += 1,
+            OutcomeState::Cancelled => cancelled += 1,
+            OutcomeState::Stale => stale_outcomes += 1,
+        }
+    }
+    for (count, label) in [
+        (snapshot.pending.len(), "pending"),
+        (ready, "reviews ready"),
+        (revalidate, "reviews needing revalidation"),
+        (checking, "reviews checking"),
+        (stale_reviews, "stale reviews"),
+        (required, "outcomes needing review"),
+        (completed, "completed"),
+        (failed, "failed"),
+        (cancelled, "cancelled"),
+        (stale_outcomes, "stale outcomes"),
+    ] {
+        if count > 0 {
+            parts.push(format!("{label}: {count}"));
+        }
+    }
+    parts.join(" · ")
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WidgetIr {
     pub widgets: [WidgetDescription; 4],
@@ -369,6 +436,72 @@ mod tests {
                 ),
             ]),
         }
+    }
+
+    #[test]
+    fn compact_status_counts_each_state_without_copying_display_text() {
+        let mut snapshot = secret_snapshot();
+        snapshot.draft = "private\n\x1b[31m".into();
+        snapshot.mode_choices[3].key = "untrusted";
+        for status in [
+            ReviewStatus::Ready,
+            ReviewStatus::NeedsRevalidation,
+            ReviewStatus::Stale {
+                current_revision: Some("private".into()),
+            },
+        ] {
+            let mut review = snapshot.reviews[0].clone();
+            review.status = status;
+            snapshot.reviews.push(review);
+        }
+        snapshot.outcomes.extend([
+            (
+                "r".into(),
+                Outcome::ReviewRequired {
+                    review_id: "private".into(),
+                    revision: "private".into(),
+                },
+            ),
+            ("c".into(), Outcome::Cancelled),
+            (
+                "s".into(),
+                Outcome::Stale {
+                    current_revision: Some("private".into()),
+                },
+            ),
+            (
+                "f".into(),
+                Outcome::Failed {
+                    message: "private".into(),
+                },
+            ),
+        ]);
+        let before = snapshot.clone();
+        assert_eq!(compact_status(&snapshot), concat!(
+            "mode auto (unresolved) · pending: 2 · reviews ready: 1 · reviews needing revalidation: 1",
+            " · reviews checking: 1 · stale reviews: 1 · outcomes needing review: 1",
+            " · completed: 1 · failed: 2 · cancelled: 1 · stale outcomes: 1"
+        ));
+        assert_eq!(snapshot, before);
+    }
+
+    #[test]
+    fn compact_status_distinguishes_missing_ambiguous_and_conflicting_routes() {
+        let mut snapshot = AppState::default().snapshot(None);
+        assert_eq!(compact_status(&snapshot), "mode auto (unresolved)");
+        snapshot.mode_summary = secret_snapshot().mode_summary;
+        assert_eq!(compact_status(&snapshot), "mode auto (unresolved)");
+        snapshot.mode_summary.as_mut().unwrap().ambiguity = None;
+        assert_eq!(compact_status(&snapshot), "mode auto → project (task)");
+        snapshot.selected_mode = Mode::Setup;
+        assert_eq!(compact_status(&snapshot), "mode setup (unresolved)");
+        snapshot.mode_summary.as_mut().unwrap().selected = Mode::Setup;
+        assert_eq!(
+            compact_status(&snapshot),
+            "mode setup → project (task, confirmation required)"
+        );
+        snapshot.mode_summary.as_mut().unwrap().scope.kind = ScopeKind::Unresolved;
+        assert_eq!(compact_status(&snapshot), "mode setup (unresolved)");
     }
 
     #[test]

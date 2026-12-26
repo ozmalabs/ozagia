@@ -8,7 +8,7 @@ use std::{env, process::ExitCode};
 use ozagia_cli_binding::{apply, CliAction};
 use ozagia_interaction::{AppState, InteractionSnapshot};
 
-const USAGE: &str = "Usage: ozagia-cli [--mode setup|project|agentic|auto]\n\nPrint the local, read-only interaction snapshot. This command does not access a project or dispatch work.";
+const USAGE: &str = "Usage: ozagia-cli [--mode setup|project|agentic|auto] [--compact]\n\nPrint the local, read-only interaction snapshot. Use --compact for one line of status. This command does not access a project or dispatch work.";
 
 fn main() -> ExitCode {
     match run(env::args().skip(1)) {
@@ -37,9 +37,11 @@ enum CliError {
 fn run(arguments: impl IntoIterator<Item = String>) -> Result<String, CliError> {
     let mut arguments = arguments.into_iter();
     let mut mode = None;
+    let mut compact = false;
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--help" | "-h" => return Err(CliError::Help),
+            "--compact" if !compact => compact = true,
             "--mode" if mode.is_none() => {
                 mode = Some(arguments.next().ok_or(CliError::InvalidArguments)?);
             }
@@ -52,6 +54,9 @@ fn run(arguments: impl IntoIterator<Item = String>) -> Result<String, CliError> 
         apply_action(&mut state, CliAction::SelectMode(mode))?;
     }
     let snapshot = state.snapshot(None);
+    if compact {
+        return Ok(format!("{}\n", ozagia_widget_ir::compact_status(&snapshot)));
+    }
     Ok(ozagia_interaction::cli::present(&snapshot))
 }
 

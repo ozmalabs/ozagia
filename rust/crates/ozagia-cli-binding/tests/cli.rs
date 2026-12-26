@@ -34,3 +34,41 @@ fn executable_exposes_no_task_or_dispatch_command() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn compact_is_opt_in_and_does_not_imply_a_resolved_scope() {
+    let snapshot = ozagia_interaction::AppState::default().snapshot(None);
+    assert_eq!(
+        invoke(&[]).stdout,
+        ozagia_interaction::cli::present(&snapshot).as_bytes()
+    );
+    assert_eq!(invoke(&["--compact"]).stdout, b"mode auto (unresolved)\n");
+    for mode in ozagia_interaction::Mode::ALL {
+        for args in [
+            ["--mode", mode.key(), "--compact"],
+            ["--compact", "--mode", mode.key()],
+        ] {
+            let output = invoke(&args);
+            assert!(output.status.success());
+            assert!(output.stderr.is_empty());
+            assert_eq!(
+                output.stdout,
+                format!("mode {} (unresolved)\n", mode.key()).as_bytes()
+            );
+        }
+    }
+}
+
+#[test]
+fn compact_preserves_closed_argument_vocabulary() {
+    for args in [
+        &["--compact", "--compact"][..],
+        &["--compact", "--mode", "AUTO"],
+        &["--compact", "submit"],
+        &["--compact", "--mode"],
+    ] {
+        let output = invoke(args);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+    }
+}
