@@ -73,7 +73,7 @@ def _auth(server: console.ConsoleServer) -> dict[str, str]:
     return {"Cookie": f"{console.COOKIE_NAME}={server.state.token}"}
 
 
-@pytest.mark.parametrize("scope", ["approved", "other", "missing", "malformed", "foreign"])
+@pytest.mark.parametrize("scope", ["approved", "other", "missing", "malformed", "foreign", "unlinked"])
 def test_runner_window_follows_approval_and_revision(repo, tmp_path, scope):
     import time
 
@@ -82,10 +82,13 @@ def test_runner_window_follows_approval_and_revision(repo, tmp_path, scope):
 
     store = OutcomeStore(repo, state_dir=tmp_path / "window", actor="local-project-runner")
     intent = store.submit_intent("Prepare report")["intent_id"]
-    work = store.add_work(intent, "Draft report", project_ref="elsewhere" if scope == "foreign" else None)["work_id"]
+    if scope == "unlinked":
+        store.link_project(intent, "demo", link_id="original")
+    project = {"foreign": "elsewhere", "unlinked": "demo"}.get(scope)
+    work = store.add_work(intent, "Draft report", project_ref=project)["work_id"]
     other = store.add_work(intent, "Other")["work_id"]
     approval = {"policy": "policy", "milestone": other}
-    if scope in {"approved", "foreign"}:
+    if scope in {"approved", "foreign", "unlinked"}:
         approval["tasks"] = [work]
     elif scope == "other":
         approval.update(tasks=[other], milestone=work)
@@ -101,6 +104,10 @@ def test_runner_window_follows_approval_and_revision(repo, tmp_path, scope):
                required_window_ids=["demo-window"], now_ms=now)
     store.start_attempt(intent, work, worker_ref="local-project-runner", lease_generation=1,
                         assignment_ref="policy", quota_reservation_id="demo-reservation")
+    if scope == "unlinked":
+        assert runner_activity(store, "demo")["runs"][0]["admission_window"] is not None
+        store.unlink_project(intent, "original")
+        store.link_project(intent, "demo", link_id="replacement")
     run, = runner_activity(store, "demo")["runs"]
     if scope != "approved":
         assert run["admission_window"] is None
@@ -148,6 +155,61 @@ def test_runner_preview_distinguishes_claims_dependencies_and_scope(repo, tmp_pa
     for malformed in ({'tasks': [first]}, {'policy': 'p', 'tasks': [first, 'unknown']}, {'policy': 'p'}):
         store.append_event(goal, 'project.runner.authorization', malformed)
         assert set(preview().values()) == {'unknown'}
+
+
+@pytest.mark.parametrize('relink', [False, True])
+def test_runner_preview_requires_the_original_project_link(repo, tmp_path, relink):
+    from ozagia.harness.runner_activity import runner_activity
+
+    store = OutcomeStore(repo, state_dir=tmp_path / 'scope', actor='local-project-runner')
+    goal = store.submit_intent('Prepare the guide')['intent_id']
+    store.link_project(goal, 'demo', link_id='original')
+    task = store.add_work(goal, 'Draft', project_ref='demo', project_link_id='original')['work_id']
+    store.append_event(goal, 'project.runner.authorization', {'policy': 'guide', 'tasks': [task]})
+
+    def reason():
+        before = store.journal.read_bytes()
+        run, = runner_activity(store, 'demo', observe_controller=False)['runs']
+        assert store.journal.read_bytes() == before
+        row, = run['work']
+        return row['prerequisites']
+
+    assert reason() == 'clear'
+    store.unlink_project(goal, 'original')
+    if relink:
+        store.link_project(goal, 'demo', link_id='replacement')
+    assert reason() == 'scope'
+
+
+def test_runner_status_does_not_carry_completion_across_goal_revisions(repo, tmp_path):
+    from ozagia.harness.runner_activity import runner_activity
+
+    store = OutcomeStore(repo, state_dir=tmp_path / 'revision', actor='local-project-runner')
+    goal = store.submit_intent('Draft the guide')['intent_id']
+    task = store.add_work(goal, 'Draft')['work_id']
+    store.append_event(goal, 'project.runner.authorization', {'policy': 'draft', 'tasks': [task]})
+    attempt = store.start_attempt(goal, task, worker_ref='local-project-runner', assignment_ref='draft')
+    store.finish_attempt(goal, attempt['attempt_id'], 'succeeded')
+    store.append_event(goal, 'project.runner.status', {'status': 'complete'})
+
+    def report():
+        before = store.journal.read_bytes()
+        run, = runner_activity(store, 'demo', observe_controller=False)['runs']
+        assert store.journal.read_bytes() == before
+        return run
+
+    assert report()['last_status'] == 'complete'
+    store.revise_intent(goal, 'Translate the guide')
+    revised = report()
+    assert revised['objective_changed'] is True
+    assert revised['work'][0]['state'] == 'completed'
+    assert revised['work'][0]['prerequisites'] == 'revision'
+    assert revised['last_status'] is None and revised['last_status_at'] is None
+    new_task = store.add_work(goal, 'Translate')['work_id']
+    store.append_event(goal, 'project.runner.authorization', {'policy': 'new', 'tasks': [new_task]})
+    store.append_event(goal, 'project.runner.status', {'status': 'controller started'})
+    current = report()
+    assert current['last_status'] == 'controller started' and current['last_status_at'] is not None
 
 
 def test_runner_report_keeps_failed_work_when_truncated(repo, tmp_path, monkeypatch):

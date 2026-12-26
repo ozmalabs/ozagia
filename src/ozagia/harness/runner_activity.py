@@ -65,6 +65,15 @@ def _admission_window(state, attempts, auth, policy, intent, approved_tasks):
     return None
 
 
+def _in_project(state, item, project_id, projects):
+    # A new link to the same project does not restore the original binding.
+    if item.project_link_id is not None:
+        link = state.project_links.get(item.project_link_id)
+        return (link is not None and link.intent_id == item.intent_id
+                and link.payload['project_id'] == item.project_ref == project_id)
+    return item.project_ref == project_id or (item.project_ref is None and len(projects) <= 1)
+
+
 def _work_rows(state, intent, work, approved, claimed, project_id, projects):
     """Describe prerequisites from this snapshot only; never perform admission."""
     rows = []
@@ -77,7 +86,7 @@ def _work_rows(state, intent, work, approved, claimed, project_id, projects):
             reason = 'unknown'
         elif item.work_id not in approved:
             reason = 'milestone'
-        elif item.project_ref not in (None, project_id) or (len(projects) > 1 and not item.project_ref):
+        elif not _in_project(state, item, project_id, projects):
             reason = 'scope'
         elif item.revision_hash != intent.revision_hash:
             reason = 'revision'
@@ -155,6 +164,9 @@ def runner_activity(store, project_id, *, observe_controller=True):
         split = policy.get('split') or any((key, a.attempt_id) in parked for a in attempts)
         control, control_data = controls.get(key, (auth, {}))
         status, status_data = statuses.get(key, (auth, {}))
+        # The run title follows the latest objective. Older status records
+        # cannot describe it, even when the previous work remains complete.
+        status_current = status.seq > max(control.seq, auth.seq, revision_seq.get(key, 0))
         rows = []
         for a in attempts[:ATTEMPT_LIMIT]:
             marker = (key, a.attempt_id)
@@ -191,8 +203,9 @@ def runner_activity(store, project_id, *, observe_controller=True):
                              'inference_slot_ms', 'verification_wait_ms', 'verification_ms', 'task_elapsed_ms')}})
         policy_ref = policy.get('policy')
         scope_known = bool(approved_tasks and isinstance(policy_ref, str) and policy_ref.strip())
-        scoped = {task for task in approved_tasks or () if state.work[task].project_ref == project_id
-                  or (state.work[task].project_ref is None and len(linked_projects.get(key, ())) <= 1)}
+        projects = linked_projects.get(key, set())
+        scoped = {task for task in approved_tasks or ()
+                  if _in_project(state, state.work[task], project_id, projects)}
         runs.append({'intent_id': key, 'title': intent.current_revision.requested_outcome,
                      'approval_scope_known': scope_known,
                      'intent_state': intent.state,
@@ -204,11 +217,11 @@ def runner_activity(store, project_id, *, observe_controller=True):
                      'inference_slots': policy.get('inference_slots'), 'verifier_slots': policy.get('verifier_slots'),
                      # ProjectRunner.is_paused follows the last pause/resume even across renewals.
                      'paused': control_data.get('action') == 'pause',
-                     'last_status': status_data.get('status') if status.seq > max(control.seq, auth.seq) else None,
-                     'last_status_at': status.timestamp if status.seq > max(control.seq, auth.seq) else None,
+                     'last_status': status_data.get('status') if status_current else None,
+                     'last_status_at': status.timestamp if status_current else None,
                      'attempts': rows, 'attempts_omitted': max(0, len(attempts) - ATTEMPT_LIMIT),
                      'work': _work_rows(state, intent, work, approved_tasks if scope_known else None,
-                                        claimed, project_id, linked_projects.get(key, set())),
+                                        claimed, project_id, projects),
                      'work_omitted': max(0, len(work) - WORK_LIMIT)})
     outcomes = []
     for attempt in state.attempts.values():
