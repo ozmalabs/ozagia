@@ -107,9 +107,30 @@ def _work_rows(state, intent, work, approved, claimed, project_id, projects):
     return rows
 
 
+def _shown_attempts(attempts, work):
+    if len(attempts) <= ATTEMPT_LIMIT:
+        return attempts
+    # Keep unfinished attempts and the latest result first. A visible blocker
+    # and the attempt that closed it share a journal sequence, unlike retries
+    # or a manual work transition. Preserve recency within the selected rows.
+    blockers = {(w.work_id, w.last_seq) for w in work[:WORK_LIMIT]
+                if w.state in {'failed', 'cancelled', 'waiting', 'stale'}}
+    latest = next((a for a in attempts if a.state == 'terminal'), None)
+
+    def priority(a):
+        if a.state != 'terminal':
+            return 0
+        if a is latest:
+            return 1
+        return 2 if (a.work_id, a.last_seq) in blockers else 3
+
+    shown = {a.attempt_id for a in sorted(attempts, key=priority)[:ATTEMPT_LIMIT]}
+    return [a for a in attempts if a.attempt_id in shown]
+
+
 def runner_activity(store, project_id, *, observe_controller=True):
     state = store.materialize()
-    approvals, controls, statuses, parked, dispatched = {}, {}, {}, {}, set()
+    approvals, controls, statuses, parked, dispatched = {}, {}, {}, {}, {}
     revision_seq = {}
     for record in state.records:
         if record.event == INTENT_REVISED:
@@ -132,7 +153,7 @@ def runner_activity(store, project_id, *, observe_controller=True):
         elif kind == 'project.runner.parked':
             parked[key, data.get('attempt_id')] = data
         elif kind == 'project.runner.verifier-dispatch':
-            dispatched.add((key, data.get('attempt_id')))
+            dispatched[key, data.get('attempt_id')] = data.get('candidate')
 
     controller = _controller(store.directory) if observe_controller else 'not observable from this server'
     linked_projects = {}
@@ -168,7 +189,7 @@ def runner_activity(store, project_id, *, observe_controller=True):
         # cannot describe it, even when the previous work remains complete.
         status_current = status.seq > max(control.seq, auth.seq, revision_seq.get(key, 0))
         rows = []
-        for a in attempts[:ATTEMPT_LIMIT]:
+        for a in _shown_attempts(attempts, work):
             marker = (key, a.attempt_id)
             pin = parked.get(marker)
             latest = max((state.evidence[ref] for ref in a.evidence_refs if ref in state.evidence
@@ -187,12 +208,23 @@ def runner_activity(store, project_id, *, observe_controller=True):
                     phase = ('inference / preparation' if split else 'running (phase unreported)')
                 elif marker not in dispatched:
                     phase = 'queued for verification'
+                elif dispatched[marker] != pin.get('candidate'):
+                    phase = 'verifier candidate mismatch; needs review'
                 else:
                     receipt = parked_verifier.inspect(store.directory / 'split-verifiers', a.attempt_id,
                                                       read_only=True)
-                    phase = {None: 'verifier claim unavailable', 'running': 'verifying',
-                             'passed': 'pass awaiting reconciliation', 'failed': 'failure awaiting reconciliation',
-                             'unknown': 'verifier result unknown'}[receipt['status'] if receipt else None]
+                    # The supervisor can be interrupted after publishing a claim
+                    # or a start marker. Neither record establishes liveness.
+                    if receipt is None:
+                        phase = 'verifier claim unavailable'
+                    elif receipt['status'] == 'running':
+                        phase = ('verifier claimed; start unconfirmed' if receipt.get('started_ms') is None
+                                 else 'verifier started; result pending')
+                    else:
+                        phase = {'passed': 'pass awaiting reconciliation', 'failed': 'failure awaiting reconciliation',
+                                 'unknown': 'verifier result unknown'}[receipt['status']]
+                if a.revision_hash != intent.revision_hash:
+                    phase = 'prior revision: ' + phase
             elif (pin is not None and latest and a.outcome == 'succeeded'
                   and timing.get('job_id') == a.attempt_id and timing.get('status') == 'passed'):
                 phase = 'verified'

@@ -228,6 +228,113 @@ def test_runner_report_keeps_failed_work_when_truncated(repo, tmp_path, monkeypa
     assert run["work"][0]["work_id"] == draft
 
 
+def _parked_report_fixture(repo, tmp_path, monkeypatch):
+    from ozagia.harness import parked_verifier, runner_activity
+
+    monkeypatch.setattr(parked_verifier, '_now_ms', lambda: 10_000)
+    store = OutcomeStore(repo, state_dir=tmp_path / 'parked', actor='local-project-runner')
+    goal = store.submit_intent('Review a guide')['intent_id']
+    task = store.add_work(goal, 'Draft')['work_id']
+    store.append_event(goal, 'project.runner.authorization', {'tasks': [task], 'policy': 'p', 'split': True})
+    key = store.start_attempt(goal, task, worker_ref='local-project-runner', assignment_ref='p')['attempt_id']
+    store.transition_work(goal, task, 'waiting')
+    candidate = {'head': 'a' * 40, 'patch': 'b' * 64}
+    store.append_event(goal, 'project.runner.parked', {'attempt_id': key, 'work_id': task, 'candidate': candidate})
+    store.append_event(goal, 'project.runner.verifier-dispatch', {'attempt_id': key, 'candidate': candidate})
+    job = store.directory / 'split-verifiers' / key
+    job.mkdir(parents=True)
+    (job / 'claim.json').write_text('{"deadline_ms":30000}')
+
+    def report(*, paused=False):
+        before = store.journal.read_bytes()
+        files = {p.name: p.read_bytes() for p in job.iterdir()}
+        run, = runner_activity.runner_activity(store, 'demo', observe_controller=False)['runs']
+        assert store.journal.read_bytes() == before
+        assert {p.name: p.read_bytes() for p in job.iterdir()} == files
+        assert run['paused'] is paused
+        row, = run['attempts']
+        assert row['attempt_id'] == key and row['work_id'] == task
+        assert row['finished_at'] is None
+        return row['phase']
+
+    return store, goal, job, report
+
+
+def test_parked_report_distinguishes_claim_start_and_expiry(repo, tmp_path, monkeypatch):
+    _, _, job, phase = _parked_report_fixture(repo, tmp_path, monkeypatch)
+    assert phase() == 'verifier claimed; start unconfirmed'
+    (job / 'started.json').write_text('{"started_ms":5000}')
+    assert phase() == 'verifier started; result pending'
+    (job / 'claim.json').write_text('{"deadline_ms":6000}')
+    assert phase() == 'verifier result unknown'
+    assert not (job / 'receipt.json').exists()
+
+
+def test_parked_report_pause_and_resume_do_not_accept_receipt(repo, tmp_path, monkeypatch):
+    store, goal, job, phase = _parked_report_fixture(repo, tmp_path, monkeypatch)
+    store.append_event(goal, 'project.runner.control', {'action': 'pause', 'policy': 'p'})
+    (job / 'receipt.json').write_text(json.dumps({
+        'status': 'passed', 'started_ms': 5000, 'elapsed_ms': 100, 'finished_ms': 5100,
+        'output': '', 'exit_code': 0,
+    }))
+    assert phase(paused=True) == 'pass awaiting reconciliation'
+    store.append_event(goal, 'project.runner.control', {'action': 'resume', 'policy': 'p'})
+    assert phase() == 'pass awaiting reconciliation'
+
+
+def test_parked_report_marks_previous_revision_even_after_receipt(repo, tmp_path, monkeypatch):
+    store, goal, job, phase = _parked_report_fixture(repo, tmp_path, monkeypatch)
+    (job / 'started.json').write_text('{"started_ms":5000}')
+    store.revise_intent(goal, 'Translate the guide')
+    assert phase() == 'prior revision: verifier started; result pending'
+    (job / 'receipt.json').write_text(json.dumps({
+        'status': 'passed', 'started_ms': 5000, 'elapsed_ms': 100, 'finished_ms': 5100,
+        'output': '', 'exit_code': 0,
+    }))
+    assert phase() == 'prior revision: pass awaiting reconciliation'
+
+
+def test_parked_report_does_not_attribute_another_candidate_pass(repo, tmp_path, monkeypatch):
+    store, goal, job, phase = _parked_report_fixture(repo, tmp_path, monkeypatch)
+    store.append_event(goal, 'project.runner.verifier-dispatch', {
+        'attempt_id': job.name, 'candidate': {'head': 'a' * 40, 'patch': 'c' * 64},
+    })
+    (job / 'receipt.json').write_text(json.dumps({
+        'status': 'passed', 'started_ms': 5000, 'elapsed_ms': 100, 'finished_ms': 5100,
+        'output': '', 'exit_code': 0,
+    }))
+    assert phase() == 'verifier candidate mismatch; needs review'
+
+
+def test_parked_report_keeps_interrupted_blocker_and_latest_result(repo, tmp_path, monkeypatch):
+    from ozagia.harness import runner_activity
+
+    monkeypatch.setattr(runner_activity, 'ATTEMPT_LIMIT', 3)
+    store = OutcomeStore(repo, state_dir=tmp_path / 'limited', actor='local-project-runner')
+    goal = store.submit_intent('Prepare report')['intent_id']
+    tasks = [store.add_work(goal, title)['work_id'] for title in ('Draft', 'Edit', 'Index', 'Check')]
+    store.append_event(goal, 'project.runner.authorization', {'tasks': tasks, 'policy': 'p', 'split': True})
+    keys = []
+    for task in tasks:
+        key = store.start_attempt(goal, task, worker_ref='local-project-runner')['attempt_id']
+        keys.append(key)
+        if task == tasks[0]:
+            store.transition_work(goal, task, 'waiting')
+            store.append_event(goal, 'project.runner.parked', {'attempt_id': key, 'work_id': task})
+            store.interrupt_work(goal, task, 'timeout', reason='Verification interrupted')
+        elif task != tasks[-1]:
+            store.finish_attempt(goal, key, 'succeeded')
+    before = store.journal.read_bytes()
+    run, = runner_activity.runner_activity(store, 'demo', observe_controller=False)['runs']
+    assert store.journal.read_bytes() == before
+    assert run['attempts_omitted'] == 1
+    active, latest, failed = run['attempts']
+    assert active['attempt_id'] == keys[-1] and active['finished_at'] is None
+    assert latest['attempt_id'] == keys[-2] and latest['phase'] == 'succeeded'
+    assert failed['attempt_id'] == keys[0] and failed['work_id'] == tasks[0]
+    assert failed['phase'] == 'failed' and failed['detail'] == 'Verification interrupted'
+
+
 def test_live_runner_snapshot_refreshes_without_mutating_journal(repo, tmp_path):
     import fcntl
 
