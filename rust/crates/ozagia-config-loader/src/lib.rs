@@ -122,7 +122,7 @@ impl std::fmt::Display for LoadError {
 }
 impl std::error::Error for LoadError {}
 
-fn parse_source(source: &SourceBytes) -> Result<toml::Value, LoadError> {
+fn source_text(source: &SourceBytes) -> Result<&str, LoadError> {
     if !source.readable {
         return Err(LoadError(format!(
             "{}: source is unreadable",
@@ -135,9 +135,43 @@ fn parse_source(source: &SourceBytes) -> Result<toml::Value, LoadError> {
             source.path.display()
         )));
     }
-    let text = std::str::from_utf8(&source.bytes)
-        .map_err(|_| LoadError(format!("{}: invalid UTF-8", source.path.display())))?;
+    std::str::from_utf8(&source.bytes)
+        .map_err(|_| LoadError(format!("{}: invalid UTF-8", source.path.display())))
+}
+
+fn parse_source(source: &SourceBytes) -> Result<toml::Value, LoadError> {
+    let text = source_text(source)?;
     toml::from_str(text).map_err(|_| LoadError(format!("{}: invalid TOML", source.path.display())))
+}
+
+impl SourceOrder {
+    /// Capture declaration order from selected bytes, including inline tables.
+    /// Insert the result into `LoaderInputs::order` under `source.path` before
+    /// loading. The snapshot applies only to those bytes. This reads no files
+    /// and leaves schema validation to `load`.
+    pub fn from_source(source: &SourceBytes) -> Result<Self, LoadError> {
+        let document = source_text(source)?
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(|_| LoadError(format!("{}: invalid TOML", source.path.display())))?;
+        let root = document.as_table();
+        let keys = |item: Option<&toml_edit::Item>| -> Vec<String> {
+            item.and_then(toml_edit::Item::as_table_like)
+                .map(|table| table.iter().map(|(key, _)| key.to_owned()).collect())
+                .unwrap_or_default()
+        };
+        let runtime = root.get("runtime").and_then(toml_edit::Item::as_table_like);
+        let mut order = Self::default();
+        for section in ["environments", "services"] {
+            let names = keys(root.get(section));
+            if !names.is_empty() {
+                order.models.insert(section.to_owned(), names);
+            }
+        }
+        order.relays = keys(root.get("relays"));
+        order.runtime_services = keys(runtime.and_then(|table| table.get("services")));
+        order.runtime_tunnels = keys(runtime.and_then(|table| table.get("tunnels")));
+        Ok(order)
+    }
 }
 
 fn validate_source_sizes(inputs: &LoaderInputs) -> Result<(), LoadError> {
@@ -696,6 +730,83 @@ pub fn cache_key(inputs: &LoaderInputs) -> Result<ConfigCacheKey, LoadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_order_matches_python_and_survives_loading() {
+        let fixtures = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/config-source-order/cases.json"
+        );
+        let cases: Vec<serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(fixtures).unwrap()).unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let source = SourceBytes {
+                path: "/repo/.ozagia.toml".into(),
+                bytes: case["toml"].as_str().unwrap().as_bytes().to_vec(),
+                mtime_ns: 1,
+                readable: true,
+            };
+            let order = SourceOrder::from_source(&source).unwrap();
+            let captured = serde_json::json!({
+                "environments": order.models.get("environments").cloned().unwrap_or_default(),
+                "services": order.models.get("services").cloned().unwrap_or_default(),
+                "relays": &order.relays,
+                "runtime_services": &order.runtime_services,
+                "runtime_tunnels": &order.runtime_tunnels,
+            });
+            assert_eq!(captured, case["expected"], "{}", case["id"]);
+            let loaded = load(&LoaderInputs {
+                root: "/repo".into(),
+                order: BTreeMap::from([(source.path.clone(), order)]),
+                legacy: Some(source),
+                ..Default::default()
+            })
+            .unwrap();
+            let actual = serde_json::json!({
+                "environments": loaded.models.environments.iter().map(|x| &x.name).collect::<Vec<_>>(),
+                "services": loaded.models.services.iter().map(|x| &x.name).collect::<Vec<_>>(),
+                "relays": loaded.relays.iter().map(|x| &x.name).collect::<Vec<_>>(),
+                "runtime_services": loaded.runtime.services.iter().map(|x| &x.name).collect::<Vec<_>>(),
+                "runtime_tunnels": loaded.runtime.tunnels.iter().map(|x| &x.name).collect::<Vec<_>>(),
+            });
+            assert_eq!(actual, case["expected"], "{}", case["id"]);
+        }
+    }
+
+    #[test]
+    fn source_order_checks_input_before_parsing() {
+        let mut source = SourceBytes {
+            path: "fixture.toml".into(),
+            bytes: Vec::new(),
+            mtime_ns: 1,
+            readable: false,
+        };
+        assert!(SourceOrder::from_source(&source)
+            .unwrap_err()
+            .0
+            .contains("unreadable"));
+        source.readable = true;
+        assert_eq!(
+            SourceOrder::from_source(&source).unwrap(),
+            SourceOrder::default()
+        );
+        for (bytes, message) in [
+            (
+                vec![0xff; MAX_CONFIG_BYTES + 1],
+                "configuration exceeds the 2 MiB limit",
+            ),
+            (vec![0xff], "invalid UTF-8"),
+            (b"[broken".to_vec(), "invalid TOML"),
+        ] {
+            source.bytes = bytes;
+            assert_eq!(
+                SourceOrder::from_source(&source).unwrap_err().0,
+                format!("fixture.toml: {message}")
+            );
+        }
+    }
+
     #[test]
     fn explicit_fixture_loads_merges_validates_and_preserves_paths() {
         let fixtures = concat!(

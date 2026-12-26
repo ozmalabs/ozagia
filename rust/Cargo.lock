@@ -145,6 +145,7 @@ dependencies = [
  "ozagia-security-config",
  "serde_json",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]

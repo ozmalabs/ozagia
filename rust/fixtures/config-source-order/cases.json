@@ -1,0 +1,68 @@
+[
+  {
+    "id": "regular-tables",
+    "toml": "[environments.zeta]\npaths=['z']\n[environments.alpha]\npaths=['a']\n[services.second]\nvalues_globs=['s2.yaml']\n[services.first]\nvalues_globs=['s1.yaml']\n[relays.r2]\nspecs=[{kind='local'}]\n[relays.r1]\nspecs=[{kind='local'}]\n[runtime.services.s2]\ncommand=['run','2']\n[runtime.services.s1]\ncommand=['run','1']\n[runtime.tunnels.t2]\nrelay='r2'\ntarget='x.invalid:80'\nlocal_port=80\n[runtime.tunnels.t1]\nrelay='r1'\ntarget='y.invalid:81'\nlocal_port=81\n",
+    "expected": {
+      "environments": [
+        "zeta",
+        "alpha"
+      ],
+      "services": [
+        "second",
+        "first"
+      ],
+      "relays": [
+        "r2",
+        "r1"
+      ],
+      "runtime_services": [
+        "s2",
+        "s1"
+      ],
+      "runtime_tunnels": [
+        "t2",
+        "t1"
+      ]
+    }
+  },
+  {
+    "id": "inline-tables",
+    "toml": "environments = { zeta = { paths = ['z'] }, alpha = { paths = ['a'] } }\nservices = { second = { values_globs = ['s2.yaml'] }, first = { values_globs = ['s1.yaml'] } }\nrelays = { r2 = { specs = [{kind='local'}] }, r1 = { specs = [{kind='local'}] } }\nruntime = { services = { s2 = { command = ['run', '2'] }, s1 = { command = ['run', '1'] } }, tunnels = { t2 = { relay = 'r2', target = 'x.invalid:80', local_port = 80 }, t1 = { relay = 'r1', target = 'y.invalid:81', local_port = 81 } } }\n",
+    "expected": {
+      "environments": [
+        "zeta",
+        "alpha"
+      ],
+      "services": [
+        "second",
+        "first"
+      ],
+      "relays": [
+        "r2",
+        "r1"
+      ],
+      "runtime_services": [
+        "s2",
+        "s1"
+      ],
+      "runtime_tunnels": [
+        "t2",
+        "t1"
+      ]
+    }
+  },
+  {
+    "id": "quoted-dotted-keys",
+    "toml": "environments.\"z.one\".paths = [\"z\"]\nenvironments.a.paths = [\"a\"]\n",
+    "expected": {
+      "environments": [
+        "z.one",
+        "a"
+      ],
+      "services": [],
+      "relays": [],
+      "runtime_services": [],
+      "runtime_tunnels": []
+    }
+  }
+]

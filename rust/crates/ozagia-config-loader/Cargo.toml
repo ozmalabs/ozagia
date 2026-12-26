@@ -9,6 +9,7 @@ rust-version = "1.70"
 ozagia-config = { path = "../ozagia-config", version = "0.1.0" }
 ozagia-security-config = { path = "../ozagia-security-config", version = "0.1.0" }
 toml = "=0.8.19"
+toml_edit = "=0.22.20"
 
 [dev-dependencies]
 serde_json = "=1.0.133"
