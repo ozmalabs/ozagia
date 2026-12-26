@@ -321,7 +321,7 @@ def _daemon_status(
                     "daemon", "daemon.unknown",
                     f"graph daemon could not be queried: {exc}"))
                 return _section("unknown", report, error=str(exc))
-            if ping.get("ok") is False:
+            if ping.get("ok") is not True:
                 error = str(ping.get("error") or "daemon ping failed")
                 degraded.append(_issue(
                     "daemon", "daemon.unknown",
@@ -344,7 +344,7 @@ def _daemon_status(
                     "daemon", "daemon.stats",
                     f"graph daemon pinged but stats failed: {exc}"))
             else:
-                if stats_reply.get("ok") is False:
+                if stats_reply.get("ok") is not True:
                     report["stats_error"] = str(
                         stats_reply.get("error") or "daemon stats failed")
                     degraded.append(_issue(
@@ -459,8 +459,6 @@ def _jobs_status(
     try:
         with DaemonClient(sock, timeout=limit) as client:
             reply = client.job_list()
-    except DaemonUnavailable as exc:
-        return _section("absent", report, error=str(exc))
     except DaemonTimeout as exc:
         degraded.append(_issue(
             "jobs", "jobs.unknown",
@@ -470,7 +468,7 @@ def _jobs_status(
         degraded.append(_issue(
             "jobs", "jobs.unknown", f"job table could not be read: {exc}"))
         return _section("unknown", report, error=str(exc))
-    if reply.get("ok") is False:
+    if reply.get("ok") is not True:
         error = str(reply.get("error") or "job list failed")
         degraded.append(_issue(
             "jobs", "jobs.unknown", f"job table could not be read: {error}"))
@@ -563,8 +561,6 @@ def _providers_status(
     try:
         with DaemonClient(sock, timeout=limit) as client:
             reply = client.secret_providers()
-    except DaemonUnavailable as exc:
-        return _section("absent", report, error=str(exc))
     except DaemonTimeout as exc:
         degraded.append(_issue(
             "providers", "providers.unknown",
@@ -575,7 +571,7 @@ def _providers_status(
             "providers", "providers.unknown",
             f"secret providers could not be read: {exc}"))
         return _section("unknown", report, error=str(exc))
-    if reply.get("ok") is False:
+    if reply.get("ok") is not True:
         error = str(reply.get("error") or "provider status failed")
         degraded.append(_issue(
             "providers", "providers.unknown",

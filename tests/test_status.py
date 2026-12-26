@@ -662,6 +662,60 @@ def test_status_jobs_absent_and_unknown_states(
                for item in report["degraded"])
 
 
+@pytest.mark.parametrize(("method", "section"), [
+    ("job_list", "jobs"), ("secret_providers", "providers"),
+])
+def test_status_lost_read_after_ping_is_degraded(
+    components: SimpleNamespace, monkeypatch, method: str, section: str,
+) -> None:
+    monkeypatch.setattr(status_module.DaemonClient, method,
+                        _raise(DaemonUnavailable("service unavailable")))
+    report = status_module.status(components.root)
+    assert report["ok"] is True
+    assert report["daemon"]["state"] == "running"
+    assert report[section]["state"] == "unknown"
+    assert report[section]["report"]["counts"]["known"] is None
+    assert report[section]["error"] == "service unavailable"
+    assert [issue["code"] for issue in report["degraded"]] == [f"{section}.unknown"]
+    text = status_module.format_status(report)
+    assert f"{section}: unknown" in text and "absent (no daemon)" not in text
+    assert "1 degraded" in text
+
+
+@pytest.mark.parametrize(("method", "section", "code", "reply"), [
+    ("ping", "daemon", "daemon.unknown", {"pid": 4321, "error": "locked"}),
+    ("stats", "admissions", "daemon.stats",
+     {"ok": 1, "stats": {"jobs": {"jobs_refused": 7}}}),
+    ("job_list", "jobs", "jobs.unknown",
+     {"ok": None, "jobs": [{"id": "old", "status": "running"}]}),
+    ("secret_providers", "providers", "providers.unknown",
+     {"ok": "false", "providers": [{"name": "old", "ready": True}]}),
+])
+def test_status_requires_explicit_success_before_using_daemon_data(
+    components: SimpleNamespace, monkeypatch, method: str, section: str,
+    code: str, reply: dict[str, Any],
+) -> None:
+    monkeypatch.setattr(status_module.DaemonClient, method, lambda *args, **kwargs: reply)
+    report = status_module.status(components.root)
+    assert report[section]["state"] == "unknown"
+    assert [issue["code"] for issue in report["degraded"]] == [code]
+    if method == "ping":
+        assert len(components.calls) == 1
+        assert report["daemon"]["report"]["ping"] is None
+        assert all(report[key]["state"] == "unknown"
+                   for key in ("jobs", "admissions", "providers"))
+        text = status_module.format_status(report)
+        assert "daemon: unknown" in text and "daemon: running" not in text
+        assert "locked" in text
+    elif method == "stats":
+        assert report["daemon"]["state"] == "running"
+        assert report["daemon"]["report"]["stats"] is None
+        assert report["admissions"]["report"]["counts"]["jobs_refused"] is None
+    else:
+        assert report[section]["report"][section] == []
+        assert report[section]["report"]["counts"]["known"] is None
+
+
 def test_status_admissions_come_from_daemon_job_counters(
     components: SimpleNamespace,
 ) -> None:
