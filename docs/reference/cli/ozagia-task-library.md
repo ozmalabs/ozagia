@@ -9,7 +9,7 @@ Source: `src/ozagia/task_library_cli.py` (`ozagia-task-library` entry point).
 browse, validate and copy built-in task classes
 
 ```
-usage: ozagia-task-library [-h] {list,show,validate,catalog,copy} ...
+usage: ozagia-task-library [-h] {list,search,show,validate,catalog,copy} ...
 ```
 
 ## `ozagia-task-library list`
@@ -17,6 +17,23 @@ usage: ozagia-task-library [-h] {list,show,validate,catalog,copy} ...
 ```
 usage: ozagia-task-library list [-h] [--domain DOMAIN] [--root ROOT] [--json]
 ```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--domain` |  |  |  | filter by domain: research, coding or ops |
+| `--root` |  |  |  | — |
+| `--json` |  |  |  | — |
+
+## `ozagia-task-library search`
+
+```
+usage: ozagia-task-library search [-h] [--domain DOMAIN] [--root ROOT] [--json]
+                                  query
+```
+
+| argument | type | values | required | help |
+|---|---|---|---|---|
+| `query` |  |  | yes | case-insensitive text in ID, title, objective, steps or tools |
 
 | option | type | values | default | help |
 |---|---|---|---|---|

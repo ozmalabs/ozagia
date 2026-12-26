@@ -123,10 +123,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     listing = sub.add_parser("list", help="list available task classes")
-    listing.add_argument("--domain", default=None,
-                         help="filter by domain: research, coding or ops")
-    listing.add_argument("--root", default=None)
-    listing.add_argument("--json", action="store_true")
+    search = sub.add_parser("search", help="find task classes by text")
+    search.add_argument("query", help="case-insensitive text in ID, title, objective, steps or tools")
+    for command in (listing, search):
+        command.add_argument("--domain", default=None,
+                             help="filter by domain: research, coding or ops")
+        command.add_argument("--root", default=None)
+        command.add_argument("--json", action="store_true")
 
     show = sub.add_parser("show", help="show one task class and its spec")
     show.add_argument("task_id")
@@ -173,15 +176,22 @@ def main(argv: list[str] | None = None) -> int:
                 print(_format_validation(report))
             return 0 if report["ok"] else 1
 
-        if args.command == "list":
-            tasks = L.list_tasks(_root(args.root), domain=args.domain)
+        if args.command in ("list", "search"):
+            root = _root(args.root)
+            if args.command == "search":
+                tasks = L.search_tasks(args.query, root, domain=args.domain)
+            else:
+                tasks = L.list_tasks(root, domain=args.domain)
             if args.json:
                 _print_json({
                     "schema": L.SCHEMA,
+                    **({"query": args.query.strip()} if args.command == "search" else {}),
                     "domain": args.domain,
                     "count": len(tasks),
                     "tasks": tasks,
                 })
+            elif args.command == "search" and not tasks:
+                print("no matching task classes")
             else:
                 print(_format_catalog({
                     "counts": {

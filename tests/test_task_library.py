@@ -149,6 +149,30 @@ def test_list_show_and_catalog_metadata() -> None:
     assert first == second
 
 
+def test_search_matches_task_text_case_insensitively_and_filters_domain() -> None:
+    ids = {task["id"] for task in L.search_tasks("CORRECTNESS")}
+    assert {"diff_review", "review_my_change"} <= ids
+    assert {task["id"] for task in
+            L.search_tasks("find-markers", domain="coding")} == {"repo_scan"}
+    assert L.search_tasks("find-markers", domain="ops") == []
+    assert {task["id"] for task in L.search_tasks("paper_triage")} == {
+        "paper_triage"}
+    with pytest.raises(L.TaskLibraryError, match="non-empty"):
+        L.search_tasks("  ")
+
+
+def test_search_uses_effective_overrides_and_catalog_order(tmp_path: Path) -> None:
+    _write_override(tmp_path, "diff_review", version=2, title="Straße review")
+    results = L.search_tasks(" STRASSE ", tmp_path)
+    assert [(row["id"], row["source"]) for row in results] == [("diff_review", "repo")]
+    matches = L.search_tasks("review", tmp_path)
+    assert matches == [row for row in L.list_tasks(tmp_path) if row in matches]
+    assert "repo_scan" in {row["id"] for row in L.search_tasks("graph_search", tmp_path)}
+    _write_unknown(tmp_path)
+    with pytest.raises(L.TaskLibraryError):
+        L.search_tasks("review", tmp_path)
+
+
 def test_builtin_issue_codes_are_structured() -> None:
     report = L.validate_library()
     assert report["ok"] is True
@@ -438,6 +462,23 @@ def test_cli_list_show_catalog_validate(tmp_path: Path,
         ["validate", "--root", str(root), "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True
+
+
+def test_cli_search(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = tmp_path
+    assert task_library_cli.main(
+        ["search", " contract risk ", "--domain", "coding",
+         "--root", str(root), "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["query"] == "contract risk"
+    assert payload["domain"] == "coding"
+    assert payload["count"] == 2
+    assert {task["id"] for task in payload["tasks"]} == {
+        "diff_review", "review_my_change"}
+
+    assert task_library_cli.main(
+        ["search", "nothing-matches", "--root", str(root)]) == 0
+    assert "no matching task classes" in capsys.readouterr().out
 
 
 def test_cli_validation_error_exits_one(tmp_path: Path,

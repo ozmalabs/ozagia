@@ -155,11 +155,18 @@ approved; that is intended.
 
 ```text
 python -m ozagia.task_library_cli list [--domain research|coding|ops] [--root R] [--json]
+python -m ozagia.task_library_cli search QUERY [--domain research|coding|ops] [--root R] [--json]
 python -m ozagia.task_library_cli show ID [--root R] [--json]
 python -m ozagia.task_library_cli catalog [--root R] [--json]
 python -m ozagia.task_library_cli validate [--root R] [--json]
 python -m ozagia.task_library_cli copy ID --to PATH [--dry-run|--apply] [--force] [--root R] [--json]
 ```
+
+`search` matches a case-insensitive substring of a task ID, title, objective,
+tool name, step ID or step goal after applying repository overrides. For example,
+`python -m ozagia.task_library_cli search "contract risk" --domain coding`
+lists matching coding tasks in catalog order. An empty query is invalid.
+A search with no matches succeeds and returns an empty `tasks` list in JSON.
 
 `--root` defaults to the repository root discovered from the current working
 directory. Exit status is `0` for success, `1` for a library or spec

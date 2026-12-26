@@ -353,6 +353,34 @@ def list_tasks(root: str | Path | None = None, *,
             if domain is None or task.domain == domain]
 
 
+def search_tasks(query: str, root: str | Path | None = None, *,
+                 domain: str | None = None) -> list[dict[str, Any]]:
+    """Find task classes by ID, title, objective, step text or tool name.
+
+    Search is a case-insensitive substring match. Results keep the library's
+    stable domain/ID order so repeated queries produce deterministic output.
+    """
+    if not isinstance(query, str) or not query.strip():
+        raise TaskLibraryError("search query must be a non-empty string")
+    needle = query.strip().casefold()
+    library = load_library(root)
+    _require_valid(library)
+    if domain is not None:
+        _check_domain(domain)
+
+    matches: list[dict[str, Any]] = []
+    for task in library.sorted_tasks():
+        if domain is not None and task.domain != domain:
+            continue
+        spec = task.spec
+        searchable = [spec.id, spec.title, spec.objective, *spec.tools]
+        searchable.extend(step.id for step in spec.steps)
+        searchable.extend(step.goal for step in spec.steps)
+        if any(needle in field.casefold() for field in searchable):
+            matches.append(task.entry())
+    return matches
+
+
 def get_task(task_id: str, *,
              root: str | Path | None = None) -> LibraryTask:
     """One task class by id, with repository overrides applied."""
@@ -582,5 +610,6 @@ __all__ = [
     "list_tasks",
     "load_library",
     "repo_tasks_dir",
+    "search_tasks",
     "validate_library",
 ]
