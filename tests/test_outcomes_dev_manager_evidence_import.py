@@ -324,6 +324,49 @@ def test_import_requires_latest_exact_pin_ref_and_fresh_signed_binding(tmp_path)
     assert reader.calls == []
 
 
+def test_import_does_not_skip_newer_unsupported_pin_schema(tmp_path):
+    store, pin, _, reader, resolver, _ = _setup(tmp_path)
+    store.append_event(pin.intent_id, "dev_manager.work_pinned", {
+        "schema": "unsupported",
+        "pin": {"intent_id": pin.intent_id, "work_id": pin.work_id},
+    })
+    before = store.journal.read_bytes()
+    with pytest.raises(BindingError, match="latest durable work pin schema is unsupported"):
+        import_dev_manager_context(store, pin, resolver=resolver, reader=reader)
+    assert reader.calls == []
+    assert store.journal.read_bytes() == before
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    ("attempt_only", "review status does not match the attempt"),
+    ("attempt_and_review", "host evidence changed during the read"),
+    ("unprojected_field", "host evidence changed during the read"),
+])
+def test_import_rejects_second_attempt_drift_without_appending(tmp_path, change, message):
+    store, pin, _, reader, resolver, _ = _setup(tmp_path)
+    get_attempt = reader.get_attempt
+
+    def read_attempt(attempt_id):
+        attempt = get_attempt(attempt_id)
+        if reader.calls.count(("attempt", attempt_id)) == 2:
+            if change == "unprojected_field":
+                # Only the raw response changes; its projected fields are stable.
+                attempt["display_note"] = "updated"
+            else:
+                attempt["status"] = "failed"
+                if change == "attempt_and_review":
+                    reader.items["review"]["attempt_status"] = "failed"
+        return attempt
+
+    reader.get_attempt = read_attempt
+    before = store.journal.read_bytes()
+    with pytest.raises(BindingError, match=message):
+        import_dev_manager_context(store, pin, resolver=resolver, reader=reader)
+    assert reader.calls == [(name, pin.attempt_id)
+                            for name in ("attempt", "validation", "review")] * 2
+    assert store.journal.read_bytes() == before
+
+
 def test_import_rejects_mixed_attempt_binding_and_host_change(tmp_path):
     store, pin, binding, reader, resolver, _private = _setup(tmp_path)
     reader.items["review"]["binding"]["diff_sha256"] = "f" * 64
