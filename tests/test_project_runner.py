@@ -433,3 +433,71 @@ def test_preflight_pack_batch_preview_is_read_only_and_validates_pack(tmp_path):
         with pytest.raises(ValueError):
             preflight_pack_batch(store, intent, pack, **options)
         assert len(store.inspect(intent)['attempts']) == 1
+
+
+def test_verify_pack_receipt_accepts_exact_receipt_and_rejects_mutations(tmp_path):
+    import hashlib
+    import json
+    from ozagia.harness.project_runner import verify_pack_receipt
+
+    store, intent, policy, first, second, _, _ = fixture(tmp_path)
+    generation = 'a' * 64
+    tree = 'b' * 40
+    report = b'passed'
+    aid = store.start_attempt(intent, first, worker_ref='worker', baseline_ref=generation,
+                              revision_hash=policy['revision'])['attempt_id']
+    receipt = {
+        'intent_id': intent,
+        'revision_hash': policy['revision'],
+        'attempt_id': aid,
+        'work_id': first,
+        'generation': generation,
+        'tree': tree,
+        'verifier': 'ci',
+        'report_sha256': hashlib.sha256(report).hexdigest(),
+        'exit_code': 0,
+    }
+    cursor_before = store.inspect(intent)['cursor']
+    returned = verify_pack_receipt(store, intent, receipt, attempt_id=aid, work_id=first,
+                                  generation=generation, tree=tree, report=report, verifier='ci')
+    assert returned == hashlib.sha256(
+        json.dumps(receipt, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    assert store.inspect(intent)['cursor'] == cursor_before
+
+    def attempt(receipt_mutation=None, **kwargs):
+        mutated = dict(receipt)
+        if receipt_mutation:
+            mutated.update(receipt_mutation)
+        args = dict(attempt_id=aid, work_id=first, generation=generation, tree=tree,
+                    report=report, verifier='ci')
+        args.update(kwargs)
+        return verify_pack_receipt(store, intent, mutated, **args)
+
+    with pytest.raises(ValueError):
+        attempt({'work_id': second})
+    with pytest.raises(ValueError):
+        attempt({'attempt_id': 'changed-attempt'})
+    with pytest.raises(ValueError):
+        attempt({'generation': 'c' * 64})
+    with pytest.raises(ValueError):
+        attempt({'tree': 'c' * 40})
+    with pytest.raises(ValueError):
+        attempt(report=b'changed')
+    with pytest.raises(ValueError):
+        attempt({'verifier': 'worker'}, verifier='worker')
+    with pytest.raises(ValueError):
+        attempt({'exit_code': False})
+    with pytest.raises(ValueError):
+        attempt({'exit_code': 1})
+    with pytest.raises(ValueError):
+        attempt({'extra': 'unexpected'})
+    assert store.inspect(intent)['cursor'] == cursor_before
+
+    store.record_evidence(intent, source='ci', artifact_digest=receipt['report_sha256'],
+                          method='shared-test-log', refs=[aid, first])
+    assert attempt() == returned
+    store.record_evidence(intent, source='ci', artifact_digest=returned,
+                          method='independent-test-exit', refs=[aid, first])
+    with pytest.raises(ValueError):
+        verify_pack_receipt(store, intent, receipt, attempt_id=aid, work_id=first,
+                            generation=generation, tree=tree, report=report, verifier='ci')

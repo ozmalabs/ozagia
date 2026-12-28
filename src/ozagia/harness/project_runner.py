@@ -156,6 +156,50 @@ def preflight_pack_batch(store, intent, pack, *, revision, generation, tasks, ap
     return preview
 
 
+def verify_pack_receipt(store, intent, receipt, *, attempt_id, work_id, generation, tree, report, verifier):
+    """Read-only check of an independently authenticated verifier receipt.
+
+    This performs no mutation and grants no authority. The caller must
+    check the receipt's provenance independently and recheck it at
+    settlement, because the journal state can change after this check.
+    """
+    if not all(type(value) is str and value.strip() == value and value
+               for value in (intent, attempt_id, work_id, verifier)):
+        raise ValueError('Expected explicit intent, attempt, work and verifier identities.')
+    if not isinstance(report, bytes) or not report:
+        raise ValueError('report must be non-empty bytes.')
+    if not isinstance(generation, str) or re.fullmatch('[0-9a-f]{64}', generation) is None:
+        raise ValueError('generation must be a lowercase hex string of length 64.')
+    if not isinstance(tree, str) or re.fullmatch('[0-9a-f]{40}', tree) is None:
+        raise ValueError('tree must be a lowercase hex string of length 40.')
+    detail = store.inspect(intent)
+    current = detail['intent']['revision_hash']
+    matches = [row for row in detail['attempts'] if row['attempt_id'] == attempt_id]
+    if len(matches) != 1:
+        raise ValueError('Expected exactly one attempt matching attempt_id.')
+    attempt = matches[0]
+    if attempt.get('state') != 'running':
+        raise ValueError('Pack receipt requires a running attempt.')
+    if attempt.get('work_id') != work_id:
+        raise ValueError('Pack receipt attempt work_id mismatch.')
+    if attempt.get('revision_hash') != current:
+        raise ValueError('Pack receipt attempt revision_hash is not current.')
+    if attempt.get('baseline_ref') != generation:
+        raise ValueError('Pack receipt attempt baseline_ref does not match generation.')
+    worker_ref = attempt.get('worker_ref')
+    if not isinstance(worker_ref, str) or not worker_ref or worker_ref == verifier:
+        raise ValueError('Pack receipt requires a worker_ref different from the verifier.')
+    expected = dict(intent_id=intent, revision_hash=current, attempt_id=attempt_id,
+                    work_id=work_id, generation=generation, tree=tree, verifier=verifier,
+                    report_sha256=digest(report), exit_code=0)
+    if type(receipt) is not dict or type(receipt.get('exit_code')) is not int or receipt != expected:
+        raise ValueError('Receipt does not match the independently verified candidate and report.')
+    receipt_digest = digest(json.dumps(expected, sort_keys=True, separators=(',', ':')).encode())
+    if any(row.get('artifact_digest') == receipt_digest for row in detail['evidence']):
+        raise ValueError('Pack receipt has already been recorded; replay rejected.')
+    return receipt_digest
+
+
 def validate_conflicting_task_paths(tasks, work):
     """Require overlapping task scopes to be ordered by the durable work DAG."""
     by_id = {row['work_id']: row for row in work}
