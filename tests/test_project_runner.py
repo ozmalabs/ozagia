@@ -501,3 +501,53 @@ def test_verify_pack_receipt_accepts_exact_receipt_and_rejects_mutations(tmp_pat
     with pytest.raises(ValueError):
         verify_pack_receipt(store, intent, receipt, attempt_id=aid, work_id=first,
                             generation=generation, tree=tree, report=report, verifier='ci')
+
+
+def test_pack_restart_status_clear_reconcile_and_paused(tmp_path):
+    store, intent, policy, first, _, _, _ = fixture(tmp_path)
+    runner = ProjectRunner(store, intent, policy, None, None)
+    cursor_before = store.inspect(intent)['cursor']
+    assert runner.pack_restart_status(remaining=1) == {
+        'status': 'clear', 'outstanding': (), 'with_evidence': (), 'authority': 'none'}
+    assert runner.pack_restart_status(remaining=0)['status'] == 'exhausted'
+    for remaining in (None, False, True, -1, 1.0):
+        assert runner.pack_restart_status(remaining=remaining)['status'] == 'unknown'
+    stale_runner = ProjectRunner(store, intent, dict(policy, revision='stale'), None, None)
+    assert stale_runner.pack_restart_status(remaining=1)['status'] == 'stale'
+    assert store.inspect(intent)['cursor'] == cursor_before
+    assert not store.inspect(intent)['attempts']
+
+    aid = store.start_attempt(intent, first, worker_ref='worker',
+                              revision_hash=policy['revision'])['attempt_id']
+    reopened_store = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+    restarted = ProjectRunner(reopened_store, intent, policy, None, None)
+    cursor_after_start = reopened_store.inspect(intent)['cursor']
+    assert restarted.pack_restart_status(remaining=1) == {
+        'status': 'reconcile', 'outstanding': (aid,), 'with_evidence': (), 'authority': 'none'}
+    assert reopened_store.inspect(intent)['cursor'] == cursor_after_start
+
+    reopened_store.record_evidence(intent, source='ci', artifact_digest='a' * 64,
+                                   method='independent-test-exit', refs=[aid, first])
+    assert restarted.pack_restart_status(remaining=1) == {
+        'status': 'reconcile', 'outstanding': (aid,), 'with_evidence': (aid,), 'authority': 'none'}
+
+    restarted.control('pause')
+    reopened_again = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+    paused_runner = ProjectRunner(reopened_again, intent, policy, None, None)
+    assert paused_runner.pack_restart_status(remaining=0) == {
+        'status': 'paused', 'outstanding': (aid,), 'with_evidence': (aid,), 'authority': 'none'}
+    paused_runner.control('resume')
+    assert paused_runner.pack_restart_status(remaining=1) == {
+        'status': 'reconcile', 'outstanding': (aid,), 'with_evidence': (aid,), 'authority': 'none'}
+    cursor_before_status = reopened_again.inspect(intent)['cursor']
+    paused_runner.pack_restart_status(remaining=1)
+    paused_runner.pack_restart_status(remaining=0)
+    assert reopened_again.inspect(intent)['cursor'] == cursor_before_status
+    assert len(reopened_again.inspect(intent)['attempts']) == 1
+
+    other = store.add_work(intent, 'Independent queued task')['work_id']
+    queued = store.queue_attempt(intent, other, worker_ref='second')['attempt_id']
+    status = paused_runner.pack_restart_status(remaining=1)
+    assert status['status'] == 'reconcile'
+    assert set(status['outstanding']) == {aid, queued}
+    assert status['with_evidence'] == (aid,)

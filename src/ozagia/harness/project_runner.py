@@ -325,6 +325,36 @@ class ProjectRunner:
         controls = [row for row in self.events('control') if row['action'] in {'pause', 'resume'}]
         return self.paused.is_set() or bool(controls and controls[-1]['action'] == 'pause')
 
+    def pack_restart_status(self, *, remaining):
+        """Return a read-only restart diagnostic for a pack.
+
+        This performs no claims, execution, or auto-retry and grants no
+        authority (``authority`` is always ``'none'``). A ``clear`` status
+        does not authorize dispatch. Status precedence is paused,
+        exhausted, unknown, stale, reconcile, then clear.
+        """
+        detail = self.store.inspect(self.intent)
+        intent = detail['intent']
+        outstanding = tuple(row['attempt_id'] for row in detail['attempts']
+                            if row['state'] in {'queued', 'running'})
+        # A reference is a reason to investigate, never proof of completion.
+        evidenced = {ref for row in detail['evidence'] for ref in row['refs']}
+        with_evidence = tuple(attempt_id for attempt_id in outstanding if attempt_id in evidenced)
+        if self.is_paused():
+            status = 'paused'
+        elif type(remaining) is int and remaining == 0:
+            status = 'exhausted'
+        elif type(remaining) is not int or remaining < 0:
+            status = 'unknown'
+        elif intent.get('revision_hash') != self.revision or intent.get('state') not in {'accepted', 'running'}:
+            status = 'stale'
+        elif outstanding:
+            status = 'reconcile'
+        else:
+            status = 'clear'
+        return {'status': status, 'outstanding': outstanding,
+                'with_evidence': with_evidence, 'authority': 'none'}
+
     def authorize(self):
         approvals = self.events('authorization')
         if not approvals or approvals[-1]['policy'] != self.policy['policy_id']:
