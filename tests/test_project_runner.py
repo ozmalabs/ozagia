@@ -790,3 +790,47 @@ def test_plan_pack_jobs_returns_exact_reviewed_briefs(tmp_path):
     assert remaining['jobs'] == {'beta.py': expected_jobs['beta.py']}
     store.start_attempt(intent, work_ids[1], revision_hash=policy['revision'])
     assert plan_pack_jobs(store, intent, **options)['jobs'] == {}
+
+
+def test_supervised_verification_resumes_from_persisted_attempt_evidence_after_restart(tmp_path):
+    import json
+    from ozagia.harness.project_runner import digest, verify_pack_receipt
+
+    store, intent, policy, first, *_ = fixture(tmp_path)
+    generation = 'a' * 64
+    aid = store.start_attempt(intent, first, worker_ref='worker', baseline_ref=generation,
+                              revision_hash=policy['revision'])['attempt_id']
+    pins = dict(attempt_id=aid, work_id=first, generation=generation, tree='b' * 40, verifier='ci')
+    report = b'independent results'
+    receipt = dict(pins, intent_id=intent, revision_hash=policy['revision'],
+                   report_sha256=digest(report), exit_code=0)
+    artifact = verify_pack_receipt(store, intent, receipt, report=report, **pins)
+    evidence = dict(source='ci', method='independent-test-exit', artifact_digest=artifact,
+                    refs=[aid, first], detail=json.dumps(receipt))
+
+    def reopen():
+        reopened = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+        return ProjectRunner(reopened, intent, policy, None, None)
+
+    with pytest.raises(ValueError, match='Missing'):
+        reopen().persisted_pack_verification(receipt, report=report, **pins)
+    ref = store.record_evidence(intent, **evidence)['evidence_ref']
+    cursor = store.inspect(intent)['cursor']
+    restarted = reopen()
+    assert restarted.persisted_pack_verification(receipt, report=report, **pins) == ref
+    with pytest.raises(ValueError):
+        restarted.persisted_pack_verification(receipt, report=b'changed', **pins)
+    with pytest.raises(ValueError):
+        restarted.persisted_pack_verification(receipt, report=report, **(pins | {'tree': 'c' * 40}))
+    with pytest.raises(ValueError, match='replay'):
+        verify_pack_receipt(store, intent, receipt, report=report, **pins)
+    assert store.inspect(intent)['cursor'] == cursor
+    restarted.control('pause')
+    with pytest.raises(ValueError, match='Paused'):
+        reopen().persisted_pack_verification(receipt, report=report, **pins)
+    restarted.control('resume')
+    store.record_evidence(intent, **(evidence | {'artifact_digest': 'd' * 64}))
+    with pytest.raises(ValueError, match='ambiguous'):
+        reopen().persisted_pack_verification(receipt, report=report, **pins)
+    attempt, = store.inspect(intent)['attempts']
+    assert attempt['attempt_id'] == aid and attempt['state'] == 'running'

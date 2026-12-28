@@ -215,6 +215,16 @@ def verify_pack_receipt(store, intent, receipt, *, attempt_id, work_id, generati
     check the receipt's provenance independently and recheck it at
     settlement, because the journal state can change after this check.
     """
+    detail = store.inspect(intent)
+    receipt_digest = _pack_receipt_digest(detail, intent, receipt, attempt_id=attempt_id,
+                                          work_id=work_id, generation=generation, tree=tree,
+                                          report=report, verifier=verifier)
+    if any(row.get('artifact_digest') == receipt_digest for row in detail['evidence']):
+        raise ValueError('Pack receipt has already been recorded; replay rejected.')
+    return receipt_digest
+
+
+def _pack_receipt_digest(detail, intent, receipt, *, attempt_id, work_id, generation, tree, report, verifier):
     if not all(type(value) is str and value.strip() == value and value
                for value in (intent, attempt_id, work_id, verifier)):
         raise ValueError('Expected explicit intent, attempt, work and verifier identities.')
@@ -224,7 +234,6 @@ def verify_pack_receipt(store, intent, receipt, *, attempt_id, work_id, generati
         raise ValueError('generation must be a lowercase hex string of length 64.')
     if not isinstance(tree, str) or re.fullmatch('[0-9a-f]{40}', tree) is None:
         raise ValueError('tree must be a lowercase hex string of length 40.')
-    detail = store.inspect(intent)
     current = detail['intent']['revision_hash']
     matches = [row for row in detail['attempts'] if row['attempt_id'] == attempt_id]
     if len(matches) != 1:
@@ -246,10 +255,7 @@ def verify_pack_receipt(store, intent, receipt, *, attempt_id, work_id, generati
                     report_sha256=digest(report), exit_code=0)
     if type(receipt) is not dict or type(receipt.get('exit_code')) is not int or receipt != expected:
         raise ValueError('Receipt does not match the independently verified candidate and report.')
-    receipt_digest = digest(json.dumps(expected, sort_keys=True, separators=(',', ':')).encode())
-    if any(row.get('artifact_digest') == receipt_digest for row in detail['evidence']):
-        raise ValueError('Pack receipt has already been recorded; replay rejected.')
-    return receipt_digest
+    return digest(json.dumps(expected, sort_keys=True, separators=(',', ':')).encode())
 
 
 def reconcile_pack_publication(root, *, base, tree, generation, commit, remote_head, ci):
@@ -578,6 +584,37 @@ class ProjectRunner:
     def settle(self, reservation, units):
         if reservation not in self.store.materialize().quota_settlements:
             settle_work(self.store, self.intent, reservation, disposition='settled', actual_units=units)
+
+    def persisted_pack_verification(self, receipt, *, attempt_id, work_id, generation, tree, report, verifier):
+        """Recover one current evidence reference without retrying or settling.
+
+        Supply the independently retained receipt, report and candidate pins.
+        The controller still checks publication, authorization and the lease
+        before settlement. A missing or conflicting record requires review.
+        """
+        if self.is_paused() or work_id not in self.tasks:
+            raise ValueError('Paused or out-of-scope verification.')
+        detail = self.store.inspect(self.intent)
+        if (detail['intent']['revision_hash'] != self.revision
+                or detail['intent']['state'] not in ('running', 'accepted')):
+            raise ValueError('Stale verification intent.')
+        expected = _pack_receipt_digest(detail, self.intent, receipt, attempt_id=attempt_id,
+                                        work_id=work_id, generation=generation, tree=tree,
+                                        report=report, verifier=verifier)
+        candidates = [row for row in detail['evidence'] if attempt_id in row['refs']]
+        if len(candidates) != 1:
+            raise ValueError('Missing or ambiguous verification evidence.')
+        row = candidates[0]
+        if (row['refs'] != [attempt_id, work_id] or row['revision_hash'] != self.revision
+                or row['source'] != verifier or row['method'] != 'independent-test-exit'
+                or row['freshness'] != 'current' or row['artifact_digest'] != expected
+                or not isinstance(row['detail'], str)
+                or digest(json.dumps(json.loads(row['detail']), sort_keys=True,
+                                     separators=(',', ':')).encode()) != expected):
+            raise ValueError('Persisted verification does not match the independent receipt.')
+        if self.is_paused() or self.store.inspect(self.intent)['cursor'] != detail['cursor']:
+            raise ValueError('Verification state changed during recovery.')
+        return row['record_id']
 
     def recover(self):
         state = self.store.materialize()
