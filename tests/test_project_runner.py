@@ -619,3 +619,70 @@ def test_reconcile_pack_publication_verified_and_unverified_states(tmp_path):
             ci={'headSha': duplicate_sha, 'status': 'completed', 'conclusion': 'success'})
     assert run_git('rev-parse', 'HEAD') == duplicate_sha
     assert run_git('status', '--porcelain') == ''
+
+
+def test_preview_pack_handoff_preview_is_read_only_and_guarded(tmp_path):
+    from ozagia.integrations.ozma._delta import ozmapack_git as bridge
+
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+    root = store.root
+    prior_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, check=True,
+                                text=True, capture_output=True).stdout.strip()
+    source.write_text('published\n')
+    subprocess.run(['git', 'add', 'source.py'], cwd=root, check=True)
+    subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    'commit', '-q', '-m',
+                    'publish\n\nOzmaPack-Generation: ' + 'a' * 64],
+                   cwd=root, check=True)
+    target = tmp_path / 'source.ozma'
+    info = bridge.snapshot(root, target)
+    tasks = {first: 'source.py'}
+    policy = dict(policy, tasks=tasks)
+    runner = ProjectRunner(store, intent, policy, None, None)
+    publication = dict(base=prior_head, tree=info['tree'], generation='a' * 64,
+                       commit=info['commit'], remote_head=info['commit'],
+                       ci=dict(headSha=info['commit'], status='completed', conclusion='success'))
+    cursor_before = store.inspect(intent)['cursor']
+    with bridge.Package.open(target) as pack:
+        revisions = {path: pack.resolve('file:' + path).revision for path in tasks.values()}
+
+        def preview(runner_obj=runner, **overrides):
+            kwargs = dict(remaining=1, publication=publication, generation=info['head'],
+                          approved=tasks, revisions=revisions)
+            kwargs.update(overrides)
+            return runner_obj.preview_pack_handoff(pack, **kwargs)
+
+        assert info['head'] != publication['generation']
+        with pytest.raises(ValueError):
+            preview(generation=publication['generation'])
+        source.write_text('dirty\n')
+        with pytest.raises(ValueError, match='clean published checkout'):
+            preview()
+        source.write_text('published\n')
+        result = preview()
+        assert result['authority'] == 'none'
+        assert result['items'] == [{'work_id': first, 'path': 'source.py'}]
+        assert store.inspect(intent)['cursor'] == cursor_before
+        assert not store.inspect(intent)['attempts']
+
+        with pytest.raises(ValueError):
+            preview(publication=dict(publication, ci=None))
+        with pytest.raises(ValueError):
+            preview(remaining=0)
+        assert store.inspect(intent)['cursor'] == cursor_before
+        assert not store.inspect(intent)['attempts']
+
+        runner.control('pause')
+        reopened_store = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+        paused_runner = ProjectRunner(reopened_store, intent, policy, None, None)
+        with pytest.raises(ValueError):
+            preview(paused_runner)
+        paused_runner.control('resume')
+        resumed = preview(paused_runner)
+        assert resumed['authority'] == 'none'
+        assert resumed['items'] == [{'work_id': first, 'path': 'source.py'}]
+
+        reopened_store.start_attempt(intent, first, revision_hash=policy['revision'])
+        with pytest.raises(ValueError):
+            preview(paused_runner)
+        assert len(reopened_store.inspect(intent)['attempts']) == 1

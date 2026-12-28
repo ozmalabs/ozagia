@@ -410,6 +410,44 @@ class ProjectRunner:
         return {'status': status, 'outstanding': outstanding,
                 'with_evidence': with_evidence, 'authority': 'none'}
 
+    def preview_pack_handoff(self, pack, *, remaining, publication, generation, approved, revisions, slots=6):
+        """Return a read-only preview for handing off a verified pack.
+
+        This performs no dispatch, claims, execution, fetch, push, or
+        other mutation, and grants no authority (``authority`` is always
+        ``'none'`` in the returned preview). The caller must independently
+        obtain and verify the ``remote_head`` and CI observation in
+        ``publication`` and must supply a clean, stable checkout at the
+        published commit; this method only re-reads local Git state, the
+        ready-work frontier, and the pack. The caller must recheck
+        restart status, publication, pack, and checkout state before any
+        claim, because they can change after this preview.
+        """
+        def require_clear():
+            if self.pack_restart_status(remaining=remaining).get('status') != 'clear':
+                raise ValueError('Pack restart status is not clear.')
+
+        def require_checkout():
+            if candidate(self.store.root) != {'head': publication['commit'], 'patch': digest(b'')}:
+                raise ValueError('Expected the clean published checkout.')
+
+        require_clear()
+        if not isinstance(publication, dict) or set(publication) != {
+                'base', 'tree', 'generation', 'commit', 'remote_head', 'ci'}:
+            raise ValueError('Publication must be a dict with base, tree, generation, commit, remote_head, and ci.')
+        # The prior publication trailer and the new Git snapshot identify
+        # separate generations, bound by the same Git commit and tree.
+        if reconcile_pack_publication(self.store.root, **publication)['status'] != 'verified':
+            raise ValueError('Pack publication is not verified.')
+        require_checkout()
+        preview = preflight_pack_batch(self.store, self.intent, pack, revision=self.revision,
+                                       generation=generation, tasks=self.tasks, approved=approved,
+                                       revisions=revisions, commit=publication['commit'],
+                                       tree=publication['tree'], slots=slots)
+        require_clear()
+        require_checkout()
+        return preview
+
     def authorize(self):
         approvals = self.events('authorization')
         if not approvals or approvals[-1]['policy'] != self.policy['policy_id']:
