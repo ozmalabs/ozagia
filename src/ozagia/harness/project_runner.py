@@ -110,6 +110,52 @@ def plan_pack_batch(store, intent, *, revision, generation, tasks, slots=6):
             'items': selected, 'authority': 'none'}
 
 
+def preflight_pack_batch(store, intent, pack, *, revision, generation, tasks, approved, revisions, commit, tree, slots=6):
+    """Return a read-only preflight preview for one ready-work pack.
+
+    This is a preview only: it performs no execution, starts no attempts,
+    claims no work, and grants no authority (``authority`` is always
+    ``'none'``). It makes no mutations and only reads the ready-work
+    frontier and the pack. The caller must recheck readiness, revision,
+    path eligibility, pack head, and file revisions at each claim, because
+    they can change before any work is claimed or run.
+    """
+    preview = plan_pack_batch(store, intent, revision=revision, generation=generation,
+                              tasks=tasks, slots=slots)
+    expected_approved = {item['work_id']: item['path'] for item in preview['items']}
+    if not expected_approved or not isinstance(approved, dict) or approved != expected_approved:
+        raise ValueError('Approved work must exactly match the non-empty selection.')
+    if not isinstance(revisions, dict) or set(revisions) != set(expected_approved.values()):
+        raise ValueError('Revisions must cover exactly the selected paths.')
+    if not all(isinstance(oid, str) and re.fullmatch('[0-9a-f]{40}', oid) for oid in (commit, tree)):
+        raise ValueError('Expected full Git commit and tree identifiers.')
+    pack.verify(expected=generation)
+    if pack.head != generation:
+        raise ValueError('Unexpected pack generation.')
+    try:
+        source = pack.resolve('git:source', at=generation)
+        if not 0 < source.size <= 4096:
+            raise ValueError('Invalid Git source record size.')
+        parsed = json.loads(source.read(0, source.size))
+        if not isinstance(parsed, dict) or parsed.get('commit') != commit or parsed.get('tree') != tree:
+            raise ValueError('Pack source commit or tree mismatch.')
+        for path in expected_approved.values():
+            resource = pack.resolve('file:' + path, at=generation)
+            if resource.kind != 'bytes' or resource.metadata != {'git_mode': '100644', 'path': path}:
+                raise ValueError('Expected a regular non-executable Git resource.')
+            if resource.revision != revisions[path]:
+                raise ValueError('Pack file revision mismatch.')
+    except KeyError as exc:
+        raise ValueError('Missing pack resource.') from exc
+    if pack.head != generation:
+        raise ValueError('Pack head changed during preflight.')
+    rechecked_preview = plan_pack_batch(store, intent, revision=revision, generation=generation,
+                                        tasks=tasks, slots=slots)
+    if rechecked_preview != preview:
+        raise ValueError('Ready-work preview changed during preflight.')
+    return preview
+
+
 def validate_conflicting_task_paths(tasks, work):
     """Require overlapping task scopes to be ordered by the durable work DAG."""
     by_id = {row['work_id']: row for row in work}

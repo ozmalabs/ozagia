@@ -397,3 +397,39 @@ def test_plan_pack_batch_invalid_inputs(tmp_path, override):
     options = dict(revision=policy['revision'], generation='a' * 64, tasks={first: 'source.py'})
     with pytest.raises(ValueError):
         plan_pack_batch(store, intent, **(options | override))
+
+
+def test_preflight_pack_batch_preview_is_read_only_and_validates_pack(tmp_path):
+    from ozagia.harness.project_runner import preflight_pack_batch
+    from ozagia.integrations.ozma._delta import ozmapack_git as bridge
+
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+    third = store.add_work(intent, 'Independent task')['work_id']
+    cursor_before = store.inspect(intent)['cursor']
+    repo = source.parent
+    (repo / 'other.py').write_text('second\n')
+    bridge.git(repo, 'add', 'other.py')
+    bridge.git(repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+               'commit', '-qm', 'second resource')
+    target = tmp_path / 'source.ozma'
+    info = bridge.snapshot(repo, target)
+    tasks = {first: 'source.py', third: 'other.py'}
+    with bridge.Package.open(target) as pack:
+        revisions = {path: pack.resolve('file:' + path).revision for path in tasks.values()}
+        options = dict(revision=policy['revision'], generation=info['head'], tasks=tasks,
+                       approved=dict(tasks), revisions=revisions, commit=info['commit'], tree=info['tree'])
+        result = preflight_pack_batch(store, intent, pack, **options)
+        assert result['authority'] == 'none'
+        assert {item['work_id']: item['path'] for item in result['items']} == tasks
+        last = result['items'][-1]['path']
+        for override in ({'revisions': revisions | {last: '0' * 64}},
+                         {'approved': {first: 'source.py'}}, {'commit': '9' * 40},
+                         {'tree': '9' * 40}, {'generation': 'a' * 64}):
+            with pytest.raises(ValueError):
+                preflight_pack_batch(store, intent, pack, **(options | override))
+        assert store.inspect(intent)['cursor'] == cursor_before
+        assert not store.inspect(intent)['attempts']
+        store.start_attempt(intent, first, revision_hash=policy['revision'])
+        with pytest.raises(ValueError):
+            preflight_pack_batch(store, intent, pack, **options)
+        assert len(store.inspect(intent)['attempts']) == 1
