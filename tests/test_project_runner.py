@@ -551,3 +551,71 @@ def test_pack_restart_status_clear_reconcile_and_paused(tmp_path):
     assert status['status'] == 'reconcile'
     assert set(status['outstanding']) == {aid, queued}
     assert status['with_evidence'] == (aid,)
+
+
+def test_reconcile_pack_publication_verified_and_unverified_states(tmp_path):
+    from ozagia.harness.project_runner import reconcile_pack_publication
+
+    store, _, _, _, _, _, source = fixture(tmp_path)
+    root = store.root
+
+    def run_git(*args):
+        return subprocess.run(['git', *args], cwd=root, check=True, text=True,
+                              capture_output=True).stdout.strip()
+
+    prior_head = run_git('rev-parse', 'HEAD')
+    source.write_text('published\n')
+    run_git('add', 'source.py')
+    subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    'commit', '-q', '-m',
+                    'publish\n\nOzmaPack-Generation: ' + 'a' * 64],
+                   cwd=root, check=True)
+    sha = run_git('rev-parse', 'HEAD')
+    tree_sha = run_git('rev-parse', sha + '^{tree}')
+    generation = 'a' * 64
+
+    def reconcile(**overrides):
+        kwargs = {'base': prior_head, 'tree': tree_sha, 'generation': generation,
+                  'commit': sha, 'remote_head': sha,
+                  'ci': {'headSha': sha, 'status': 'completed', 'conclusion': 'success'}}
+        kwargs.update(overrides)
+        return reconcile_pack_publication(store.root, **kwargs)
+
+    assert reconcile() == {'status': 'verified', 'authority': 'none'}
+    assert reconcile(remote_head=None)['status'] == 'unknown'
+    assert reconcile(remote_head=prior_head)['status'] == 'diverged'
+    assert reconcile(ci=None)['status'] == 'pending'
+    assert reconcile(ci={'headSha': sha, 'status': 'in_progress', 'conclusion': None})['status'] == 'pending'
+    assert reconcile(ci={'headSha': prior_head, 'status': 'completed', 'conclusion': 'success'})['status'] == 'stale'
+    assert reconcile(ci={'headSha': sha, 'status': 'completed', 'conclusion': 'failure'})['status'] == 'failed'
+
+    with pytest.raises(ValueError):
+        reconcile(base='0' * 40)
+    with pytest.raises(ValueError):
+        reconcile(tree='0' * 40)
+    with pytest.raises(ValueError):
+        reconcile(generation='b' * 64)
+
+    for invalid in ({'remote_head': 'short'}, {'ci': {}},
+                    {'ci': dict(headSha=sha, status='completed', conclusion=None)},
+                    {'ci': dict(headSha=sha, status='unsupported', conclusion='success')}):
+        with pytest.raises(ValueError):
+            reconcile(**invalid)
+    assert run_git('rev-parse', 'HEAD') == sha
+    assert run_git('status', '--porcelain') == ''
+
+    source.write_text('duplicate\n')
+    run_git('add', 'source.py')
+    subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    'commit', '-q', '-m',
+                    'duplicate\n\nOzmaPack-Generation: ' + generation + '\nozmapack-generation: ' + generation],
+                   cwd=root, check=True)
+    duplicate_sha = run_git('rev-parse', 'HEAD')
+    duplicate_tree = run_git('rev-parse', duplicate_sha + '^{tree}')
+    with pytest.raises(ValueError):
+        reconcile_pack_publication(
+            store.root, base=sha, tree=duplicate_tree, generation=generation,
+            commit=duplicate_sha, remote_head=duplicate_sha,
+            ci={'headSha': duplicate_sha, 'status': 'completed', 'conclusion': 'success'})
+    assert run_git('rev-parse', 'HEAD') == duplicate_sha
+    assert run_git('status', '--porcelain') == ''

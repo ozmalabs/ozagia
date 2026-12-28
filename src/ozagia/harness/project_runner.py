@@ -200,6 +200,61 @@ def verify_pack_receipt(store, intent, receipt, *, attempt_id, work_id, generati
     return receipt_digest
 
 
+def reconcile_pack_publication(root, *, base, tree, generation, commit, remote_head, ci):
+    """Read-only reconciliation of a locally verified pack publication.
+
+    This performs no fetch, push, or network access and grants no
+    authority (``authority`` is always ``'none'``). The caller must
+    independently obtain ``remote_head`` and the exact required workflow
+    observation in ``ci``. The local commit is verified against ``base``,
+    ``tree``, and ``generation`` before any remote or CI state is used.
+    """
+    if not isinstance(base, str) or re.fullmatch('[0-9a-f]{40}', base) is None:
+        raise ValueError('base must be a full lowercase hex Git commit identifier.')
+    if not isinstance(tree, str) or re.fullmatch('[0-9a-f]{40}', tree) is None:
+        raise ValueError('tree must be a full lowercase hex Git tree identifier.')
+    if not isinstance(commit, str) or re.fullmatch('[0-9a-f]{40}', commit) is None:
+        raise ValueError('commit must be a full lowercase hex Git commit identifier.')
+    if not isinstance(generation, str) or re.fullmatch('[0-9a-f]{64}', generation) is None:
+        raise ValueError('generation must be a lowercase hex string of length 64.')
+    # Ask Git to parse the trailer block. A separator also exposes empty
+    # duplicate values, and %H prevents a tag from standing in for a commit.
+    try:
+        raw = git(root, '--no-replace-objects', 'show', '-s', '--no-notes',
+                  '--format=%H%x00%P%x00%T%x00%(trailers:key=OzmaPack-Generation,valueonly,separator=%x1f)',
+                  commit, '--')
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        raise ValueError('Local pack commit could not be inspected.') from exc
+    if raw != ('\0'.join((commit, base, tree, generation)) + '\n').encode():
+        raise ValueError('Commit, parent, tree or generation trailer mismatch.')
+    if remote_head is None:
+        return {'status': 'unknown', 'authority': 'none'}
+    if not isinstance(remote_head, str) or re.fullmatch('[0-9a-f]{40}', remote_head) is None:
+        raise ValueError('remote_head must be a full lowercase hex Git commit identifier.')
+    if remote_head != commit:
+        return {'status': 'diverged', 'authority': 'none'}
+    if ci is None:
+        return {'status': 'pending', 'authority': 'none'}
+    if not isinstance(ci, dict) or not all(key in ci for key in ('headSha', 'status', 'conclusion')):
+        raise ValueError('CI observation must be a dict with headSha, status, and conclusion.')
+    head_sha = ci['headSha']
+    if not isinstance(head_sha, str) or re.fullmatch('[0-9a-f]{40}', head_sha) is None:
+        raise ValueError('CI headSha must be a full lowercase hex Git commit identifier.')
+    if head_sha != commit:
+        return {'status': 'stale', 'authority': 'none'}
+    status = ci['status']
+    conclusion = ci['conclusion']
+    if not isinstance(status, str) or status not in {'queued', 'in_progress', 'completed'}:
+        raise ValueError('CI status is unsupported.')
+    if conclusion is not None and not isinstance(conclusion, str):
+        raise ValueError('CI conclusion must be a string or null.')
+    if status in {'queued', 'in_progress'}:
+        return {'status': 'pending', 'authority': 'none'}
+    if not isinstance(conclusion, str) or not conclusion:
+        raise ValueError('Completed CI observation must carry a conclusion.')
+    return {'status': 'verified' if conclusion == 'success' else 'failed', 'authority': 'none'}
+
+
 def validate_conflicting_task_paths(tasks, work):
     """Require overlapping task scopes to be ordered by the durable work DAG."""
     by_id = {row['work_id']: row for row in work}
