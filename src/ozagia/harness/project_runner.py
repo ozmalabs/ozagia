@@ -59,6 +59,57 @@ def paths(value):
     return frozenset(value)
 
 
+def plan_pack_batch(store, intent, *, revision, generation, tasks, slots=6):
+    """Return a read-only scheduling preview for one ready-work pack.
+
+    This is a preview only: it performs no execution, claims no work, and
+    grants no authority (``authority`` is always ``'none'``). It makes no
+    mutations and only reads the ready-work frontier. The caller must
+    revalidate claims before execution, because readiness, revision, and
+    path eligibility can change before any work is claimed or run.
+    """
+    if type(slots) is not int or not 1 <= slots <= 6:
+        raise ValueError('slots must be an int in the range 1..6.')
+    if (not isinstance(generation, str) or len(generation) != 64
+            or any(char not in '0123456789abcdef' for char in generation)):
+        raise ValueError('generation must be a lowercase hex string of length 64.')
+    if not isinstance(revision, str) or not revision:
+        raise ValueError('revision must be a non-empty string.')
+    if not isinstance(tasks, dict) or not tasks:
+        raise ValueError('tasks must be a non-empty map of work_id to a single path string.')
+    for work_id, path in tasks.items():
+        if not isinstance(work_id, str) or not work_id:
+            raise ValueError('tasks keys must be non-empty work_id strings.')
+        paths([path])
+    frontier = store.ready_work(intent, limit=128)
+    if frontier['intent_id'] != intent:
+        raise ValueError('Unexpected frontier intent.')
+    if frontier.get('revision_hash') != revision:
+        raise ValueError('Ready-work frontier revision does not match the requested revision.')
+    if frontier.get('truncated') is not False:
+        raise ValueError('Ready-work frontier is truncated; refuse an incomplete pack preview.')
+    items = frontier.get('items')
+    if not isinstance(items, (list, tuple)):
+        raise ValueError('Ready-work frontier items must be a list.')
+    selected = []
+    seen_paths = set()
+    for item in items:
+        if len(selected) >= slots:
+            break
+        if not isinstance(item, dict):
+            continue
+        work_id = item.get('work_id')
+        if item.get('kind') != 'task' or not isinstance(work_id, str) or work_id not in tasks:
+            continue
+        path = tasks[work_id]
+        if path in seen_paths:
+            continue
+        seen_paths.add(path)
+        selected.append({'work_id': work_id, 'path': path})
+    return {'intent_id': intent, 'revision_hash': revision, 'generation': generation,
+            'items': selected, 'authority': 'none'}
+
+
 def validate_conflicting_task_paths(tasks, work):
     """Require overlapping task scopes to be ordered by the durable work DAG."""
     by_id = {row['work_id']: row for row in work}

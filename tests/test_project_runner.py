@@ -346,3 +346,54 @@ def test_live_run_requires_both_switches(tmp_path, monkeypatch, flags, live_env)
     with pytest.raises(SystemExit) as error:
         main(['run', '--root', str(tmp_path), '--policy', str(tmp_path / 'absent'), *flags])
     assert error.value.code == 2
+
+
+def test_plan_pack_batch_returns_only_ready_approved_first(tmp_path):
+    from ozagia.harness.project_runner import plan_pack_batch
+
+    store, intent, policy, first, second, _, _ = fixture(tmp_path)
+    cursor_before = store.inspect(intent)['cursor']
+    result = plan_pack_batch(
+        store, intent, revision=policy['revision'], generation='a' * 64,
+        tasks={first: 'source.py', second: 'source.py'})
+    assert result == {
+        'intent_id': intent,
+        'revision_hash': policy['revision'],
+        'generation': 'a' * 64,
+        'items': [{'work_id': first, 'path': 'source.py'}],
+        'authority': 'none',
+    }
+    assert second not in {item['work_id'] for item in result['items']}
+    assert store.inspect(intent)['cursor'] == cursor_before
+    assert plan_pack_batch(
+        store, intent, revision=policy['revision'], generation='a' * 64,
+        tasks={first: 'source.py', second: 'source.py'}, slots=6) == result
+
+
+def test_plan_pack_batch_unapproved_first_is_absent(tmp_path):
+    from ozagia.harness.project_runner import plan_pack_batch
+
+    store, intent, policy, first, second, _, _ = fixture(tmp_path)
+    options = dict(revision=policy['revision'], generation='a' * 64)
+    assert not plan_pack_batch(store, intent, tasks={second: 'next.py'}, **options)['items']
+    third = store.add_work(intent, 'Independent task')['work_id']
+    tasks = {first: 'source.py', third: 'other.py'}
+    both = plan_pack_batch(store, intent, tasks=tasks, **options)['items']
+    assert {item['work_id'] for item in both} == set(tasks)
+    assert plan_pack_batch(store, intent, tasks=tasks, slots=1, **options)['items'] == both[:1]
+    shared = dict.fromkeys(tasks, 'source.py')
+    assert len(plan_pack_batch(store, intent, tasks=shared, **options)['items']) == 1
+
+
+@pytest.mark.parametrize('override', [
+    {'slots': True}, {'slots': 0}, {'slots': 7}, {'revision': 'stale'},
+    {'generation': 'a' * 63}, {'generation': 'A' * 64}, {'generation': 'g' * 64},
+    {'tasks': {'other': '../source.py'}}, {'tasks': {'other': 'a/../../source.py'}},
+])
+def test_plan_pack_batch_invalid_inputs(tmp_path, override):
+    from ozagia.harness.project_runner import plan_pack_batch
+
+    store, intent, policy, first, *_ = fixture(tmp_path)
+    options = dict(revision=policy['revision'], generation='a' * 64, tasks={first: 'source.py'})
+    with pytest.raises(ValueError):
+        plan_pack_batch(store, intent, **(options | override))
