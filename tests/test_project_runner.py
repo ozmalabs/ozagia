@@ -1113,3 +1113,219 @@ def test_prepare_pack_jobs_rejects_partial_approvals_and_invalidations(tmp_path)
         (scenario['root'] / 'alpha.py').write_text('alpha\n')
         assert runner.prepare_pack_jobs(pack, **kwargs)['jobs'] == scenario['expected_jobs']
         assert not store.inspect(intent)['attempts']
+
+
+def _ready_pack_inputs():
+    return (
+        {'alpha': 'a' * 40, 'beta': 'b' * 40, 'gamma': 'c' * 40},
+        {'alpha': (), 'beta': ('alpha',), 'gamma': ('alpha', 'beta')},
+        {'alpha': 'a' * 40},
+    )
+
+
+def test_ready_pack_projects_diamond_requires_transitive_verified_prerequisites():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads = {'base': 'a' * 40, 'left': 'b' * 40, 'right': 'c' * 40, 'top': 'd' * 40}
+    dependencies = {
+        'base': (),
+        'left': ('base',),
+        'right': ('base',),
+        'top': ('left', 'right'),
+    }
+    # Only the shared prerequisite is verified: both branches are ready,
+    # but the diamond top still waits on both branches.
+    assert ready_pack_projects(heads, dependencies, {'base': 'a' * 40}) == ('left', 'right')
+    # One branch verified: the other branch is ready, the top is not.
+    assert ready_pack_projects(
+        heads, dependencies, {'base': 'a' * 40, 'left': 'b' * 40}) == ('right',)
+    # Both branches verified at their pinned heads: only the top is ready.
+    assert ready_pack_projects(
+        heads, dependencies,
+        {'base': 'a' * 40, 'left': 'b' * 40, 'right': 'c' * 40}) == ('top',)
+    # Everything verified: nothing is ready and verified projects are excluded.
+    assert ready_pack_projects(
+        heads, dependencies,
+        {'base': 'a' * 40, 'left': 'b' * 40, 'right': 'c' * 40, 'top': 'd' * 40}) == ()
+
+
+def test_ready_pack_projects_chain_requires_every_transitive_prerequisite():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads = {'a': 'a' * 40, 'b': 'b' * 40, 'c': 'c' * 40, 'd': 'd' * 40}
+    dependencies = {'a': (), 'b': ('a',), 'c': ('b',), 'd': ('c',)}
+    assert ready_pack_projects(heads, dependencies, {}) == ('a',)
+    assert ready_pack_projects(heads, dependencies, {'a': 'a' * 40}) == ('b',)
+    assert ready_pack_projects(
+        heads, dependencies, {'a': 'a' * 40, 'b': 'b' * 40}) == ('c',)
+    assert ready_pack_projects(
+        heads, dependencies, {'a': 'a' * 40, 'b': 'b' * 40, 'c': 'c' * 40}) == ('d',)
+
+
+def test_ready_pack_projects_sorted_lexically_and_excludes_verified():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads = {'zeta': 'a' * 40, 'alpha': 'b' * 40, 'mid': 'c' * 40, 'done': 'd' * 40}
+    dependencies = {name: () for name in heads}
+    result = ready_pack_projects(heads, dependencies, {'done': 'd' * 40})
+    assert isinstance(result, tuple)
+    assert result == ('alpha', 'mid', 'zeta')
+
+
+def test_ready_pack_projects_slots_truncate_lexically_sorted_ready():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads = {name: f'{index:040x}'
+             for index, name in enumerate(('g', 'f', 'e', 'd', 'c', 'b', 'a'))}
+    dependencies = {name: () for name in heads}
+    assert ready_pack_projects(heads, dependencies, {}) == ('a', 'b', 'c', 'd', 'e', 'f')
+    assert ready_pack_projects(heads, dependencies, {}, slots=6) == ('a', 'b', 'c', 'd', 'e', 'f')
+    assert ready_pack_projects(heads, dependencies, {}, slots=3) == ('a', 'b', 'c')
+    assert ready_pack_projects(heads, dependencies, {}, slots=1) == ('a',)
+
+
+@pytest.mark.parametrize('slots', [True, False, 0, 7, -1, 1.0, 2.5, '2', None, [2]])
+def test_ready_pack_projects_rejects_non_int_or_out_of_range_slots(slots):
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads, dependencies, verified = _ready_pack_inputs()
+    with pytest.raises(ValueError):
+        ready_pack_projects(heads, dependencies, verified, slots=slots)
+
+
+def test_ready_pack_projects_slots_is_keyword_only():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads, dependencies, verified = _ready_pack_inputs()
+    with pytest.raises(TypeError):
+        ready_pack_projects(heads, dependencies, verified, 2)
+
+
+def test_ready_pack_projects_rejects_stale_attestations():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads, dependencies, _verified = _ready_pack_inputs()
+    # A well-formed but different commit is stale, not merely unverified.
+    with pytest.raises(ValueError):
+        ready_pack_projects(heads, dependencies, {'alpha': 'b' * 40})
+    # Stale attestation for a leaf project is still rejected.
+    with pytest.raises(ValueError):
+        ready_pack_projects({'solo': 'a' * 40}, {'solo': ()}, {'solo': 'b' * 40})
+    # A stale parent invalidates a verified child even when the child matches.
+    with pytest.raises(ValueError):
+        ready_pack_projects(heads, dependencies,
+                            {'alpha': 'b' * 40, 'beta': 'b' * 40})
+
+
+def test_ready_pack_projects_rejects_verified_child_missing_verified_parent():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads, dependencies, _verified = _ready_pack_inputs()
+    # beta is attested at its own head, but its prerequisite alpha is not.
+    with pytest.raises(ValueError):
+        ready_pack_projects(heads, dependencies, {'beta': 'b' * 40})
+    # gamma needs both alpha and beta; verifying only gamma is not enough.
+    with pytest.raises(ValueError):
+        ready_pack_projects(heads, dependencies, {'gamma': 'c' * 40})
+    # Transitive closure: verifying c without a and b is rejected.
+    chain_heads = {'a': 'a' * 40, 'b': 'b' * 40, 'c': 'c' * 40}
+    chain_deps = {'a': (), 'b': ('a',), 'c': ('b',)}
+    with pytest.raises(ValueError):
+        ready_pack_projects(chain_heads, chain_deps, {'c': 'c' * 40})
+    with pytest.raises(ValueError):
+        ready_pack_projects(chain_heads, chain_deps,
+                            {'a': 'a' * 40, 'c': 'c' * 40})
+
+
+@pytest.mark.parametrize('dependencies', [
+    {'a': ('b',), 'b': ('a',)},
+    {'a': ('a',)},
+    {'a': ('b',), 'b': ('c',), 'c': ('a',)},
+    {'a': (), 'b': ('c',), 'c': ('b',)},
+])
+def test_ready_pack_projects_rejects_cycles(dependencies):
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads = {name: f'{index:040x}'
+             for index, name in enumerate(dependencies)}
+    with pytest.raises(ValueError):
+        ready_pack_projects(heads, dependencies, {})
+    # A cycle is rejected even when every project in it is verified.
+    with pytest.raises(ValueError):
+        ready_pack_projects(heads, dependencies, dict(heads))
+
+
+def test_ready_pack_projects_rejects_malformed_inputs():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads, dependencies, verified = _ready_pack_inputs()
+    cases = [
+        # Malformed heads.
+        (dict(heads, alpha='A' * 40), dependencies, verified),
+        (dict(heads, alpha='a' * 39), dependencies, verified),
+        (dict(heads, alpha='a' * 41), dependencies, verified),
+        (dict(heads, alpha='g' * 40), dependencies, verified),
+        (dict(heads, alpha=123), dependencies, verified),
+        (dict(heads, alpha=None), dependencies, verified),
+        (dict(heads, **{'': 'd' * 40}), dependencies, verified),
+        ({1: 'a' * 40, **heads}, dependencies, verified),
+        (None, dependencies, verified),
+        ([('alpha', 'a' * 40)], dependencies, verified),
+        # Malformed dependencies: missing/extra projects, wrong container,
+        # duplicates, unknown or malformed prerequisites.
+        ({k: v for k, v in dependencies.items() if k != 'gamma'}, dependencies, verified),
+        (heads, dict(dependencies, delta=()), verified),
+        (heads, dict(dependencies, alpha=[]), verified),
+        (heads, dict(dependencies, beta='alpha'), verified),
+        (heads, dict(dependencies, beta={'alpha'}), verified),
+        (heads, dict(dependencies, beta=('alpha', 'alpha')), verified),
+        (heads, dict(dependencies, beta=('missing',)), verified),
+        (heads, dict(dependencies, beta=('',)), verified),
+        (heads, dict(dependencies, beta=(1,)), verified),
+        (heads, None, verified),
+        (heads, [('alpha', ())], verified),
+        # Malformed verified: unknown project, bad or stale attestation.
+        (heads, dependencies, {'unknown': 'a' * 40}),
+        (heads, dependencies, {'alpha': 'A' * 40}),
+        (heads, dependencies, {'alpha': 'a' * 39}),
+        (heads, dependencies, {'alpha': 'g' * 40}),
+        (heads, dependencies, {'alpha': 123}),
+        (heads, dependencies, None),
+        (heads, dependencies, [('alpha', 'a' * 40)]),
+    ]
+    for bad_heads, bad_dependencies, bad_verified in cases:
+        with pytest.raises(ValueError):
+            ready_pack_projects(bad_heads, bad_dependencies, bad_verified)
+
+
+def test_ready_pack_projects_does_not_mutate_inputs():
+    from ozagia.harness.project_runner import ready_pack_projects
+
+    heads, dependencies, verified = _ready_pack_inputs()
+    heads_before = dict(heads)
+    dependencies_before = dict(dependencies)
+    verified_before = dict(verified)
+    assert ready_pack_projects(heads, dependencies, verified) == ('beta',)
+    assert heads == heads_before
+    assert dependencies == dependencies_before
+    assert verified == verified_before
+
+
+def test_project_wave_ranks_before_slot_limit_and_waits_for_exact_parent():
+    from ozagia.harness.project_runner import plan_project_wave
+
+    heads = {name: f'{index:040x}' for index, name in enumerate('abcdefgh')}
+    dependencies = dict.fromkeys(heads, ())
+    dependencies['h'] = ('a',)
+    rows = [dict(project_id=name, intent_id='plan', work_id='task', kind='task', state='queued',
+                 dependencies_ready=True, blocked=False, priority='normal') for name in heads]
+    rows[-1]['priority'] = 'urgent'
+    rows[-2]['priority'] = 'high'
+    rows.append(dict(rows[-2], work_id='another'))
+    options = dict(heads=heads, dependencies=dependencies, slots=2)
+    before = plan_project_wave(rows, verified={}, **options)
+    assert [row['project_id'] for row in before] == ['g', 'a']
+    after = plan_project_wave(rows, verified={'a': heads['a']}, **options)
+    assert [row['project_id'] for row in after] == ['h', 'g']
+    with pytest.raises(ValueError):
+        plan_project_wave(rows, verified={'a': heads['b']}, **options)

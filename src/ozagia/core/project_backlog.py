@@ -9,7 +9,7 @@ from typing import Any, Iterable
 
 from .outcomes.project_workspace import ProjectRegistration, project_workspace
 from .outcomes import OutcomeStore
-from .project_work_changes import current_project_work_fields
+from .project_work_changes import current_project_work_fields, validate_planning_value
 
 SCHEMA = "ozagia.project_backlog.v1"
 _GROUPS = {"state", "kind", "assignee", "priority", "blocked", "due_date", "milestone"}
@@ -111,4 +111,54 @@ def project_backlog(
             "presentation_only": True}
 
 
-__all__ = ["SCHEMA", "project_backlog"]
+def rank_ready_work(rows, *, limit=6) -> list[dict[str, Any]]:
+    """Rank ready backlog rows as a read-only recommendation.
+
+    Only ``task`` rows in ``queued`` state with ``blocked`` literally
+    ``False`` and ``dependencies_ready`` literally ``True`` are eligible.
+    Ordering is by priority (``urgent``, ``high``, ``normal``/``None``,
+    ``low``), then ``due_date`` ascending with ``None`` last, then
+    ``project_id``, ``intent_id`` and ``work_id`` lexically. The returned
+    list contains the original row dicts; neither ``rows`` nor its rows
+    are mutated. This is a presentation recommendation only and grants
+    no authority over the underlying work.
+    """
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 6:
+        raise ValueError("limit must be an int between 1 and 6")
+    if not isinstance(rows, (list, tuple)):
+        raise ValueError("rows must be a list of row dicts")
+    priority_rank = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
+    seen: set[tuple[Any, Any, Any]] = set()
+    ready: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("rows must contain only dicts")
+        priority = row.get("priority")
+        if priority is not None and (not isinstance(priority, str)
+                                     or priority not in priority_rank):
+            raise ValueError(f"unknown priority: {priority!r}")
+        triple = (row.get("project_id"), row.get("intent_id"), row.get("work_id"))
+        if not all(isinstance(value, str) and value.strip() for value in triple):
+            raise ValueError("Expected a project, intent and work identity")
+        if triple in seen:
+            raise ValueError(f"duplicate row identity: {triple!r}")
+        seen.add(triple)
+        if (row.get("kind") != "task" or row.get("state") != "queued"
+                or row.get("blocked") is not False
+                or row.get("dependencies_ready") is not True):
+            continue
+        if row.get("due_date") is not None:
+            validate_planning_value("set_due_date", row["due_date"])
+        ready.append(row)
+    ready.sort(key=lambda row: (
+        priority_rank.get(row.get("priority"), 2),
+        row.get("due_date") is None,
+        row.get("due_date") or "",
+        row["project_id"],
+        row["intent_id"],
+        row["work_id"],
+    ))
+    return ready[:limit]
+
+
+__all__ = ["SCHEMA", "project_backlog", "rank_ready_work"]

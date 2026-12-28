@@ -153,3 +153,53 @@ def test_split_no_dispatch_with_revoked_or_expired_review(tmp_path):
         assert len(jobs.launches)==1 and all(a['work_id']!=second for a in store.inspect(intent)['attempts'])
     finally:
         runner.close()
+
+
+def _pub_candidate(**overrides):
+    candidate = {
+        "repository": "example/repo",
+        "base": "a" * 40,
+        "tree": "b" * 40,
+        "generation": "c" * 64,
+        "report": "d" * 64,
+    }
+    candidate.update(overrides)
+    return candidate
+
+
+def test_publication_readiness_requires_independent_decisions():
+    from ozagia.integrations.ozma.project_assurance import publication_readiness
+
+    candidate = _pub_candidate()
+    review = dict(actor='reviewer', candidate=dict(candidate), accepted=True)
+    approval = dict(actor='owner', candidate=dict(candidate), accepted=True)
+    options = dict(worker='worker', reviewers={'reviewer', 'worker'},
+                   approvers={'owner', 'reviewer', 'worker'}, review=review, approval=approval)
+
+    def check(**changes):
+        return publication_readiness(candidate, **(options | changes))
+
+    assert check(review=None, approval=None) == 'review_required'
+    assert check(approval=None) == 'approval_required'
+    assert check(review=None) == 'held'
+    assert check() == 'ready'
+    assert check(approval=dict(approval, actor='reviewer')) == 'held'
+    for key, decision in [('review', review), ('approval', approval)]:
+        for change in (dict(actor='worker'), dict(actor='unknown'), dict(accepted=False),
+                       dict(accepted=1), dict(extra=True), dict(candidate=None)):
+            assert check(**{key: decision | change}) == 'held'
+        for field, value in candidate.items():
+            stale = candidate | {field: 'e' * len(value)}
+            assert check(**{key: dict(decision, candidate=stale)}) == 'held'
+    assert candidate == _pub_candidate()
+    assert check() == 'ready'
+
+
+@pytest.mark.parametrize('change', [dict(tree='short'), dict(base='A' * 40), dict(repository=' '),
+                                    dict(report=None), dict(generation='x' * 64), dict(extra=True)])
+def test_publication_readiness_rejects_invalid_subject(change):
+    from ozagia.integrations.ozma.project_assurance import publication_readiness
+
+    candidate = _pub_candidate(**change)
+    assert publication_readiness(candidate, worker='worker', reviewers={'reviewer'}, approvers={'owner'},
+                                 review=None, approval=None) == 'held'

@@ -230,3 +230,199 @@ def test_append_during_projection_marks_snapshot_stale(
     assert project["stale_snapshot"] is True
     assert project["source"]["stale_snapshot"] is True
     assert project["source"]["cursor"] == store.list_active()["cursor"]
+
+
+def _ready_row(
+    *,
+    project_id: str = "alpha",
+    intent_id: str = "intent-1",
+    work_id: str = "work-1",
+    priority: str | None = "normal",
+    due_date: str | None = "2026-01-02",
+    **overrides,
+) -> dict:
+    row = {
+        "kind": "task",
+        "state": "queued",
+        "blocked": False,
+        "dependencies_ready": True,
+        "priority": priority,
+        "due_date": due_date,
+        "project_id": project_id,
+        "intent_id": intent_id,
+        "work_id": work_id,
+    }
+    row.update(overrides)
+    return row
+
+
+def _rank(rows, **kwargs):
+    from ozagia.core.project_backlog import rank_ready_work
+
+    return rank_ready_work(rows, **kwargs)
+
+
+def _scoped(rows: list[dict]) -> list[tuple[str, str, str]]:
+    return [(row["project_id"], row["intent_id"], row["work_id"]) for row in rows]
+
+
+def test_rank_ready_work_orders_across_projects_and_returns_originals_without_mutation() -> None:
+    import copy
+
+    rows = [
+        _ready_row(project_id="alpha", intent_id="intent-1", work_id="work-low",
+                   priority="low", due_date="2025-01-01"),
+        _ready_row(project_id="beta", intent_id="intent-1", work_id="work-shared",
+                   priority="urgent", due_date="2026-02-01"),
+        _ready_row(project_id="alpha", intent_id="intent-2", work_id="work-high",
+                   priority="high", due_date="2026-01-01"),
+        _ready_row(project_id="beta", intent_id="intent-1", work_id="work-none",
+                   priority=None, due_date="2026-01-10"),
+        _ready_row(project_id="alpha", intent_id="intent-1", work_id="work-shared",
+                   priority="urgent", due_date="2026-02-01"),
+        _ready_row(project_id="beta", intent_id="intent-1", work_id="work-early",
+                   priority="urgent", due_date="2025-12-31"),
+        _ready_row(project_id="alpha", intent_id="intent-1", work_id="work-normal",
+                   priority="normal", due_date="2026-01-15"),
+    ]
+    before = copy.deepcopy(rows)
+    input_order = list(rows)
+
+    result = _rank(rows)
+
+    # Priority first, then due_date, then project_id. The same work_id in
+    # two projects is distinct and both rows are retained.
+    assert _scoped(result) == [
+        ("beta", "intent-1", "work-early"),
+        ("alpha", "intent-1", "work-shared"),
+        ("beta", "intent-1", "work-shared"),
+        ("alpha", "intent-2", "work-high"),
+        ("beta", "intent-1", "work-none"),
+        ("alpha", "intent-1", "work-normal"),
+    ]
+    assert result[0] is input_order[5]
+    assert result[1] is input_order[4]
+    assert result[2] is input_order[1]
+    assert rows == before
+    assert rows == input_order
+
+
+def test_rank_ready_work_filters_only_literal_ready_queued_tasks() -> None:
+    eligible = _ready_row(work_id="work-eligible")
+    rows = [
+        _ready_row(work_id="work-blocked-urgent", priority="urgent",
+                   due_date="2025-01-01", blocked=True),
+        _ready_row(work_id="work-blocked-zero", blocked=0),
+        _ready_row(work_id="work-blocked-none", blocked=None),
+        _ready_row(work_id="work-blocked-string", blocked="false"),
+        _ready_row(work_id="work-deps-false", dependencies_ready=False),
+        _ready_row(work_id="work-deps-one", dependencies_ready=1),
+        _ready_row(work_id="work-deps-string", dependencies_ready="true"),
+        _ready_row(work_id="work-deps-none", dependencies_ready=None),
+        _ready_row(work_id="work-kind-note", kind="note"),
+        _ready_row(work_id="work-kind-decision", kind="decision"),
+        _ready_row(work_id="work-state-running", state="running"),
+        _ready_row(work_id="work-state-done", state="done"),
+        eligible,
+    ]
+
+    assert _rank(rows) == [eligible]
+
+
+def test_rank_ready_work_none_priority_is_normal_and_none_due_date_is_last() -> None:
+    rows = [
+        _ready_row(work_id="work-normal-no-due", priority="normal", due_date=None),
+        _ready_row(work_id="work-low", priority="low", due_date="2025-01-01"),
+        _ready_row(work_id="work-none-priority", priority=None, due_date="2026-01-10"),
+        _ready_row(work_id="work-normal-due", priority="normal", due_date="2026-01-05"),
+        _ready_row(work_id="work-none-priority-no-due", priority=None, due_date=None),
+    ]
+
+    assert [row["work_id"] for row in _rank(rows)] == [
+        "work-normal-due",
+        "work-none-priority",
+        "work-none-priority-no-due",
+        "work-normal-no-due",
+        "work-low",
+    ]
+
+
+def test_rank_ready_work_tie_breaks_lexically_by_project_intent_and_work() -> None:
+    rows = [
+        _ready_row(project_id="beta", intent_id="intent-a", work_id="work-a",
+                   priority="high", due_date=None),
+        _ready_row(project_id="alpha", intent_id="intent-b", work_id="work-a",
+                   priority="high", due_date=None),
+        _ready_row(project_id="alpha", intent_id="intent-a", work_id="work-z",
+                   priority="high", due_date=None),
+        _ready_row(project_id="alpha", intent_id="intent-a", work_id="work-a",
+                   priority="high", due_date=None),
+    ]
+
+    assert _scoped(_rank(rows)) == [
+        ("alpha", "intent-a", "work-a"),
+        ("alpha", "intent-a", "work-z"),
+        ("alpha", "intent-b", "work-a"),
+        ("beta", "intent-a", "work-a"),
+    ]
+
+
+def test_rank_ready_work_limits_default_and_explicit() -> None:
+    rows = [
+        _ready_row(work_id=f"work-{index}", due_date=f"2026-01-{index:02d}")
+        for index in range(1, 9)
+    ]
+
+    assert [row["work_id"] for row in _rank(rows)] == [
+        f"work-{index}" for index in range(1, 7)
+    ]
+    assert [row["work_id"] for row in _rank(rows, limit=1)] == ["work-1"]
+    assert [row["work_id"] for row in _rank(rows, limit=3)] == [
+        "work-1", "work-2", "work-3"]
+    assert len(_rank(rows, limit=6)) == 6
+    assert _rank([]) == []
+
+
+def test_rank_ready_work_rejects_duplicate_scoped_triples() -> None:
+    rows = [
+        _ready_row(project_id="alpha", intent_id="intent-1", work_id="work-1",
+                   due_date="2026-01-01"),
+        _ready_row(project_id="alpha", intent_id="intent-1", work_id="work-1",
+                   due_date="2026-01-02"),
+    ]
+    with pytest.raises(ValueError):
+        _rank(rows)
+
+    # Same work_id under a different project or intent is not a duplicate.
+    distinct = [
+        _ready_row(project_id="alpha", intent_id="intent-1", work_id="work-1"),
+        _ready_row(project_id="beta", intent_id="intent-1", work_id="work-1"),
+        _ready_row(project_id="alpha", intent_id="intent-2", work_id="work-1"),
+    ]
+    assert len(_rank(distinct)) == 3
+
+
+@pytest.mark.parametrize("priority", ["critical", "Urgent", "URGENT", "", "medium"])
+def test_rank_ready_work_rejects_unknown_priorities(priority) -> None:
+    with pytest.raises(ValueError):
+        _rank([_ready_row(priority=priority)])
+
+
+@pytest.mark.parametrize(
+    "limit", [0, 7, -1, 100, 2.0, "2", None, True, False],
+)
+def test_rank_ready_work_rejects_invalid_limits(limit) -> None:
+    with pytest.raises(ValueError):
+        _rank([_ready_row()], limit=limit)
+
+
+def test_rank_ready_work_limit_is_keyword_only() -> None:
+    from ozagia.core.project_backlog import rank_ready_work
+
+    with pytest.raises(TypeError):
+        rank_ready_work([_ready_row()], 1)
+
+
+def test_rank_ready_work_rejects_invalid_calendar_date():
+    with pytest.raises(ValueError):
+        _rank([_ready_row(due_date="2026-02-30")])

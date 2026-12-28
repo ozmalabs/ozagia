@@ -220,3 +220,73 @@ def require_parents(runner, key):
             held = AssuranceHold(f"Assurance follow-up for {parent}: {reason}")
     if held is not None:
         raise held
+
+
+def publication_readiness(candidate, *, worker, reviewers, approvers, review, approval):
+    """Report publication readiness from independently authenticated decisions.
+
+    The caller must independently authenticate ``review`` and ``approval``
+    and establish their freshness before calling this function. This
+    function performs no authentication, freshness check beyond exact
+    binding to ``candidate``, execution, recording, or push, and grants
+    no authority; it only reports whether a review and an approval are
+    still required, whether the supplied decisions are held, or whether
+    both decisions are valid for this exact candidate.
+    """
+    def _is_identity(value):
+        return type(value) is str and bool(value) and value.strip() == value and value.isprintable()
+
+    def _is_hex(value, length):
+        return (
+            type(value) is str
+            and len(value) == length
+            and all(char in "0123456789abcdef" for char in value)
+        )
+
+    def _is_trusted(value):
+        return type(value) in (set, frozenset) and all(
+            _is_identity(item) for item in value
+        )
+
+    def _is_valid_candidate(value):
+        return (
+            type(value) is dict
+            and set(value) == {"repository", "base", "tree", "generation", "report"}
+            and _is_identity(value["repository"])
+            and _is_hex(value["base"], 40)
+            and _is_hex(value["tree"], 40)
+            and _is_hex(value["generation"], 64)
+            and _is_hex(value["report"], 64)
+        )
+
+    def _is_valid_decision(decision, trusted):
+        return (
+            type(decision) is dict
+            and set(decision) == {"actor", "candidate", "accepted"}
+            and _is_identity(decision["actor"])
+            and decision["accepted"] is True
+            and _is_valid_candidate(decision["candidate"])
+            and decision["candidate"] == candidate
+            and decision["actor"] in trusted
+        )
+
+    if (
+        not _is_valid_candidate(candidate)
+        or not _is_identity(worker)
+        or not _is_trusted(reviewers)
+        or not _is_trusted(approvers)
+    ):
+        return "held"
+    if review is None:
+        return "review_required" if approval is None else "held"
+    if not _is_valid_decision(review, reviewers) or review["actor"] == worker:
+        return "held"
+    if approval is None:
+        return "approval_required"
+    if (
+        not _is_valid_decision(approval, approvers)
+        or approval["actor"] == worker
+        or approval["actor"] == review["actor"]
+    ):
+        return "held"
+    return "ready"

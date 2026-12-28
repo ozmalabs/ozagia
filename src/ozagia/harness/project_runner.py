@@ -1165,5 +1165,77 @@ def main(argv=None):
     return 0
 
 
+def ready_pack_projects(heads, dependencies, verified, *, slots=6):
+    """Return ready projects for a cross-repository pack, sorted lexically.
+
+    This is a read-only readiness check: it performs no network access,
+    dispatch, claims, or other mutation. A project is ready when it is
+    not itself verified and every direct and transitive prerequisite is
+    verified at its pinned head. At most ``slots`` projects are returned.
+    """
+    if type(slots) is not int or not 1 <= slots <= 6:
+        raise ValueError('slots must be an int in the range 1..6.')
+    if not isinstance(heads, dict):
+        raise ValueError('heads must be a mapping of project names to commit identifiers.')
+    for project, head in heads.items():
+        if not isinstance(project, str) or not project:
+            raise ValueError('heads keys must be non-empty project strings.')
+        if not isinstance(head, str) or re.fullmatch('[0-9a-f]{40}', head) is None:
+            raise ValueError('heads values must be lowercase hex commit identifiers of length 40.')
+    if not isinstance(dependencies, dict) or set(dependencies) != set(heads):
+        raise ValueError('dependencies must map every project to its prerequisites.')
+    for project, prerequisites in dependencies.items():
+        if not isinstance(prerequisites, tuple):
+            raise ValueError('dependencies values must be tuples of prerequisite names.')
+        for prerequisite in prerequisites:
+            if not isinstance(prerequisite, str) or not prerequisite or prerequisite not in heads:
+                raise ValueError('dependencies must reference known projects.')
+        if len(set(prerequisites)) != len(prerequisites):
+            raise ValueError('dependencies must not contain duplicate prerequisites.')
+    if not isinstance(verified, dict):
+        raise ValueError('verified must be a mapping of project names to attested commits.')
+    for project, attested in verified.items():
+        if not isinstance(project, str) or not project or project not in heads:
+            raise ValueError('verified must reference known projects.')
+        if not isinstance(attested, str) or re.fullmatch('[0-9a-f]{40}', attested) is None:
+            raise ValueError('verified values must be lowercase hex commit identifiers of length 40.')
+        if attested != heads[project]:
+            raise ValueError('verified attestation does not match the pinned head.')
+    from graphlib import TopologicalSorter
+    TopologicalSorter(dependencies).prepare()  # CycleError is a ValueError.
+    # Every verified node must include its parents. This establishes
+    # transitive closure without walking the graph again for each project.
+    for project in verified:
+        if not all(parent in verified for parent in dependencies[project]):
+            raise ValueError('A verified project is missing a verified prerequisite.')
+    ready = [project for project in heads if project not in verified
+             and all(parent in verified for parent in dependencies[project])]
+    return tuple(sorted(ready)[:slots])
+
+
+def plan_project_wave(rows, *, heads, dependencies, verified, slots=6):
+    """Recommend one task per eligible repository from a complete backlog snapshot.
+
+    The caller supplies current independently verified heads and must recheck
+    native readiness and approval before claiming. Rank before limiting projects
+    so lexical order cannot hide urgent work in a later repository.
+    """
+    from ozagia.core.project_backlog import rank_ready_work
+
+    # Validate the whole graph, including disconnected and completed components.
+    ready_pack_projects(heads, dependencies, verified, slots=slots)
+    groups = {key: [] for key in heads}
+    for row in rows:
+        if row['project_id'] not in groups:
+            raise ValueError('Unpinned project in backlog.')
+        groups[row['project_id']].append(row)
+    candidates = []
+    for project, group in groups.items():
+        first = rank_ready_work(group, limit=1)
+        if project not in verified and all(parent in verified for parent in dependencies[project]):
+            candidates.extend(first)
+    return rank_ready_work(candidates, limit=slots)
+
+
 if __name__ == '__main__':
     raise SystemExit(main())
