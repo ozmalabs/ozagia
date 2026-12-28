@@ -964,3 +964,152 @@ def test_pack_next_action_stops_if_frontier_changes(tmp_path, monkeypatch):
     monkeypatch.setattr(store, 'ready_work', changed)
     assert runner.pack_next_action(remaining=1)['action'] == 'stop'
     assert not store.inspect(intent)['attempts']
+
+
+def _prepare_pack_scenario(tmp_path):
+    import hashlib
+    from ozagia.integrations.ozma._delta import ozmapack_git as bridge
+
+    store, intent, policy, first, second, milestone, source = fixture(tmp_path)
+    root = source.parent
+    prior_head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, check=True,
+                                text=True, capture_output=True).stdout.strip()
+    specs = [
+        ('Plan alpha task', 'alpha.py', 'Describe alpha work.'),
+        ('Plan beta task', 'beta.py', 'Describe β work.'),
+    ]
+    work_ids = []
+    tasks = {}
+    brief_digests = {}
+    expected_jobs = {}
+    for title, path, description in specs:
+        work_id = store.add_work(
+            intent, title, details={'path': path, 'description': description})['work_id']
+        work_ids.append(work_id)
+        tasks[work_id] = path
+        brief_digests[work_id] = hashlib.sha256(
+            (title + '\n' + description).encode('utf-8')).hexdigest()
+        expected_jobs[path] = title + '\n' + description
+    (root / 'alpha.py').write_text('alpha\n')
+    (root / 'beta.py').write_text('beta\n')
+    subprocess.run(['git', 'add', 'alpha.py', 'beta.py'], cwd=root, check=True)
+    subprocess.run(['git', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    'commit', '-q', '-m',
+                    'publish\n\nOzmaPack-Generation: ' + 'a' * 64],
+                   cwd=root, check=True)
+    target = tmp_path / 'source.ozma'
+    info = bridge.snapshot(root, target)
+    publication = dict(base=prior_head, tree=info['tree'], generation='a' * 64,
+                       commit=info['commit'], remote_head=info['commit'],
+                       ci=dict(headSha=info['commit'], status='completed',
+                               conclusion='success'))
+    return {'store': store, 'intent': intent, 'policy': dict(policy, tasks=tasks),
+            'work_ids': work_ids, 'tasks': tasks, 'brief_digests': brief_digests,
+            'expected_jobs': expected_jobs, 'publication': publication, 'info': info,
+            'target': target, 'root': root, 'source': source}
+
+
+def test_prepare_pack_jobs_returns_jobs_and_preview_without_dispatch(tmp_path):
+    from ozagia.integrations.ozma._delta import ozmapack_git as bridge
+
+    scenario = _prepare_pack_scenario(tmp_path)
+    store, intent, policy = scenario['store'], scenario['intent'], scenario['policy']
+    runner = ProjectRunner(store, intent, policy,
+                           lambda *_: pytest.fail('prepare must not dispatch'),
+                           lambda *_: pytest.fail('prepare must not dispatch'))
+    cursor_before = store.inspect(intent)['cursor']
+    assert runner.pack_next_action(remaining=1) == {'action': 'plan', 'authority': 'none'}
+    with bridge.Package.open(scenario['target']) as pack:
+        revisions = {path: pack.resolve('file:' + path).revision
+                     for path in scenario['expected_jobs']}
+        kwargs = dict(remaining=1, publication=scenario['publication'],
+                      generation=scenario['info']['head'], revisions=revisions,
+                      brief_digests=scenario['brief_digests'])
+        result = runner.prepare_pack_jobs(pack, **kwargs)
+        assert result['authority'] == 'none'
+        assert result['jobs'] == scenario['expected_jobs']
+        assert list(result['jobs']) == ['alpha.py', 'beta.py']
+        assert result['preview']['authority'] == 'none'
+        assert result['preview']['items'] == [
+            {'work_id': scenario['work_ids'][0], 'path': 'alpha.py'},
+            {'work_id': scenario['work_ids'][1], 'path': 'beta.py'},
+        ]
+        first_only = runner.prepare_pack_jobs(pack, **(kwargs | {'revisions': {'alpha.py': revisions['alpha.py']}}), slots=1)
+        assert first_only['jobs'] == {'alpha.py': scenario['expected_jobs']['alpha.py']}
+        assert first_only['preview']['items'] == [
+            {'work_id': scenario['work_ids'][0], 'path': 'alpha.py'}]
+        assert store.inspect(intent)['cursor'] == cursor_before
+        assert not store.inspect(intent)['attempts']
+        assert runner.pack_next_action(remaining=1) == {'action': 'plan', 'authority': 'none'}
+
+
+def test_prepare_pack_jobs_requires_plan_and_rejects_paused(tmp_path):
+    from ozagia.integrations.ozma._delta import ozmapack_git as bridge
+
+    scenario = _prepare_pack_scenario(tmp_path)
+    store, intent, policy = scenario['store'], scenario['intent'], scenario['policy']
+    runner = ProjectRunner(store, intent, policy,
+                           lambda *_: pytest.fail('prepare must not dispatch'),
+                           lambda *_: pytest.fail('prepare must not dispatch'))
+    with bridge.Package.open(scenario['target']) as pack:
+        revisions = {path: pack.resolve('file:' + path).revision
+                     for path in scenario['expected_jobs']}
+        kwargs = dict(remaining=1, publication=scenario['publication'],
+                      generation=scenario['info']['head'], revisions=revisions,
+                      brief_digests=scenario['brief_digests'])
+        with pytest.raises(ValueError):
+            runner.prepare_pack_jobs(pack, **{**kwargs, 'remaining': 0})
+        with pytest.raises(ValueError):
+            runner.prepare_pack_jobs(pack, **{**kwargs, 'remaining': None})
+        stale_runner = ProjectRunner(store, intent, dict(policy, revision='stale'),
+                                     None, None)
+        with pytest.raises(ValueError):
+            stale_runner.prepare_pack_jobs(pack, **kwargs)
+        runner.control('pause')
+        with pytest.raises(ValueError):
+            runner.prepare_pack_jobs(pack, **kwargs)
+        runner.control('resume')
+        assert runner.prepare_pack_jobs(pack, **kwargs)['jobs'] == scenario['expected_jobs']
+        store.start_attempt(intent, scenario['work_ids'][0],
+                            revision_hash=policy['revision'])
+        with pytest.raises(ValueError):
+            runner.prepare_pack_jobs(pack, **kwargs)
+        assert len(store.inspect(intent)['attempts']) == 1
+
+
+def test_prepare_pack_jobs_rejects_partial_approvals_and_invalidations(tmp_path):
+    from ozagia.integrations.ozma._delta import ozmapack_git as bridge
+
+    scenario = _prepare_pack_scenario(tmp_path)
+    store, intent, policy = scenario['store'], scenario['intent'], scenario['policy']
+    runner = ProjectRunner(store, intent, policy,
+                           lambda *_: pytest.fail('prepare must not dispatch'),
+                           lambda *_: pytest.fail('prepare must not dispatch'))
+    with bridge.Package.open(scenario['target']) as pack:
+        revisions = {path: pack.resolve('file:' + path).revision
+                     for path in scenario['expected_jobs']}
+        kwargs = dict(remaining=1, publication=scenario['publication'],
+                      generation=scenario['info']['head'], revisions=revisions,
+                      brief_digests=scenario['brief_digests'])
+        first = scenario['work_ids'][0]
+        pins = scenario['brief_digests']
+        publication = scenario['publication']
+        for change in (
+            {'brief_digests': {first: pins[first]}},
+            {'brief_digests': pins | {first: '0' * 64}},
+            {'brief_digests': pins | {'unknown': '0' * 64}},
+            {'slots': 0}, {'slots': 7}, {'slots': 1},
+            {'revisions': {'alpha.py': revisions['alpha.py']}},
+            {'revisions': revisions | {'alpha.py': '0' * 64}},
+            {'generation': publication['generation']},
+            {'publication': dict(publication, ci=None)},
+            {'publication': dict(publication, generation='b' * 64)},
+        ):
+            with pytest.raises(ValueError):
+                runner.prepare_pack_jobs(pack, **(kwargs | change))
+        (scenario['root'] / 'alpha.py').write_text('dirty\n')
+        with pytest.raises(ValueError, match='clean published checkout'):
+            runner.prepare_pack_jobs(pack, **kwargs)
+        (scenario['root'] / 'alpha.py').write_text('alpha\n')
+        assert runner.prepare_pack_jobs(pack, **kwargs)['jobs'] == scenario['expected_jobs']
+        assert not store.inspect(intent)['attempts']

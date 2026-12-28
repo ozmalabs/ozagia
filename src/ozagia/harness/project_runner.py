@@ -564,6 +564,43 @@ class ProjectRunner:
         require_checkout()
         return preview
 
+    def prepare_pack_jobs(self, pack, *, remaining, publication, generation, revisions, brief_digests, slots=6):
+        """Prepare a supervised batch from the native plan, without dispatch.
+
+        This is read-only: it performs no claims, execution, dispatch, or
+        other mutation, and grants no authority (``authority`` is always
+        ``'none'``). It requires ``pack_next_action`` to return ``'plan'``,
+        selects reviewed tasks through ``plan_pack_jobs`` using a digest
+        roster scoped independently to that selection and single policy
+        paths, then passes exactly the selected paths to
+        ``preview_pack_handoff`` and requires the preview to match the
+        selection. Paused, invalidated, or partially supplied state is
+        rejected.
+        """
+        initial_cursor = self.store.inspect(self.intent)['cursor']
+        if self.pack_next_action(remaining=remaining)['action'] != 'plan':
+            raise ValueError('Pack next action is not plan.')
+        if not isinstance(brief_digests, dict) or not brief_digests.keys() <= self.tasks.keys():
+            raise ValueError('Expected reviewed digests for policy tasks only.')
+        # Select across the entire single-path pack policy before applying
+        # review pins. A missing digest must never promote a different task.
+        options = dict(revision=self.revision, generation=generation, slots=slots)
+        selection = plan_pack_batch(self.store, self.intent, tasks=self.tasks, **options)
+        approved = {item['work_id']: item['path'] for item in selection['items']}
+        if not approved or not approved.keys() <= brief_digests.keys():
+            raise ValueError('Missing review for selected work.')
+        pins = {key: brief_digests[key] for key in approved}
+        planned = plan_pack_jobs(self.store, self.intent, tasks=approved, brief_digests=pins, **options)
+        preview = self.preview_pack_handoff(pack, remaining=remaining, publication=publication,
+                                            generation=generation, approved=approved,
+                                            revisions=revisions, slots=slots)
+        jobs = planned.pop('jobs')
+        if planned != selection or preview != selection:
+            raise ValueError('Ready-work selection changed during job planning.')
+        if self.is_paused() or self.store.inspect(self.intent)['cursor'] != initial_cursor:
+            raise ValueError('Pack state changed during preparation.')
+        return {'jobs': jobs, 'preview': preview, 'authority': 'none'}
+
     def authorize(self):
         approvals = self.events('authorization')
         if not approvals or approvals[-1]['policy'] != self.policy['policy_id']:
