@@ -110,6 +110,58 @@ def plan_pack_batch(store, intent, *, revision, generation, tasks, slots=6):
             'items': selected, 'authority': 'none'}
 
 
+def plan_pack_jobs(store, intent, *, revision, generation, tasks, brief_digests, slots=6):
+    """Return a read-only scheduling preview with exact briefs for a pack.
+
+    This is a preview only: it performs no execution, claims no work, and
+    grants no authority (``authority`` is always ``'none'``). It makes no
+    mutations and only reads the ready-work frontier. Approval is never
+    derived from the journal here; the caller must revalidate claims
+    before execution, because readiness, revision, and path eligibility
+    can change before any work is claimed or run.
+    """
+    if not isinstance(tasks, dict) or not isinstance(brief_digests, dict) or set(tasks) != set(brief_digests):
+        raise ValueError('brief_digests must cover exactly the same work_ids as tasks.')
+    if not all(isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value)
+               for value in brief_digests.values()):
+        raise ValueError('Expected SHA-256 digests of UTF-8 title, newline and description.')
+    options = dict(revision=revision, generation=generation, tasks=tasks, slots=slots)
+    preview = plan_pack_batch(store, intent, **options)
+    frontier = store.ready_work(intent, limit=128)
+    if (frontier['intent_id'] != intent or frontier['revision_hash'] != revision
+            or frontier['truncated'] is not False):
+        raise ValueError('Unexpected or incomplete ready-work frontier.')
+    rows_by_id = {item['work_id']: item for item in frontier['items']}
+    if len(rows_by_id) != len(frontier['items']):
+        raise ValueError('Ambiguous ready-work frontier.')
+    jobs = {}
+    for selected in preview['items']:
+        work_id = selected['work_id']
+        path = selected['path']
+        row = rows_by_id.get(work_id)
+        if not row or row['kind'] != 'task' or row['revision_hash'] != revision:
+            raise ValueError('Selected task missing or stale.')
+        details = row.get('details')
+        if not isinstance(details, dict) or details.get('path') != path:
+            raise ValueError('Selected task does not match the assigned path.')
+        title = row.get('title')
+        description = details.get('description')
+        if (not isinstance(title, str) or not isinstance(description, str)
+                or not title.strip() or not description.strip()):
+            raise ValueError('Selected task requires a nonblank title and description.')
+        if '\x00' in title or '\x00' in description:
+            raise ValueError('Selected task brief must not contain NUL.')
+        brief = title + '\n' + description
+        if len(brief) > 2000:
+            raise ValueError('Selected task brief exceeds 2000 characters.')
+        if digest(brief.encode('utf-8')) != brief_digests[work_id]:
+            raise ValueError('Selected task brief digest mismatch.')
+        jobs[path] = brief
+    if plan_pack_batch(store, intent, **options) != preview:
+        raise ValueError('Ready-work preview changed during job planning.')
+    return {**preview, 'jobs': jobs}
+
+
 def preflight_pack_batch(store, intent, pack, *, revision, generation, tasks, approved, revisions, commit, tree, slots=6):
     """Return a read-only preflight preview for one ready-work pack.
 

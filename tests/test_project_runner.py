@@ -686,3 +686,60 @@ def test_preview_pack_handoff_preview_is_read_only_and_guarded(tmp_path):
         with pytest.raises(ValueError):
             preview(paused_runner)
         assert len(reopened_store.inspect(intent)['attempts']) == 1
+
+
+def test_plan_pack_jobs_returns_exact_reviewed_briefs(tmp_path):
+    import hashlib
+    from ozagia.harness.project_runner import plan_pack_jobs
+
+    store, intent, policy, *_ = fixture(tmp_path)
+    specs = [
+        ('Plan alpha task', 'alpha.py', 'Describe alpha work.'),
+        ('Plan beta task', 'beta.py', 'Describe β work.'),
+    ]
+    work_ids = []
+    tasks = {}
+    brief_digests = {}
+    for title, path, description in specs:
+        work_id = store.add_work(
+            intent, title, details={'path': path, 'description': description})['work_id']
+        work_ids.append(work_id)
+        tasks[work_id] = path
+        brief_digests[work_id] = hashlib.sha256(
+            (title + '\n' + description).encode('utf-8')).hexdigest()
+    expected_jobs = {path: title + '\n' + desc for title, path, desc in specs}
+    cursor_before = store.inspect(intent)['cursor']
+    options = dict(revision=policy['revision'], generation='a' * 64,
+                   tasks=tasks, brief_digests=brief_digests)
+    result = plan_pack_jobs(store, intent, **options)
+    assert result['authority'] == 'none'
+    assert [item['work_id'] for item in result['items']] == work_ids
+    assert [item['path'] for item in result['items']] == [tasks[work_id] for work_id in work_ids]
+    assert result['jobs'] == expected_jobs
+    assert list(result['jobs']) == [item['path'] for item in result['items']]
+    assert store.inspect(intent)['cursor'] == cursor_before
+
+    first_only = plan_pack_jobs(store, intent, slots=1, **options)
+    assert first_only['authority'] == 'none'
+    assert [item['work_id'] for item in first_only['items']] == work_ids[:1]
+    assert first_only['jobs'] == {'alpha.py': expected_jobs['alpha.py']}
+    assert store.inspect(intent)['cursor'] == cursor_before
+
+    with pytest.raises(ValueError):
+        plan_pack_jobs(store, intent, **(options | {
+            'tasks': {work_ids[0]: 'wrong.py', work_ids[1]: tasks[work_ids[1]]}}))
+    with pytest.raises(ValueError):
+        plan_pack_jobs(store, intent, **(options | {
+            'brief_digests': brief_digests | {work_ids[0]: '0' * 64}}))
+    with pytest.raises(ValueError):
+        plan_pack_jobs(store, intent, **(options | {
+            'brief_digests': {work_ids[1]: brief_digests[work_ids[1]]}}))
+    assert store.inspect(intent)['cursor'] == cursor_before
+
+    store.start_attempt(intent, work_ids[0], revision_hash=policy['revision'])
+    remaining = plan_pack_jobs(store, intent, **options)
+    assert remaining['authority'] == 'none'
+    assert [item['work_id'] for item in remaining['items']] == work_ids[1:]
+    assert remaining['jobs'] == {'beta.py': expected_jobs['beta.py']}
+    store.start_attempt(intent, work_ids[1], revision_hash=policy['revision'])
+    assert plan_pack_jobs(store, intent, **options)['jobs'] == {}
