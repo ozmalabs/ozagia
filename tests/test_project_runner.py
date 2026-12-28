@@ -834,3 +834,133 @@ def test_supervised_verification_resumes_from_persisted_attempt_evidence_after_r
         reopen().persisted_pack_verification(receipt, report=report, **pins)
     attempt, = store.inspect(intent)['attempts']
     assert attempt['attempt_id'] == aid and attempt['state'] == 'running'
+
+
+def test_pack_next_action_stops_for_paused_exhausted_unknown_and_stale(tmp_path):
+    store, intent, policy, first, _, _, _ = fixture(tmp_path)
+    runner = ProjectRunner(store, intent, policy, None, None)
+    cursor_before = store.inspect(intent)['cursor']
+    assert runner.pack_next_action(remaining=0) == {'action': 'stop', 'authority': 'none'}
+    for remaining in (None, False, True, -1, 1.0):
+        assert runner.pack_next_action(remaining=remaining) == {
+            'action': 'stop', 'authority': 'none'}
+    stale_runner = ProjectRunner(store, intent, dict(policy, revision='stale'), None, None)
+    assert stale_runner.pack_next_action(remaining=1) == {'action': 'stop', 'authority': 'none'}
+    assert store.inspect(intent)['cursor'] == cursor_before
+    assert not store.inspect(intent)['attempts']
+
+    runner.control('pause')
+    reopened_store = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+    paused_runner = ProjectRunner(reopened_store, intent, policy, None, None)
+    cursor_before = reopened_store.inspect(intent)['cursor']
+    assert paused_runner.pack_next_action(remaining=1) == {'action': 'stop', 'authority': 'none'}
+    assert paused_runner.pack_next_action(remaining=0) == {'action': 'stop', 'authority': 'none'}
+    assert reopened_store.inspect(intent)['cursor'] == cursor_before
+    assert not reopened_store.inspect(intent)['attempts']
+    paused_runner.control('resume')
+    assert paused_runner.pack_next_action(remaining=1) == {'action': 'plan', 'authority': 'none'}
+
+
+def test_pack_next_action_reconcile_and_review_evidence_after_restart(tmp_path):
+    store, intent, policy, first, _, _, _ = fixture(tmp_path)
+    aid = store.start_attempt(intent, first, worker_ref='worker',
+                              revision_hash=policy['revision'])['attempt_id']
+    reopened_store = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+    restarted = ProjectRunner(reopened_store, intent, policy, None, None)
+    cursor_before = reopened_store.inspect(intent)['cursor']
+    assert restarted.pack_next_action(remaining=1) == {'action': 'reconcile', 'authority': 'none'}
+    assert reopened_store.inspect(intent)['cursor'] == cursor_before
+    assert len(reopened_store.inspect(intent)['attempts']) == 1
+
+    other = store.add_work(intent, 'Independent queued task')['work_id']
+    queued = store.queue_attempt(intent, other, worker_ref='second')['attempt_id']
+    reopened_store.record_evidence(intent, source='ci', artifact_digest='a' * 64,
+                                   method='independent-test-exit', refs=[aid, first])
+    # Only one of the two outstanding attempts is evidenced, so this is
+    # still a reconcile, not a review.
+    assert restarted.pack_next_action(remaining=1) == {'action': 'reconcile', 'authority': 'none'}
+
+    reopened_store.record_evidence(intent, source='ci', artifact_digest='b' * 64,
+                                   method='independent-test-exit', refs=[queued, other])
+    cursor_before = reopened_store.inspect(intent)['cursor']
+    assert restarted.pack_next_action(remaining=1) == {
+        'action': 'review_evidence', 'authority': 'none'}
+    assert reopened_store.inspect(intent)['cursor'] == cursor_before
+    assert len(reopened_store.inspect(intent)['attempts']) == 2
+
+    restarted.control('pause')
+    assert restarted.pack_next_action(remaining=1) == {'action': 'stop', 'authority': 'none'}
+    assert len(reopened_store.inspect(intent)['attempts']) == 2
+
+
+def test_pack_next_action_plan_blocked_and_complete_from_journal_state(tmp_path):
+    store, intent, policy, first, second, milestone, source = fixture(tmp_path)
+
+    def execute(row, _config, _paused):
+        source.write_text(row['title'] + '\n')
+
+    def verify(row, _config):
+        return (0 if source.read_text() == row['title'] + '\n' else 1), 'independent test output'
+
+    runner = ProjectRunner(store, intent, policy, execute, verify)
+    cursor_before = store.inspect(intent)['cursor']
+    result = runner.pack_next_action(remaining=1)
+    assert result == {'action': 'plan', 'authority': 'none'}
+    assert store.inspect(intent)['cursor'] == cursor_before
+    assert not store.inspect(intent)['attempts']
+
+    # Partial completion: first task done, second ready, so still plan.
+    assert runner.tick() == 'advanced'
+    assert runner.pack_next_action(remaining=1) == {'action': 'plan', 'authority': 'none'}
+
+    # Restart from a fresh store/runner must not replay or start anything.
+    reopened_store = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+    restarted = ProjectRunner(reopened_store, intent, policy,
+                              lambda *_: pytest.fail('must not replay'), verify)
+    cursor_before = reopened_store.inspect(intent)['cursor']
+    assert restarted.pack_next_action(remaining=1) == {'action': 'plan', 'authority': 'none'}
+    assert reopened_store.inspect(intent)['cursor'] == cursor_before
+
+    # Both policy tasks done but milestone pending: not complete yet.
+    assert runner.tick() == 'advanced'
+    assert runner.pack_next_action(remaining=1) == {'action': 'blocked', 'authority': 'none'}
+
+    assert runner.tick() == 'complete'
+    assert runner.pack_next_action(remaining=1) == {'action': 'complete', 'authority': 'none'}
+    reopened_again = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+    restarted_again = ProjectRunner(reopened_again, intent, policy,
+                                    lambda *_: pytest.fail('must not replay'), verify)
+    assert restarted_again.pack_next_action(remaining=1) == {
+        'action': 'complete', 'authority': 'none'}
+    assert {row['work_id']: row['state'] for row in reopened_again.inspect(intent)['work']} == \
+        dict.fromkeys([first, second, milestone], 'completed')
+
+
+def test_pack_next_action_blocked_when_failed_task_leaves_no_ready_policy_task(tmp_path):
+    store, intent, policy, first, second, _, source = fixture(tmp_path)
+    runner = ProjectRunner(store, intent, policy,
+                           lambda *_: source.write_text('unverified\n'),
+                           lambda *_: (1, 'failed assertion'))
+    assert runner.tick() == 'advanced'
+    assert runner.tick().startswith('blocked:')
+    cursor_before = store.inspect(intent)['cursor']
+    assert runner.pack_next_action(remaining=1) == {'action': 'blocked', 'authority': 'none'}
+    assert store.inspect(intent)['cursor'] == cursor_before
+    assert len(store.inspect(intent)['attempts']) == 1
+    assert second not in {row['work_id'] for row in store.ready_work(intent)['items']}
+
+
+def test_pack_next_action_stops_if_frontier_changes(tmp_path, monkeypatch):
+    store, intent, policy, *_ = fixture(tmp_path)
+    runner = ProjectRunner(store, intent, policy, None, None)
+    ready = store.ready_work
+
+    def changed(*args, **kwargs):
+        snapshot = ready(*args, **kwargs)
+        runner.control('pause')
+        runner.control('resume')
+        return snapshot
+
+    monkeypatch.setattr(store, 'ready_work', changed)
+    assert runner.pack_next_action(remaining=1)['action'] == 'stop'
+    assert not store.inspect(intent)['attempts']

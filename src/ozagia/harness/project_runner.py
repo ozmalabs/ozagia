@@ -491,6 +491,41 @@ class ProjectRunner:
         return {'status': status, 'outstanding': outstanding,
                 'with_evidence': with_evidence, 'authority': 'none'}
 
+    def pack_next_action(self, *, remaining):
+        """Choose the next supervised action from journal state.
+
+        This is read-only: it performs no claims, execution, approval,
+        or retry, and grants no authority (``authority`` is always
+        ``'none'``). Restart statuses ``paused``, ``exhausted``,
+        ``unknown``, and ``stale`` stop. A ``reconcile`` restart with
+        every outstanding attempt evidenced asks for evidence review;
+        any other reconcile asks for reconciliation. When clear, a
+        ready policy task plans, completion requires every policy task
+        and the milestone to be completed, and anything else blocks.
+        """
+        detail = self.store.inspect(self.intent)
+        restart = self.pack_restart_status(remaining=remaining)
+        action = 'stop'
+        if restart['status'] == 'reconcile':
+            action = 'reconcile'
+            if restart['outstanding'] and restart['outstanding'] == restart['with_evidence']:
+                action = 'review_evidence'
+        elif restart['status'] == 'clear':
+            frontier = self.store.ready_work(self.intent, limit=128)
+            if frontier['revision_hash'] != self.revision or frontier['truncated']:
+                return {'action': 'stop', 'authority': 'none'}
+            completed = {row['work_id'] for row in detail['work']
+                         if row['state'] == 'completed' and row['revision_hash'] == self.revision}
+            if any(item['kind'] == 'task' and item['work_id'] in self.tasks for item in frontier['items']):
+                action = 'plan'
+            elif self.tasks and set(self.tasks) <= completed and self.policy.get('milestone') in completed:
+                action = 'complete'
+            else:
+                action = 'blocked'
+        if self.is_paused() or self.store.inspect(self.intent)['cursor'] != detail['cursor']:
+            action = 'stop'
+        return {'action': action, 'authority': 'none'}
+
     def preview_pack_handoff(self, pack, *, remaining, publication, generation, approved, revisions, slots=6):
         """Return a read-only preview for handing off a verified pack.
 
