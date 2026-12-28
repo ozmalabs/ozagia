@@ -432,6 +432,29 @@ class ProjectRunner:
         controls = [row for row in self.events('control') if row['action'] in {'pause', 'resume'}]
         return self.paused.is_set() or bool(controls and controls[-1]['action'] == 'pause')
 
+    def pack_worker_guard(self):
+        """Return a per-batch check for cooperating workers to call before each tool.
+
+        A recorded pause invalidates this batch even if a resume arrives before
+        the next check. Already running calls may finish; reconcile their effects.
+        Never reuse a guard to restart an interrupted attempt.
+        """
+        def controls():
+            return [row['action'] for row in self.events('control')
+                    if row['action'] in {'pause', 'resume'}]
+
+        initial = controls()
+        if self.paused.is_set() or initial[-1:] == ['pause']:
+            raise ValueError('Paused before worker admission.')
+
+        def check():
+            current = controls()
+            if (self.paused.is_set() or current[:len(initial)] != initial
+                    or 'pause' in current[len(initial):]):
+                raise ValueError('Worker interrupted; reconcile before retry.')
+
+        return check
+
     def pack_restart_status(self, *, remaining):
         """Return a read-only restart diagnostic for a pack.
 
@@ -695,6 +718,8 @@ class ProjectRunner:
         attempt_id = attempt['attempt_id']
         passed, refs, note = False, [], 'No verified result.'
         try:
+            if self.is_paused():
+                raise ValueError('Paused before worker; reconcile saved edits before retry.')
             from ozagia.edit.governed import project_attempt
             with project_attempt(self.intent,row['work_id'],attempt):
                 worker = self.execute(row, config, self.paused)

@@ -145,6 +145,53 @@ def test_runner_reconciles_abandoned_lease_without_replaying_and_obeys_pause(tmp
     assert source.read_text() == 'partial\n'
 
 
+def test_pause_stops_worker_calls_and_reconciles_interrupted_work_without_replay(tmp_path):
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+    calls = []
+
+    def execute(row, _config, _paused):
+        calls.append(('execute', row['work_id']))
+        source.write_text(row['title'] + '\n')
+
+    def verify(row, _config):
+        calls.append(('verify', row['work_id']))
+        return 0, 'verified'
+
+    runner = ProjectRunner(store, intent, policy, execute, verify)
+    guard = runner.pack_worker_guard()
+    guard()
+    operator = ProjectRunner(OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR),
+                             intent, policy, None, None)
+    operator.control('pause')
+    with pytest.raises(ValueError, match='Paused'):
+        runner.pack_worker_guard()
+    with pytest.raises(ValueError, match='interrupted'):
+        guard()
+    assert runner.tick() == 'paused'
+    assert runner.tick() == 'paused'
+    assert calls == []
+    assert not store.inspect(intent)['attempts']
+    runner.control('resume')
+
+    with pytest.raises(ValueError, match='interrupted'):
+        guard()
+    runner.pack_worker_guard()()
+    abandoned, reservation = runner.claim(first, 3)
+    source.write_text('partial\n')
+    runner.control('pause')
+    assert runner.tick() == 'paused'
+    assert calls == []
+    runner.control('resume')
+    assert runner.tick().startswith('blocked:')
+    assert calls == []
+    detail = store.inspect(intent)
+    assert len(detail['attempts']) == 1
+    assert detail['attempts'][0]['attempt_id'] == abandoned['attempt_id']
+    assert detail['attempts'][0]['outcome'] == 'failed'
+    assert reservation in store.materialize().quota_settlements
+    assert source.read_text() == 'partial\n'
+
+
 def test_retry_keys_are_generation_scoped_and_do_not_unpause(tmp_path):
     store, intent, policy, first, _, _, source = fixture(tmp_path)
     policy['max_attempts'] = 3
