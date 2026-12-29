@@ -161,4 +161,97 @@ def rank_ready_work(rows, *, limit=6) -> list[dict[str, Any]]:
     return ready[:limit]
 
 
-__all__ = ["SCHEMA", "project_backlog", "rank_ready_work"]
+def decompose_roadmap(outcomes) -> tuple[dict[str, Any], ...]:
+    """Decompose approved roadmap outcomes into proposed tasks.
+
+    Each outcome yields ``implement`` and ``test`` tasks in parallel,
+    both depending on the ``review`` tasks of prerequisite outcomes, and
+    a ``review`` task depending on both of its own ``implement`` and
+    ``test`` tasks. Tasks are returned as a tuple in deterministic
+    topological order, using lexical ready waves. This is a pure
+    projection: it performs no writes and grants no authority.
+    """
+    from graphlib import CycleError, TopologicalSorter
+
+    if not isinstance(outcomes, list):
+        raise ValueError("outcomes must be a list")
+    if not 1 <= len(outcomes) <= 64:
+        raise ValueError("outcomes must contain between 1 and 64 outcomes")
+    normalized: list[tuple[str, str, str, tuple[str, ...]]] = []
+    seen_ids: set[str] = set()
+    for outcome in outcomes:
+        if not isinstance(outcome, dict):
+            raise ValueError("each outcome must be a dict")
+        if set(outcome) != {"id", "project", "description", "depends_on"}:
+            raise ValueError(
+                "each outcome must have exactly id, project, description "
+                "and depends_on")
+        outcome_id = outcome["id"]
+        project = outcome["project"]
+        description = outcome["description"]
+        depends_on = outcome["depends_on"]
+        if not isinstance(outcome_id, str) or not outcome_id.strip():
+            raise ValueError("outcome id must be a nonempty string")
+        if not isinstance(project, str) or not project.strip():
+            raise ValueError("outcome project must be a nonempty string")
+        if not isinstance(description, str) or not description.strip():
+            raise ValueError("outcome description must be a nonblank string")
+        if not isinstance(depends_on, tuple):
+            raise ValueError("outcome depends_on must be a tuple")
+        for dependency in depends_on:
+            if not isinstance(dependency, str) or not dependency.strip():
+                raise ValueError("outcome depends_on must contain only "
+                                 "nonempty outcome id strings")
+        if len(set(depends_on)) != len(depends_on):
+            raise ValueError("outcome depends_on must contain distinct ids")
+        if outcome_id in seen_ids:
+            raise ValueError(f"duplicate outcome id: {outcome_id!r}")
+        seen_ids.add(outcome_id)
+        normalized.append((outcome_id, project, description, depends_on))
+    for _outcome_id, _project, _description, depends_on in normalized:
+        for dependency in depends_on:
+            if dependency not in seen_ids:
+                raise ValueError(f"missing outcome reference: {dependency!r}")
+
+    tasks: dict[str, dict[str, Any]] = {}
+    for outcome_id, project, description, depends_on in normalized:
+        prerequisite_reviews = tuple(
+            sorted(f"{dependency}:review" for dependency in depends_on))
+        for phase in ("implement", "test"):
+            task_id = f"{outcome_id}:{phase}"
+            tasks[task_id] = {
+                "id": task_id,
+                "project": project,
+                "description": description,
+                "phase": phase,
+                "depends_on": prerequisite_reviews,
+            }
+        review_id = f"{outcome_id}:review"
+        tasks[review_id] = {
+            "id": review_id,
+            "project": project,
+            "description": description,
+            "phase": "review",
+            "depends_on": (f"{outcome_id}:implement", f"{outcome_id}:test"),
+        }
+
+    sorter = TopologicalSorter()
+    for task_id, task in tasks.items():
+        sorter.add(task_id, *task["depends_on"])
+    try:
+        sorter.prepare()
+    except CycleError as exc:
+        raise ValueError("outcomes contain a dependency cycle") from exc
+    ordered: list[dict[str, Any]] = []
+    while sorter.is_active():
+        ready = sorted(sorter.get_ready())
+        if not ready:
+            raise ValueError("outcomes contain a dependency cycle")
+        for task_id in ready:
+            ordered.append(tasks[task_id])
+        for task_id in ready:
+            sorter.done(task_id)
+    return tuple(ordered)
+
+
+__all__ = ["SCHEMA", "project_backlog", "rank_ready_work", "decompose_roadmap"]

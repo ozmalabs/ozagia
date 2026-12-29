@@ -438,5 +438,41 @@ __all__ = [
     "EXPORT_SCHEMA", "MAX_HISTORY", "MAX_PROJECTS", "ProjectRegistryError",
     "active_registrations", "add_project", "archive_project", "export_projects",
     "import_projects", "list_projects", "read_registry", "restore_project",
-    "registry_path", "update_project",
+    "registry_path", "update_project", "preview_project_wave",
 ]
+
+
+def preview_project_wave(rows, *, heads, dependencies, verified, observe,
+                         slots=6):
+    """Preview a project wave against pinned live repository heads.
+
+    The graph is validated first, then ``observe`` is called for every
+    project in lexical order before planning and again after planning.
+    Each observation must exactly match the caller-supplied pin.  Inputs
+    are defensively snapshotted and re-checked after observation, so a
+    caller mutating ``rows``, ``heads``, ``dependencies`` or ``verified``
+    during observation is rejected.  This is a preview only: it performs
+    no dispatch and no network access, and reports ``authority='none'``.
+    """
+    import copy
+    from ozagia.harness.project_runner import plan_project_wave, ready_pack_projects
+
+    if not callable(observe) or not isinstance(rows, (list, tuple)):
+        raise ValueError('Expected a backlog and a trusted head observer.')
+    inputs = (rows, heads, dependencies, verified)
+    snapshot = copy.deepcopy(inputs)
+    backlog, pins, parents, confirmed = snapshot
+    ready_pack_projects(pins, parents, confirmed, slots=slots)
+
+    def observe_all():
+        for project in sorted(pins):
+            if observe(project) != pins[project]:
+                raise ValueError(f'Unconfirmed repository head: {project}')
+        if inputs != snapshot:
+            raise ValueError('Planning inputs changed during observation.')
+
+    observe_all()
+    items = plan_project_wave(backlog, heads=pins, dependencies=parents,
+                              verified=confirmed, slots=slots)
+    observe_all()
+    return {'items': items, 'heads': pins, 'authority': 'none'}

@@ -290,3 +290,113 @@ def publication_readiness(candidate, *, worker, reviewers, approvers, review, ap
     ):
         return "held"
     return "ready"
+
+
+def authenticated_publication(candidate, *, worker, reviewers, approvers, review_ref, approval_ref, resolve, now):
+    """Authenticate delegated publication decisions via trusted host records.
+
+    ``resolve(role, ref)`` is the only source of actor authority; no actor
+    is trusted from any other input. Non-None refs must be nonblank strings
+    and distinct. Resolved records must be exactly
+    ``{actor, candidate, accepted, issued, expires}`` with exact integer
+    ``issued``/``expires``/``now`` satisfying ``0 <= issued <= now < expires``.
+    Approval must be issued no earlier than review. Missing refs pass
+    through as ``None`` to :func:`publication_readiness`. Records are
+    snapshotted with :func:`deepcopy` and re-resolved before returning
+    ``"ready"``; any exception, malformation, staleness, or change on
+    re-resolution is held. This function has no effects and grants no
+    authority; it only reports a readiness status.
+    """
+    if type(now) is not int or now < 0:
+        return "held"
+
+    def _is_ref(value):
+        return type(value) is str and bool(value.strip())
+
+    if review_ref is not None and not _is_ref(review_ref):
+        return "held"
+    if approval_ref is not None and not _is_ref(approval_ref):
+        return "held"
+    if review_ref is not None and approval_ref is not None and review_ref == approval_ref:
+        return "held"
+    if not callable(resolve):
+        return "held"
+    if review_ref is None and approval_ref is None:
+        return publication_readiness(
+            candidate, worker=worker, reviewers=reviewers, approvers=approvers,
+            review=None, approval=None,
+        )
+    try:
+        candidate_snapshot = deepcopy(candidate)
+        roles = deepcopy((reviewers, approvers))
+    except Exception:
+        return "held"
+
+    def _resolve(role, ref):
+        try:
+            raw = resolve(role, ref)
+        except Exception:
+            return None
+        try:
+            record = deepcopy(raw)
+        except Exception:
+            return None
+        if type(record) is not dict or set(record) != {
+            "actor", "candidate", "accepted", "issued", "expires",
+        }:
+            return None
+        if type(record["issued"]) is not int or type(record["expires"]) is not int:
+            return None
+        if not 0 <= record["issued"] <= now < record["expires"]:
+            return None
+        if record["accepted"] is not True:
+            return None
+        return record
+
+    def _decision(record):
+        if record is None:
+            return None
+        return {
+            "actor": deepcopy(record["actor"]),
+            "candidate": deepcopy(record["candidate"]),
+            "accepted": record["accepted"],
+        }
+
+    review_record = _resolve("review", review_ref) if review_ref is not None else None
+    if review_ref is not None and review_record is None:
+        return "held"
+    approval_record = _resolve("approval", approval_ref) if approval_ref is not None else None
+    if approval_ref is not None and approval_record is None:
+        return "held"
+    if (
+        review_record is not None
+        and approval_record is not None
+        and approval_record["issued"] < review_record["issued"]
+    ):
+        return "held"
+    result = publication_readiness(
+        candidate_snapshot, worker=worker, reviewers=reviewers, approvers=approvers,
+        review=_decision(review_record), approval=_decision(approval_record),
+    )
+    if (candidate, (reviewers, approvers)) != (candidate_snapshot, roles):
+        return "held"
+    if result != "ready":
+        return result
+    if review_ref is None or approval_ref is None:
+        return "held"
+    review_record2 = _resolve("review", review_ref)
+    if review_record2 is None or review_record2 != review_record:
+        return "held"
+    approval_record2 = _resolve("approval", approval_ref)
+    if approval_record2 is None or approval_record2 != approval_record:
+        return "held"
+    if approval_record2["issued"] < review_record2["issued"]:
+        return "held"
+    if publication_readiness(
+        candidate_snapshot, worker=worker, reviewers=reviewers, approvers=approvers,
+        review=_decision(review_record2), approval=_decision(approval_record2),
+    ) != "ready":
+        return "held"
+    if (candidate, (reviewers, approvers)) != (candidate_snapshot, roles):
+        return "held"
+    return "ready"

@@ -219,3 +219,57 @@ def test_non_json_registry_is_not_overwritten_by_mutation(tmp_path: Path) -> Non
         add_project(owner, "lib-a", "Library A", repo)
     assert path.read_bytes() == before
     assert not _workflow_journal(repo).exists()
+
+
+def _wave_row(project_id: str, *, priority: str = "normal",
+              dependencies_ready: bool = True) -> dict:
+    return {
+        "project_id": project_id,
+        "intent_id": f"intent-{project_id}",
+        "work_id": f"work-{project_id}",
+        "kind": "task",
+        "state": "queued",
+        "blocked": False,
+        "dependencies_ready": dependencies_ready,
+        "priority": priority,
+    }
+
+
+def test_preview_project_wave_checks_all_heads_before_and_after():
+    from ozagia.core.project_registry import preview_project_wave
+
+    rows = [_wave_row('gamma', priority='urgent'), _wave_row('alpha'),
+            _wave_row('beta', priority='high')]
+    heads = {'gamma': 'c' * 40, 'alpha': 'a' * 40, 'beta': 'b' * 40}
+    dependencies = {'alpha': (), 'beta': (), 'gamma': ('alpha',)}
+    calls = []
+
+    def observe(project):
+        calls.append(project)
+        return heads[project]
+
+    options = dict(heads=heads, dependencies=dependencies, verified={}, slots=1)
+    result = preview_project_wave(rows, observe=observe, **options)
+    assert result == dict(items=[rows[2]], heads=heads, authority='none')
+    assert result['heads'] is not heads and result['items'][0] is not rows[2]
+    assert calls == ['alpha', 'beta', 'gamma'] * 2
+    options['verified'] = {'alpha': heads['alpha']}
+    assert preview_project_wave(rows, observe=observe, **options)['items'] == [rows[0]]
+    calls.clear()
+
+    def moved(project):
+        value = observe(project)
+        return 'd' * 40 if len(calls) == 6 else value
+
+    with pytest.raises(ValueError, match='Unconfirmed'):
+        preview_project_wave(rows, observe=moved, **options)
+
+    def changed(project):
+        rows[0]['priority'] = 'low'
+        return heads[project]
+
+    with pytest.raises(ValueError, match='changed'):
+        preview_project_wave(rows, observe=changed, **options)
+    dependencies['alpha'] = ('gamma',)
+    with pytest.raises(ValueError):
+        preview_project_wave(rows, observe=lambda _: pytest.fail('invalid graph'), **options)

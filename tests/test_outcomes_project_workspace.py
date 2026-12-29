@@ -426,3 +426,267 @@ def test_rank_ready_work_limit_is_keyword_only() -> None:
 def test_rank_ready_work_rejects_invalid_calendar_date():
     with pytest.raises(ValueError):
         _rank([_ready_row(due_date="2026-02-30")])
+
+
+def _decompose(outcomes):
+    from ozagia.core.project_backlog import decompose_roadmap
+
+    return decompose_roadmap(outcomes)
+
+
+def _roadmap_outcome(outcome_id, *, project="alpha", description=None,
+                     depends_on=()):
+    return {
+        "id": outcome_id,
+        "project": project,
+        "description": (
+            f"Outcome {outcome_id}" if description is None else description
+        ),
+        "depends_on": tuple(depends_on),
+    }
+
+
+def _task_ids(tasks):
+    return [task["id"] for task in tasks]
+
+
+def _tasks_by_id(tasks):
+    return {task["id"]: task for task in tasks}
+
+
+def _assert_task_shape(tasks, outcomes):
+    by_outcome_id = {outcome["id"]: outcome for outcome in outcomes}
+    assert isinstance(tasks, tuple)
+    assert len(tasks) == 3 * len(outcomes)
+    seen = set()
+    for task in tasks:
+        assert set(task) == {"id", "project", "description", "phase",
+                             "depends_on"}
+        assert task["phase"] in {"implement", "test", "review"}
+        outcome_id, separator, phase = task["id"].rpartition(":")
+        assert separator == ":"
+        assert phase == task["phase"]
+        assert outcome_id in by_outcome_id
+        assert task["project"] == by_outcome_id[outcome_id]["project"]
+        assert isinstance(task["description"], str)
+        assert task["description"].strip()
+        assert isinstance(task["depends_on"], tuple)
+        assert len(set(task["depends_on"])) == len(task["depends_on"])
+        assert task["id"] not in task["depends_on"]
+        assert task["id"] not in seen
+        seen.add(task["id"])
+    assert seen == {
+        f"{outcome['id']}:{phase}"
+        for outcome in outcomes
+        for phase in ("implement", "test", "review")
+    }
+
+
+def _assert_lexical_ready_waves(tasks):
+    import graphlib
+
+    sorter = graphlib.TopologicalSorter()
+    for task in tasks:
+        sorter.add(task["id"], *task["depends_on"])
+    expected = []
+    sorter.prepare()
+    while sorter.is_active():
+        ready = sorted(sorter.get_ready())
+        expected.extend(ready)
+        sorter.done(*ready)
+    assert _task_ids(tasks) == expected
+
+
+def test_decompose_single_outcome_generates_implement_test_then_review():
+    outcomes = [_roadmap_outcome("a", project="alpha",
+                                 description="Build thing")]
+
+    result = _decompose(outcomes)
+
+    assert _task_ids(result) == ["a:implement", "a:test", "a:review"]
+    by_id = _tasks_by_id(result)
+    assert by_id["a:implement"]["depends_on"] == ()
+    assert by_id["a:test"]["depends_on"] == ()
+    assert by_id["a:review"]["depends_on"] == ("a:implement", "a:test")
+    assert all(task["project"] == "alpha" for task in result)
+    _assert_task_shape(result, outcomes)
+    _assert_lexical_ready_waves(result)
+
+
+def test_decompose_independent_outcomes_use_lexical_ready_waves():
+    import copy
+
+    outcomes = [
+        _roadmap_outcome("c", project="gamma"),
+        _roadmap_outcome("a", project="alpha"),
+        _roadmap_outcome("b", project="beta"),
+    ]
+    before = copy.deepcopy(outcomes)
+
+    result = _decompose(outcomes)
+
+    assert _task_ids(result) == [
+        "a:implement", "a:test",
+        "b:implement", "b:test",
+        "c:implement", "c:test",
+        "a:review", "b:review", "c:review",
+    ]
+    assert outcomes == before
+    _assert_task_shape(result, outcomes)
+    _assert_lexical_ready_waves(result)
+
+
+def test_decompose_chain_waits_for_prerequisite_review():
+    outcomes = [
+        _roadmap_outcome("c", depends_on=("b",)),
+        _roadmap_outcome("b", depends_on=("a",)),
+        _roadmap_outcome("a"),
+    ]
+
+    result = _decompose(outcomes)
+
+    assert _task_ids(result) == [
+        "a:implement", "a:test", "a:review",
+        "b:implement", "b:test", "b:review",
+        "c:implement", "c:test", "c:review",
+    ]
+    by_id = _tasks_by_id(result)
+    assert by_id["b:implement"]["depends_on"] == ("a:review",)
+    assert by_id["b:test"]["depends_on"] == ("a:review",)
+    assert by_id["c:implement"]["depends_on"] == ("b:review",)
+    assert by_id["c:test"]["depends_on"] == ("b:review",)
+    assert by_id["b:review"]["depends_on"] == ("b:implement", "b:test")
+    assert by_id["c:review"]["depends_on"] == ("c:implement", "c:test")
+    _assert_task_shape(result, outcomes)
+    _assert_lexical_ready_waves(result)
+
+
+def test_decompose_diamond_waits_for_both_prerequisites():
+    outcomes = [
+        _roadmap_outcome("d", depends_on=("b", "c")),
+        _roadmap_outcome("c", depends_on=("a",)),
+        _roadmap_outcome("a"),
+        _roadmap_outcome("b", depends_on=("a",)),
+    ]
+
+    result = _decompose(outcomes)
+
+    assert _task_ids(result) == [
+        "a:implement", "a:test", "a:review",
+        "b:implement", "b:test", "c:implement", "c:test",
+        "b:review", "c:review",
+        "d:implement", "d:test", "d:review",
+    ]
+    by_id = _tasks_by_id(result)
+    assert by_id["b:implement"]["depends_on"] == ("a:review",)
+    assert by_id["b:test"]["depends_on"] == ("a:review",)
+    assert by_id["c:implement"]["depends_on"] == ("a:review",)
+    assert by_id["c:test"]["depends_on"] == ("a:review",)
+    assert by_id["d:implement"]["depends_on"] == ("b:review", "c:review")
+    assert by_id["d:test"]["depends_on"] == ("b:review", "c:review")
+    assert by_id["d:review"]["depends_on"] == ("d:implement", "d:test")
+    _assert_task_shape(result, outcomes)
+    _assert_lexical_ready_waves(result)
+
+
+def test_decompose_lexical_waves_do_not_interleave_newly_ready_tasks():
+    outcomes = [
+        _roadmap_outcome("m", depends_on=("a",)),
+        _roadmap_outcome("z"),
+        _roadmap_outcome("a"),
+    ]
+
+    result = _decompose(outcomes)
+
+    # a:review becomes ready after a:implement/a:test, but the whole
+    # first wave (including z) must be emitted before it.
+    assert _task_ids(result) == [
+        "a:implement", "a:test", "z:implement", "z:test",
+        "a:review", "z:review",
+        "m:implement", "m:test", "m:review",
+    ]
+    _assert_lexical_ready_waves(result)
+
+
+def test_decompose_accepts_64_outcomes():
+    outcomes = [_roadmap_outcome(f"o{i:02d}") for i in range(64)]
+
+    result = _decompose(outcomes)
+
+    assert len(result) == 192
+    _assert_task_shape(result, outcomes)
+    _assert_lexical_ready_waves(result)
+
+
+def test_decompose_rejects_cycles():
+    cycles = [
+        [_roadmap_outcome("a", depends_on=("a",))],
+        [
+            _roadmap_outcome("a", depends_on=("b",)),
+            _roadmap_outcome("b", depends_on=("a",)),
+        ],
+        [
+            _roadmap_outcome("a", depends_on=("c",)),
+            _roadmap_outcome("b", depends_on=("a",)),
+            _roadmap_outcome("c", depends_on=("b",)),
+        ],
+        [
+            _roadmap_outcome("a", depends_on=("d",)),
+            _roadmap_outcome("b", depends_on=("a",)),
+            _roadmap_outcome("c", depends_on=("a",)),
+            _roadmap_outcome("d", depends_on=("b", "c")),
+        ],
+    ]
+    for bad in cycles:
+        with pytest.raises(ValueError):
+            _decompose(bad)
+
+
+def test_decompose_rejects_malformed_inputs():
+    def _raw(**overrides):
+        outcome = _roadmap_outcome("a")
+        outcome.update(overrides)
+        return outcome
+
+    cases = [
+        None,
+        "a",
+        42,
+        (_roadmap_outcome("a"),),
+        [],
+        [_roadmap_outcome(f"o{i}") for i in range(65)],
+        ["not-a-dict"],
+        [None],
+        [[]],
+        [{key: value for key, value in _roadmap_outcome("a").items()
+          if key != "description"}],
+        [{**_roadmap_outcome("a"), "extra": 1}],
+        [_raw(id="")],
+        [_raw(id=1)],
+        [_raw(id=None)],
+        [_raw(id=True)],
+        [_raw(project="")],
+        [_raw(project=1)],
+        [_raw(project=None)],
+        [_raw(description="")],
+        [_raw(description="   ")],
+        [_raw(description=123)],
+        [_raw(description=None)],
+        [{**_roadmap_outcome("b"), "depends_on": ["a"]}],
+        [{**_roadmap_outcome("b"), "depends_on": "a"}],
+        [{**_roadmap_outcome("b"), "depends_on": None}],
+        [{**_roadmap_outcome("b"), "depends_on": {"a"}}],
+        [_roadmap_outcome("a"), _roadmap_outcome("b", depends_on=("a", "a"))],
+        [_roadmap_outcome("a"), _roadmap_outcome("b", depends_on=(1,))],
+        [_roadmap_outcome("a"), _roadmap_outcome("b", depends_on=("",))],
+        [_roadmap_outcome("b", depends_on=("missing",))],
+        [_roadmap_outcome("a"), _roadmap_outcome("a")],
+        [
+            _roadmap_outcome("a"),
+            _roadmap_outcome("b", depends_on=("a",)),
+            _roadmap_outcome("b", depends_on=("a",)),
+        ],
+    ]
+    for bad in cases:
+        with pytest.raises(ValueError):
+            _decompose(bad)
